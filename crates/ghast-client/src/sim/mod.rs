@@ -13,6 +13,12 @@ use crate::common::{
 use crate::hands::{BlockQuery, HeldItem};
 use crate::version::DataSet;
 
+#[cfg(feature = "v1_12_2")]
+mod place112;
+#[cfg(feature = "v1_16_5")]
+mod place116;
+#[cfg(feature = "v1_8")]
+mod place18;
 pub(crate) mod predict;
 #[cfg(any(ghast_modern, feature = "v1_12_2", feature = "v1_16_5"))]
 mod teams;
@@ -137,6 +143,13 @@ pub trait WorldView {
     /// for a view without a player).
     fn collisions(&self) -> (bool, bool) {
         (false, false)
+    }
+
+    /// `true` when, in the last tick (its packets and its step), moving blocks ran into a case
+    /// the physics model does not cover ([`crate::TickView::piston_uncertain`] lists them). The
+    /// simulation goes on with the model's result; the server corrects the rest.
+    fn piston_uncertain(&self) -> bool {
+        false
     }
 
     /// The block the crosshair is on from `eyes` with the look `(yaw, pitch)` (`look` is its
@@ -451,6 +464,13 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
         let _ = (pos, face, held);
         false
     }
+    /// 1.8.9: the oracle-proven rules of a right click on a block (`ghast_data::v1_8::place`):
+    /// whether the packet is written and the click taken, where they decide it.
+    #[inline]
+    fn place_rules(&self, q: &predict::PlaceQuery<'_>) -> predict::PlaceRules {
+        let _ = q;
+        predict::PlaceRules::default()
+    }
     /// Test hook: moves the sim's player (as a fall between a prediction and its answer would).
     #[cfg(test)]
     #[allow(dead_code)] // used by the all-version prediction tests
@@ -493,6 +513,11 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
     /// pickable). Default: the engine's 1.8 – 1.16.5 classification.
     fn pick_margin(&self, e: &ghast_entity::Entity) -> Option<f32> {
         crate::engine::legacy_pick_margin(self.entities()?, e)
+    }
+    /// Where vanilla's entity search meets `e` (the crosshair pick visits entities in this
+    /// order): the client view's chunk-section key ([`ghast_entity::Entity::search_order`]).
+    fn search_order(&self, e: &ghast_entity::Entity) -> Option<(i32, i32, i32, u32)> {
+        e.search_order()
     }
     /// One client tick of the tracked entities (`ClientLevel.tickEntities`), after the tick's
     /// crosshair pick. Versions whose tracker has no client-side motion do nothing.
@@ -565,12 +590,19 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
     fn attack_hurts(&self, e: &ghast_entity::Entity) -> bool {
         e.is_player()
     }
+    /// The player's eye height as its pose has it now (`getEyeHeight` / `getStandingEyeHeight`),
+    /// when it can differ from standing / sneaking (1.12 gliding; 1.16.5 swimming, gliding,
+    /// riptide). `None`: the standing / sneaking height.
+    fn eye_height(&self) -> Option<f64> {
+        None
+    }
     /// `PlayerEntity.attack` after a hit that [`Sim::attack_hurts`]: with knockback
     /// (`knockback` enchantment level, 26.x: the attribute part, plus 1 for a sprint attack;
     /// 1.9+ only at full strength: `sprint_bonus`) the attacker's `velocity x/z *= 0.6` and
-    /// `setSprinting(false)`, before this tick's movement.
-    fn attack_slow(&mut self, knockback: i32, sprint_bonus: bool) {
-        let _ = (knockback, sprint_bonus);
+    /// `setSprinting(false)`, before this tick's movement. The target `target` takes the
+    /// knockback from the attacker's `yaw` (1.8: a boat drifts by it in the client view).
+    fn attack_slow(&mut self, target: i32, yaw: f32, knockback: i32, sprint_bonus: bool) {
+        let _ = (target, yaw, knockback, sprint_bonus);
     }
     /// The flags byte (entity data index 0) the server last sent for our entity (`None`
     /// before any).
@@ -580,6 +612,11 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
     /// The absorption amount the server last sent for our entity (player entity data; 0
     /// before any), once after each change (`None` while unchanged).
     fn take_absorption(&mut self) -> Option<f32> {
+        None
+    }
+    /// Our living flags (1.9+ entity data: bit 1 using, bit 2 off hand) when a packet set them
+    /// since the last call.
+    fn take_living_flags(&mut self) -> Option<u8> {
         None
     }
     /// The player's velocity now (blocks per tick), with server velocity / explosion pushes
@@ -842,9 +879,30 @@ pub(super) const ACTIVATED_1_8: &[u8] = &[
 /// lingering potions are thrown (not held).
 const USABLE_1_12: &[u16] = &[373, 335, 261, 442];
 
+/// 1.8 / 1.12 swords (iron, wood, stone, diamond, gold): in creative they break no block.
+#[cfg(any(feature = "v1_8", feature = "v1_12_2"))]
+const SWORDS_LEGACY: &[u16] = &[267, 268, 272, 276, 283];
+
 /// 1.8 items used by holding right click besides food: potion, milk, bow, swords.
 #[cfg(feature = "v1_8")]
 const USABLE_1_8: &[u16] = &[373, 335, 261, 267, 268, 272, 276, 283];
+
+/// The hunger points a food item restores (1.8 – 1.16.5 tables; `None` for other items and
+/// versions).
+pub(crate) fn food_points(data: DataSet, id: u16) -> Option<u8> {
+    // Only read by the legacy tables (a 26.x-only build has none).
+    let _ = id;
+    match data {
+        #[cfg(feature = "v1_8")]
+        DataSet::V1_8 => ghast_data::v1_8::food(id).map(|f| f.food_points),
+        #[cfg(feature = "v1_12_2")]
+        DataSet::V1_12 => ghast_data::v1_12::food(id).map(|f| f.food_points),
+        #[cfg(feature = "v1_16_5")]
+        DataSet::V1_16_5 => ghast_data::v1_16_5::food(id).map(|f| f.food_points),
+        #[allow(unreachable_patterns)]
+        _ => None,
+    }
+}
 
 /// A held item's version facts (tool speeds, block item, usable) from its id.
 pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8) -> HeldItem {
@@ -856,6 +914,8 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
                 swing_on_use: false,
                 equips: false,
                 equip_swings: false,
+                creative_keeps_blocks: SWORDS_LEGACY.contains(&id),
+                use_succeeds: false,
                 id,
                 count,
                 efficiency,
@@ -873,6 +933,8 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
             swing_on_use: false,
             equips: false,
             equip_swings: false,
+            creative_keeps_blocks: SWORDS_LEGACY.contains(&id),
+            use_succeeds: matches!(id, 332 | 344 | 346 | 384 | 438 | 441),
             id,
             count,
             efficiency,
@@ -886,9 +948,26 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
         #[cfg(feature = "v1_16_5")]
         DataSet::V1_16_5 => HeldItem {
             modern_item: None,
-            swing_on_use: false,
+            // SUCCESS on the client with a swing (`TypedActionResult.success(stack,
+            // world.isClient)`): thrown items, the fishing rod, the empty map.
+            swing_on_use: ghast_data::v1_16_5::Item::from_id(id).is_some_and(|i| {
+                matches!(
+                    i.info().name,
+                    "snowball"
+                        | "egg"
+                        | "ender_pearl"
+                        | "experience_bottle"
+                        | "splash_potion"
+                        | "lingering_potion"
+                        | "fishing_rod"
+                        | "map"
+                )
+            }),
             equips: false,
             equip_swings: false,
+            creative_keeps_blocks: ghast_data::v1_16_5::Item::from_id(id)
+                .is_some_and(|i| i.info().name.ends_with("_sword") || i.info().name == "trident"),
+            use_succeeds: false,
             id,
             count,
             efficiency,
@@ -927,6 +1006,8 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
             swing_on_use: false,
             equips: false,
             equip_swings: false,
+            creative_keeps_blocks: false,
+            use_succeeds: false,
             id,
             count,
             efficiency,
@@ -1237,6 +1318,9 @@ impl Sim for Box<dyn Sim> {
     fn place_suppressed(&self, pos: BlockPos, face: crate::common::Face, held: u16) -> bool {
         (**self).place_suppressed(pos, face, held)
     }
+    fn place_rules(&self, q: &predict::PlaceQuery<'_>) -> predict::PlaceRules {
+        (**self).place_rules(q)
+    }
     fn set_player_pos(&mut self, p: Vec3) {
         (**self).set_player_pos(p);
     }
@@ -1343,6 +1427,9 @@ impl Sim for Box<dyn Sim> {
     fn pick_margin(&self, e: &ghast_entity::Entity) -> Option<f32> {
         (**self).pick_margin(e)
     }
+    fn search_order(&self, e: &ghast_entity::Entity) -> Option<(i32, i32, i32, u32)> {
+        (**self).search_order(e)
+    }
     fn tick_entities(&mut self, pose: &mut Pose) {
         (**self).tick_entities(pose);
     }
@@ -1382,11 +1469,17 @@ impl Sim for Box<dyn Sim> {
     fn attack_hurts(&self, e: &ghast_entity::Entity) -> bool {
         (**self).attack_hurts(e)
     }
-    fn attack_slow(&mut self, knockback: i32, sprint_bonus: bool) {
-        (**self).attack_slow(knockback, sprint_bonus);
+    fn eye_height(&self) -> Option<f64> {
+        (**self).eye_height()
+    }
+    fn attack_slow(&mut self, target: i32, yaw: f32, knockback: i32, sprint_bonus: bool) {
+        (**self).attack_slow(target, yaw, knockback, sprint_bonus);
     }
     fn server_flags(&self) -> Option<u8> {
         (**self).server_flags()
+    }
+    fn take_living_flags(&mut self) -> Option<u8> {
+        (**self).take_living_flags()
     }
     fn take_absorption(&mut self) -> Option<f32> {
         (**self).take_absorption()

@@ -59,7 +59,19 @@ pub(crate) struct Sim16 {
     /// The absorption the server last sent for our entity (player entity data; 0 before any).
     absorption: f32,
     /// `absorption` changed since the engine last took it.
+    /// Our living flags (entity data index 7) when a packet set them (taken per tick).
+    living_flags: Option<u8>,
     absorption_dirty: bool,
+    /// Blocks pistons move (the client runs the piston itself on a block-event packet).
+    pistons: ghast_physics::v1_16_5::Pistons,
+    /// World changes of the pistons, applied right away (kept to reuse the allocation).
+    piston_edits: ghast_physics::v1_16_5::Edits,
+    /// An unmodelled piston condition in the last movement step or the packets since
+    /// ([`super::WorldView::piston_uncertain`]): the player's `age` when it was raised (it
+    /// holds while that counter has not moved on, so the plain tick never touches it).
+    piston_uncertain_at: Option<i32>,
+    /// Client ticks so far: the world time pistons compare (it advances by one per tick).
+    piston_time: i64,
 }
 
 /// A boat the player drove and left: the client moved it, the server sends no move for it, so
@@ -390,6 +402,12 @@ impl std::fmt::Debug for Sim16 {
 }
 
 impl Sim16 {
+    /// Test hook: the chunk store.
+    #[cfg(all(test, feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+    pub(crate) fn test_world(&self) -> &ghast_world::v1_16_5::World {
+        &self.world
+    }
+
     /// Test hook: sets one block.
     #[cfg(all(test, feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
     pub(crate) fn test_set_block(
@@ -429,7 +447,12 @@ impl Sim16 {
             parked: None,
             server_flags: None,
             absorption: 0.0,
+            living_flags: None,
             absorption_dirty: false,
+            pistons: ghast_physics::v1_16_5::Pistons::new(),
+            piston_edits: ghast_physics::v1_16_5::Edits::new(),
+            piston_uncertain_at: None,
+            piston_time: 0,
         }
     }
 
@@ -966,6 +989,7 @@ impl Sim16 {
     ))]
     pub(crate) fn test_set_player(&mut self, p: ghast_physics::v1_16_5::PlayerState) {
         self.player = p;
+        self.piston_uncertain_at = None;
         self.filed_pos = p.pos;
     }
 
@@ -1244,7 +1268,10 @@ impl Sim16 {
         let p: cb::EntityMetadata = raw.decode_as()?;
         for e in &p.metadata {
             match (e.key, &e.value) {
-                (7, V::Byte(b)) => self.ext.apply_living_flags(*b as u8),
+                (7, V::Byte(b)) => {
+                    self.ext.apply_living_flags(*b as u8);
+                    self.living_flags = Some(*b as u8);
+                }
                 // PlayerEntity.ABSORPTION_AMOUNT (its first entry: 14).
                 (14, V::Float(a)) => {
                     self.absorption = *a;
@@ -1355,13 +1382,31 @@ impl Sim16 {
             } else {
                 self.cart_tick(input);
             }
+            if !self.pistons.is_empty() {
+                self.tick_piston_blocks();
+            }
             self.update_slow();
             return;
         }
         let around = ghast_physics::v1_16_5::Surroundings::new()
             .with_entities(&self.around.boxes)
             .with_others(&self.around.others);
-        if self.ext.is_inert() {
+        if !self.pistons.is_empty() {
+            if let Some(r) = &mut self.rec {
+                r.note_once("moving pistons not representable");
+            }
+            // The player's half: the moving blocks tick after every entity
+            // ([`Sim16::tick_piston_phase`], from `tick_entities`).
+            ghast_physics::v1_16_5::tick_player_among_pistons(
+                &mut self.player,
+                &mut self.ext,
+                &around,
+                input,
+                &self.world,
+                &self.pistons,
+                &mut self.packets,
+            );
+        } else if self.ext.is_inert() {
             ghast_physics::v1_16_5::tick_in(
                 &mut self.player,
                 &around,
@@ -1383,6 +1428,109 @@ impl Sim16 {
             self.rt.use_ticks += 1;
         }
         self.update_slow();
+    }
+
+    /// `block_action`: a piston's block event runs the client's piston (the block at the
+    /// position handles it).
+    fn block_action(&mut self, raw: &RawPacket) -> Result<(), SimError> {
+        use ghast_protocol::v1_16_5::play::clientbound as cb;
+        let p: cb::BlockAction = raw.decode_as()?;
+        self.piston_edits.clear();
+        self.pistons.block_event(
+            &self.world,
+            [p.location.x, p.location.y, p.location.z],
+            p.byte1,
+            p.byte2,
+            &mut self.piston_edits,
+        );
+        if ghast_physics::v1_16_5::edits_need_shape_updates(&self.world, &self.piston_edits) {
+            self.piston_uncertain_at = Some(self.player.age);
+        }
+        self.apply_piston_edits();
+        Ok(())
+    }
+
+    /// The block-entity half of the client tick (after every entity): the moving blocks advance
+    /// and push the player, whose piston moves collide with the solid entities as they are
+    /// after their ticks.
+    #[cold]
+    #[inline(never)]
+    fn tick_piston_phase(&mut self, pose: &mut Pose) {
+        let mut solids = Vec::new();
+        let mut moved_other = false;
+        if let Some(t) = self.entities.as_ref() {
+            let parked = self.parked;
+            for e in t.iter() {
+                if !t.client_alive(e.id()) {
+                    continue;
+                }
+                if let (_, Some(b)) = view(t, parked, e.id()) {
+                    let b = aabb(b);
+                    moved_other |= self.pistons.touches(&b);
+                    if entity_bits(e) & COLLIDES != 0 {
+                        solids.push(b);
+                    }
+                }
+            }
+        }
+        let around = ghast_physics::v1_16_5::Surroundings::new().with_entities(&solids);
+        self.piston_edits.clear();
+        self.pistons.tick_after_entities(
+            &mut self.player,
+            &mut self.ext,
+            &around,
+            &self.world,
+            self.piston_time,
+            &mut self.piston_edits,
+        );
+        // Not modelled: a piston moving another entity (the tracker keeps the server's place),
+        // the client's shape updates of the writes, moving stairs / trapdoors near the player.
+        if moved_other
+            || ghast_physics::v1_16_5::edits_need_shape_updates(&self.world, &self.piston_edits)
+            || self.pistons.untracked_near(&self.player.bb)
+        {
+            self.piston_uncertain_at = Some(self.player.age);
+        }
+        self.apply_piston_edits();
+        sync_pose_16(pose, &self.player);
+    }
+
+    /// The moving blocks' tick while the player rides (they do not push it here).
+    #[cold]
+    #[inline(never)]
+    fn tick_piston_blocks(&mut self) {
+        self.piston_edits.clear();
+        self.pistons
+            .tick_blocks(&self.world, self.piston_time, &mut self.piston_edits);
+        self.apply_piston_edits();
+    }
+
+    /// Writes the pistons' world changes into the chunk store.
+    fn apply_piston_edits(&mut self) {
+        for &([x, y, z], s) in &self.piston_edits {
+            if self.world.set_block_state(x, y, z, s) {
+                self.updates.push(BlockPos::new(x, y, z), u32::from(s.id()));
+            }
+        }
+    }
+
+    /// After a packet changed blocks: a moving block whose block is no longer a moving-piston
+    /// block is gone.
+    #[inline]
+    fn prune_pistons(&mut self) {
+        if !self.pistons.is_empty() {
+            self.prune_pistons_slow();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn prune_pistons_slow(&mut self) {
+        let w = &self.world;
+        self.pistons.retain(|m| {
+            w.block_state(m.pos[0], m.pos[1], m.pos[2])
+                .is_some_and(|s| s.block() == ghast_data::v1_16_5::Block::MOVING_PISTON)
+        });
     }
 
     /// A sim with options (recording, Grim compatibility).
@@ -1418,6 +1566,10 @@ impl WorldView for Sim16 {
             self.player.horizontal_collision,
             self.player.vertical_collision,
         )
+    }
+
+    fn piston_uncertain(&self) -> bool {
+        self.piston_uncertain_at == Some(self.player.age)
     }
 
     fn column(&self, chunk_x: i32, chunk_z: i32) -> Option<&ghast_world::Column> {
@@ -1500,7 +1652,17 @@ impl Sim for Sim16 {
             .held
             .and_then(ghast_data::v1_16_5::Item::from_id)
             .and_then(|i| ghast_data::v1_16_5::Block::from_name(i.info().name));
-        let eye = [q.eyes.x, q.eyes.y, q.eyes.z];
+        // This tick's key handling picks from the camera: the feet plus the pose's eye height
+        // (0.4 swimming, gliding or in a riptide spin).
+        let eye = if q.now {
+            [
+                q.eyes.x,
+                self.player.pos[1] + f64::from(self.player.eye_height()),
+                q.eyes.z,
+            ]
+        } else {
+            [q.eyes.x, q.eyes.y, q.eyes.z]
+        };
         let look = pick::rotation_vector(q.rotation.0, q.rotation.1);
         if q.entities.is_empty() {
             // pick_target without entities is its block pick.
@@ -1591,8 +1753,15 @@ impl Sim for Sim16 {
         }
         let w = &mut self.world;
         match raw.id {
+            cb::id::UPDATE_TIME => {
+                // The client world's time (world age), which the piston move limit compares.
+                let p: cb::UpdateTime = raw.decode_as()?;
+                self.piston_time = p.age;
+            }
             cb::id::LOGIN => {
                 let p: cb::Login = raw.decode_as()?;
+                self.pistons.clear();
+                self.piston_time = 0;
                 // ClientPlayNetworkHandler.onGameJoin: the world gets the packet's dimension type.
                 w.apply_login(&p);
                 self.rt.own_id = p.entity_id;
@@ -1610,6 +1779,7 @@ impl Sim for Sim16 {
                 // onPlayerRespawn builds a new world (with the packet's dimension type, seed and
                 // fresh weather) only when the world name changes.
                 let new = *p.world_name != *w.world_name();
+                self.pistons.clear();
                 w.apply_respawn(&p);
                 if new {
                     self.rt.rain_level = 0.0;
@@ -1617,10 +1787,19 @@ impl Sim for Sim16 {
                 }
             }
             cb::id::MAP_CHUNK => {
-                w.apply_map_chunk(&raw.decode_as()?)?;
+                let p: cb::MapChunk = raw.decode_as()?;
+                // A full chunk replaces the column and its block entities.
+                if p.ground_up && !self.pistons.is_empty() {
+                    self.pistons.chunk_replaced(p.x, p.z);
+                }
+                w.apply_map_chunk(&p)?;
             }
             cb::id::UNLOAD_CHUNK => {
-                w.apply_unload_chunk(&raw.decode_as()?);
+                let p: cb::UnloadChunk = raw.decode_as()?;
+                if !self.pistons.is_empty() {
+                    self.pistons.chunk_replaced(p.chunk_x, p.chunk_z);
+                }
+                w.apply_unload_chunk(&p);
             }
             cb::id::UPDATE_VIEW_POSITION => {
                 w.apply_view_position(&raw.decode_as()?);
@@ -1632,7 +1811,9 @@ impl Sim for Sim16 {
                 let p: cb::BlockChange = raw.decode_as()?;
                 self.updates.push(p.location, p.r#type as u32);
                 w.apply_block_change(&p);
+                self.prune_pistons();
             }
+            cb::id::BLOCK_ACTION => return self.block_action(raw),
             cb::id::MULTI_BLOCK_CHANGE => {
                 let p: cb::MultiBlockChange = raw.decode_as()?;
                 let c = &p.chunk_coordinates;
@@ -1647,9 +1828,11 @@ impl Sim for Sim16 {
                     self.updates.push(pos, ((r as u64) >> 12) as u32);
                 }
                 w.apply_multi_block_change(&p);
+                self.prune_pistons();
             }
             cb::id::EXPLOSION => {
                 w.apply_explosion(&raw.decode_as()?);
+                self.prune_pistons();
             }
             cb::id::ACKNOWLEDGE_PLAYER_DIGGING => {
                 self.action_answer(&raw.decode_as()?);
@@ -1669,6 +1852,8 @@ impl Sim for Sim16 {
         let abilities = self.player.abilities;
         let food = self.player.food_level;
         self.player = ghast_physics::v1_16_5::PlayerState::new([0.0; 3], 0.0, 0.0);
+        self.piston_uncertain_at = None;
+        self.pistons.reset_player();
         self.filed_pos = [0.0; 3];
         self.player.abilities = abilities;
         self.player.food_level = food;
@@ -1806,6 +1991,11 @@ impl Sim for Sim16 {
         self.rt.own_id = id;
     }
 
+    fn eye_height(&self) -> Option<f64> {
+        // getStandingEyeHeight of the pose (crouching 1.27; swimming, gliding, riptide 0.4).
+        Some(f64::from(self.player.eye_height()))
+    }
+
     fn attack_hurts(&self, e: &ghast_entity::Entity) -> bool {
         // 1.16.5 `damage` on the client: `OtherClientPlayerEntity` always, boats and minecarts
         // (`world.isClient` → true), the end crystal, the ghast fireball (an attacker given),
@@ -1823,7 +2013,7 @@ impl Sim for Sim16 {
         })
     }
 
-    fn attack_slow(&mut self, knockback: i32, sprint_bonus: bool) {
+    fn attack_slow(&mut self, _target: i32, _yaw: f32, knockback: i32, sprint_bonus: bool) {
         let p = &mut self.player;
         if super::attack_knockback_applies(knockback, p.sprinting, sprint_bonus) {
             p.vel[0] *= 0.6;
@@ -1837,6 +2027,15 @@ impl Sim for Sim16 {
 
     fn server_flags(&self) -> Option<u8> {
         self.server_flags
+    }
+
+    fn search_order(&self, e: &ghast_entity::Entity) -> Option<(i32, i32, i32, u32)> {
+        self.entities.as_ref()?.search_order(e.id())
+    }
+
+    #[inline]
+    fn take_living_flags(&mut self) -> Option<u8> {
+        self.living_flags.take()
     }
 
     #[inline]
@@ -1858,6 +2057,8 @@ impl Sim for Sim16 {
         ids.push(cb::id::ENTITY_METADATA);
         // Riding: boarding and the server's boat corrections.
         ids.extend([cb::id::SET_PASSENGERS, cb::id::VEHICLE_MOVE]);
+        // Pistons: the client moves the blocks itself.
+        ids.push(cb::id::BLOCK_ACTION);
         // Gliding: the server's flag 7 (our entity data) and the rockets it attaches to us.
         if self.glide.watch {
             ids.extend([cb::id::SPAWN_ENTITY, cb::id::ENTITY_DESTROY]);
@@ -1908,11 +2109,12 @@ impl Sim for Sim16 {
         }
         // FireworkItem.use: SUCCESS with a swing while gliding (the server spawns the rocket);
         // otherwise PASS.
-        held.swing_on_use = self.ext.fall_flying
-            && u16::try_from(stack.id())
-                .ok()
-                .and_then(ghast_data::v1_16_5::Item::from_id)
-                .is_some_and(|i| i.info().name == "firework_rocket");
+        held.swing_on_use = held.swing_on_use
+            || (self.ext.fall_flying
+                && u16::try_from(stack.id())
+                    .ok()
+                    .and_then(ghast_data::v1_16_5::Item::from_id)
+                    .is_some_and(|i| i.info().name == "firework_rocket"));
         let starts =
             held.usable && (!held.food || held.always_edible || self.player.food_level < 20);
         let mut h = self.rt.held.hands.get();
@@ -1965,6 +2167,11 @@ impl Sim for Sim16 {
             let p = &self.player;
             pose.motion = Vec3::new(p.vel[0], p.vel[1], p.vel[2]);
         }
+        // The block entities tick last; then ClientWorld.tick advances the world time.
+        if !self.pistons.is_empty() && self.ride.is_none() {
+            self.tick_piston_phase(pose);
+        }
+        self.piston_time = self.piston_time.wrapping_add(1);
     }
 
     #[inline(always)]
@@ -2097,9 +2304,22 @@ impl Sim for Sim16 {
         }
     }
 
+    fn place_rules(
+        &self,
+        q: &crate::sim::predict::PlaceQuery<'_>,
+    ) -> crate::sim::predict::PlaceRules {
+        crate::sim::place116::rules(&self.world, &self.player.bb, q)
+    }
+
     fn place_sent(&mut self, p: &crate::sim::predict::PlaceSent<'_>) -> bool {
-        // interactBlock → BlockItem.place on the client world; the server's block updates for
-        // the clicked block and its neighbour settle it (no records).
+        // interactBlock → useOnBlock on the client world: the oracle-proven rules
+        // (`ghast_data::v1_16_5::place`); the server's block updates settle the rest
+        let player = self.player.bb;
+        if let Some(used) = crate::sim::place116::sent(&mut self.world, &player, p) {
+            log::debug!("place at {:?}: item used {used}", p.pos);
+            return used;
+        }
+        // not decided there: the plain placements known before (pillars, logs...)
         let Some((at, state)) = self.plain_placement(p) else {
             return false;
         };
@@ -2157,7 +2377,7 @@ impl Sim for Sim16 {
                     .then(|| w.block_state(x, y, z).map_or(0, |s| u32::from(s.id())))
             });
         }
-        if self.slow || using_item {
+        if self.slow || using_item || !self.pistons.is_empty() {
             self.slow_tick(&input, out);
         } else {
             ghast_physics::v1_16_5::tick(&mut self.player, &input, &self.world, &mut self.packets);

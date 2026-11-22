@@ -243,6 +243,12 @@ impl Abilities {
     pub fn flying(&self) -> bool {
         self.flags & 2 != 0
     }
+
+    /// The server says the player takes no damage (creative, spectator).
+    #[must_use]
+    pub fn invulnerable(&self) -> bool {
+        self.flags & 1 != 0
+    }
 }
 
 /// Health, food and saturation (`update_health`).
@@ -1202,6 +1208,20 @@ pub enum Outbound {
         /// 1.9+: the off hand.
         off_hand: bool,
     },
+    /// [`Outbound::Place`] of a ray that started inside the clicked block's outline (1.14+
+    /// `insideBlock`; 1.8 – 1.12 write it as a plain placement).
+    PlaceInside {
+        /// The block clicked.
+        pos: ghast_protocol::BlockPos,
+        /// The face clicked.
+        face: Face,
+        /// Hit point relative to the block (floats, 0 … 1).
+        cursor: Vec3,
+        /// The held stack.
+        held: Option<ghast_inventory::Stack>,
+        /// The off hand.
+        off_hand: bool,
+    },
     /// Use the held item: 1.8 `block_place` in vanilla's own form (position −1/−1/−1, face 255,
     /// the held stack, cursor 0/0/0 — what servers and anticheats expect; other forms are
     /// flagged as bad packets); 1.9+ `use_item` with the hand.
@@ -1494,7 +1514,11 @@ pub enum UseEvent {
     /// The use ended without a release or a finish: the held slot changed (the behaviour's
     /// `select_slot` or the server's), the used hand no longer holds that item, the drop key
     /// dropped it, the game mode became spectator (26.x), or a new player entity (join,
-    /// respawn).
+    /// respawn). On 1.8 / 1.12 also a server `set_slot` of the used stack (a new stack object,
+    /// as the real client compares): a use restarted by the held button in the tick of a
+    /// finish ends this way when the eaten stack's update comes a tick later, while the server
+    /// keeps using (see the README's Grim notes; release the button for one tick on
+    /// [`UseEvent::Finished`] to avoid it).
     Interrupted {
         /// The used item.
         item: i32,

@@ -514,6 +514,19 @@ impl ClientVersion for V1_12_2 {
                 Some(sb::ServerboundPlayPacket::CloseWindow(p)) => enc.write_packet(&p),
                 // the trading screen's `MC|TrSel`
                 Some(sb::ServerboundPlayPacket::CustomPayload(p)) => enc.write_packet(&p),
+                // the creative screen's `creative_inventory_action`s, in order
+                None => match o {
+                    ghast_inventory::Outgoing::Creative(list) => {
+                        for c in list
+                            .iter()
+                            .filter_map(ghast_inventory::CreativePacket::to_v1_12_2)
+                        {
+                            enc.write_packet(&c)?;
+                        }
+                        Ok(())
+                    }
+                    _ => Ok(()),
+                },
                 _ => Ok(()),
             },
             Outbound::UseEntity {
@@ -547,6 +560,13 @@ impl ClientVersion for V1_12_2 {
                 face: face.id(),
             }),
             Outbound::Place {
+                pos,
+                face,
+                cursor,
+                off_hand,
+                ..
+            }
+            | Outbound::PlaceInside {
                 pos,
                 face,
                 cursor,

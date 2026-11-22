@@ -2287,7 +2287,10 @@ fn no_actions_while_dead_or_before_player_loaded() {
         assert!(
             !out.iter().any(|o| matches!(
                 o,
-                Outbound::Place { .. } | Outbound::Dig { .. } | Outbound::Inventory(_)
+                Outbound::Place { .. }
+                    | Outbound::PlaceInside { .. }
+                    | Outbound::Dig { .. }
+                    | Outbound::Inventory(_)
             )),
             "{out:?}"
         );
@@ -2340,7 +2343,7 @@ fn no_actions_while_dead_or_before_player_loaded() {
         .expect("player_loaded");
     let first_place = sent
         .iter()
-        .position(|o| matches!(o, Outbound::Place { .. }))
+        .position(|o| matches!(o, Outbound::Place { .. } | Outbound::PlaceInside { .. }))
         .expect("a placement after the respawn");
     assert!(loaded < first_place, "{sent:?}");
 }

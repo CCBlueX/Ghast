@@ -577,6 +577,28 @@ did not change. Practical advice: behaviours should not stand still through a lo
 tail; any input (or a different height) avoids it. `lab/slime-drops.sh 26.2` runs the sweep and
 reports this case as the expected flag.
 
+(4) **1.8.9 / 1.12.2, a use restarted by the held right button in the tick it finished.** A
+Paper server sends the finish (entity status 9) and, a tick later, the eaten stack's `set_slot`.
+By then the held button has started the next use on the client; the slot update puts a new
+stack object in the hand, and the real 1.8 / 1.12 client ends that use (its use is tied to the
+stack object) while the server keeps using. ghast does the same (oracle case
+`use_apple_held_split_finish` on all three legacy rows; 1.16.5 keeps the use). An anticheat
+that does not model the client's reset sees a few ticks of unslowed movement (Grim 2.3.73:
+NoSlow while sprint-eating with the button held). Behaviour-level answer, vanilla input
+throughout: release the button for one tick on the finish event, or press again only after the
+held slot's resync:
+
+```rust,ignore
+for e in ctx.events().item_use() {
+    if matches!(e, UseEvent::Finished { .. }) {
+        self.release_ticks = 1; // keep the right button up for one tick
+    }
+}
+let right = self.want_use && self.release_ticks == 0;
+self.release_ticks = self.release_ticks.saturating_sub(1);
+ctx.set_buttons(Buttons { right, ..Buttons::default() });
+```
+
 ## Recording (`Client::record(path)`, every version)
 
 Writes the session in the oracle's replay format when it ends: `setup` = the player at the

@@ -40,6 +40,10 @@ pub(crate) struct PlaceSent<'a> {
     /// something.
     pub sneaking: bool,
     /// Either hand holds something.
+    #[cfg_attr(
+        not(any(feature = "v1_12_2", feature = "v1_16_5", ghast_modern)),
+        allow(dead_code)
+    )]
     pub any_item: bool,
     /// The local game mode.
     pub game_mode: crate::common::GameMode,
@@ -49,6 +53,58 @@ pub(crate) struct PlaceSent<'a> {
     /// The player's position when the packet was sent (26.x: where an ack may move it back).
     #[cfg_attr(not(ghast_modern), allow(dead_code))]
     pub player: crate::common::Vec3,
+    /// The hit point relative to `pos` as the packet carries it (`(float) (hit - pos)`).
+    #[allow(dead_code)]
+    pub cursor: [f32; 3],
+    /// The player's yaw (the facing of placed stairs, furnaces, doors, ...).
+    #[allow(dead_code)]
+    pub yaw: f32,
+}
+
+/// A right click on a block before it is sent ([`super::Sim::place_rules`]).
+#[derive(Clone, Copy, Debug)]
+// read by the versions with right-click rules (1.8.9, 1.12.2, 1.16.5)
+#[cfg_attr(
+    not(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5")),
+    allow(dead_code)
+)]
+pub(crate) struct PlaceQuery<'a> {
+    /// The clicked block.
+    pub pos: BlockPos,
+    /// The clicked face.
+    pub face: crate::common::Face,
+    /// The hit point relative to `pos` (`(float) (hit - pos)`).
+    pub cursor: [f32; 3],
+    /// The clicking hand's stack (1.8: the main hand).
+    pub held: Option<&'a ghast_inventory::Stack>,
+    /// Sneaking.
+    pub sneaking: bool,
+    /// Either hand holds something (1.12: sneaking skips the block's activation then).
+    #[cfg_attr(not(feature = "v1_12_2"), allow(dead_code))]
+    pub any_item: bool,
+    /// The local game mode.
+    pub game_mode: crate::common::GameMode,
+    /// The player's yaw (1.8.9, 1.12.2: the facing of placed blocks).
+    #[cfg_attr(not(any(feature = "v1_8", feature = "v1_12_2")), allow(dead_code))]
+    pub yaw: f32,
+}
+
+/// What the version's rules say about a right click on a block before it is sent
+/// ([`super::Sim::place_rules`]): `None` where they do not decide it (the caller keeps its own
+/// behaviour).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PlaceRules {
+    /// The hand's use in the air after a click that did not succeed is not modelled (1.12+:
+    /// nothing after it, the off hand's turn, is predicted).
+    pub air_use_unknown: bool,
+    /// The `block_place` packet for the block is written.
+    pub block_packet: Option<bool>,
+    /// The click is taken (the client swings; otherwise the held item is used in the air).
+    pub used: Option<bool>,
+    /// A taken click without the swing (1.16+ `CONSUME`).
+    pub no_swing: bool,
+    /// A click not taken that still ends the use key (1.16+ `FAIL`: no item use, no off hand).
+    pub ends: bool,
 }
 
 /// Whether a block placed on the client uses up one item of the stack there too
@@ -63,92 +119,6 @@ pub(crate) fn border_contains(b: &ghast_physics::WorldBorder, pos: BlockPos) -> 
     let h = b.size / 2.0;
     let (x, z) = (f64::from(pos.x), f64::from(pos.z));
     x + 1.0 > b.center_x - h && x < b.center_x + h && z + 1.0 > b.center_z - h && z < b.center_z + h
-}
-
-/// 1.8.9 / 1.12.2 `ClientPlayerInteractionManager` right click on a block → `BlockItem.use` on the
-/// client world, when its result is known exactly ([`PlaceSent`]; single-state full-cube blocks
-/// placed from their plain block item: `plain` block ids, from the version's classes). States
-/// are raw `id << 4 | meta`. `full_cube(raw)`: the state's collision is the unit cube.
-/// `activated`: full-cube block ids whose `use` may accept the click.
-#[cfg(any(feature = "v1_8", feature = "v1_12_2"))]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn legacy_plain_placement(
-    p: &PlaceSent<'_>,
-    plain: &[u16],
-    pillars: &[(u16, u8)],
-    activated: &[u16],
-    raw_at: impl Fn(BlockPos) -> Option<u16>,
-    full_cube: impl Fn(u16) -> bool,
-    player: &ghast_physics::math::Aabb,
-    border: &ghast_physics::WorldBorder,
-) -> Option<(BlockPos, u16)> {
-    use crate::common::GameMode;
-    // PlayerEntity.canModify: adventure needs CanPlaceOn; spectators never place.
-    if !matches!(p.game_mode, GameMode::Survival | GameMode::Creative) {
-        return None;
-    }
-    let stack = p.held?;
-    let id = u16::try_from(stack.id()).ok()?;
-    if stack.count() <= 0 {
-        return None;
-    }
-    let placed = if plain.contains(&id) {
-        // A plain BlockItem places its block's state for data 0 (getMeta), whatever the damage.
-        id << 4
-    } else if let Some(&(_, variants)) = pillars.iter().find(|x| x.0 == id) {
-        // BlockLog / BlockRotatedPillar.onBlockPlaced: the item's data (logs: the variant,
-        // `damage & 3`; a plain block item: 0) with the axis of the clicked face (meta bits
-        // 0 y, 4 x, 8 z).
-        let variant = if variants > 1 {
-            (stack.damage() & 3) as u16
-        } else {
-            0
-        };
-        if variant >= u16::from(variants) {
-            return None;
-        }
-        use crate::common::Face;
-        let axis = match p.face {
-            Face::Down | Face::Up => 0,
-            Face::West | Face::East => 4,
-            Face::North | Face::South => 8,
-        };
-        id << 4 | variant | axis
-    } else {
-        return None;
-    };
-    if !border_contains(border, p.pos) {
-        return None;
-    }
-    // A full cube is never replaceable: the block goes next to it.
-    let clicked = raw_at(p.pos)?;
-    if !full_cube(clicked) {
-        return None;
-    }
-    if !(p.sneaking && p.any_item) && activated.contains(&(clicked >> 4)) {
-        return None;
-    }
-    let at = p.face.offset(p.pos);
-    // World.canBlockBePlaced / BlockItem.use: below the top layer (255 refuses solid blocks).
-    if !(0..255).contains(&at.y) {
-        return None;
-    }
-    // Air, water, lava (replaceable materials every block may replace).
-    if !matches!(raw_at(at)? >> 4, 0 | 8..=11) {
-        return None;
-    }
-    // World.hasEntityIn / checkNoEntityCollision: the player's own box (Box.intersects).
-    let (x, y, z) = (f64::from(at.x), f64::from(at.y), f64::from(at.z));
-    if player.max_x > x
-        && player.min_x < x + 1.0
-        && player.max_y > y
-        && player.min_y < y + 1.0
-        && player.max_z > z
-        && player.min_z < z + 1.0
-    {
-        return None;
-    }
-    Some((at, placed))
 }
 
 /// 1.8.9 / 1.12.2 `BlockItem.canPlaceItemBlock`, which the client's right click checks before it

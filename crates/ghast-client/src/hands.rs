@@ -133,6 +133,12 @@ pub struct HeldItem {
     pub(crate) equips: bool,
     /// That equip swings the arm (1.16.5 / 26.x SUCCESS; 1.8 / 1.12.2 do not).
     pub(crate) equip_swings: bool,
+    /// The item breaks no block in creative (1.8 / 1.12 `breakBlock`, 1.16.5 `canMine`:
+    /// swords, the trident); the dig packets still go out.
+    pub(crate) creative_keeps_blocks: bool,
+    /// 1.12: the item's use answers SUCCESS without holding (thrown items, the fishing rod):
+    /// the click ends with it (no off hand), without a swing.
+    pub(crate) use_succeeds: bool,
 }
 
 impl BlockQuery {
@@ -223,6 +229,8 @@ impl HeldItem {
             swing_on_use: false,
             equips: false,
             equip_swings: false,
+            creative_keeps_blocks: false,
+            use_succeeds: false,
             id,
             count: 1,
             efficiency: 0,
@@ -459,6 +467,11 @@ pub struct BlockHit {
     pub distance: f64,
 }
 
+/// The farthest a block hit lies from the eyes when the ray started inside the block's outline
+/// (1.14+ `insideBlock`): vanilla then hits at the ray's first test point, `0.001` of the reach
+/// ahead (4.5 or creative 5 blocks); any nearer face puts that point inside the block too.
+const INSIDE_HIT: f64 = 0.0051;
+
 /// Floor of a coordinate as vanilla's `MathHelper.floor`.
 fn floor(v: f64) -> i32 {
     let i = v as i32;
@@ -678,6 +691,42 @@ pub struct EntityHit {
     pub entity_pos: Vec3,
     /// Distance from the eyes.
     pub distance: f64,
+    /// What the entity's client-side interact returns for the main and the off hand
+    /// (whether the item use follows) and what it does to that hand's stack.
+    pub(crate) interact: [(Interact, InteractEffect); 2],
+}
+
+/// What a handled (or fallen-through) entity click does to the hand's stack on the client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+// Built by the 1.8 / 1.12 / 1.16.5 tables only (Damage by 1.8 / 1.12).
+#[cfg_attr(not(any(feature = "v1_8", feature = "v1_12_2")), allow(dead_code))]
+pub(crate) enum InteractEffect {
+    /// Nothing.
+    #[default]
+    None,
+    /// One item less (a lead, a saddle, a dye, a breeding food, a bone).
+    Take,
+    /// One point of damage (shears on a sheep).
+    Damage,
+    /// The last item becomes a milk bucket (a bucket on a cow); a stack of more loses one.
+    IntoMilk,
+}
+
+/// The client-side result of a right click on an entity (1.8 `doUse`): which interact
+/// packets go out and whether the held item's use follows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Interact {
+    /// Neither `interactAt` nor `interact` handled it: both packets, then the item's use.
+    #[default]
+    NotHandled,
+    /// `interactAt` handled it (an armor stand): that packet only.
+    AtHandled,
+    /// `interact` handled it (boats, most minecarts, item frames, leash knots): both
+    /// packets, no item use.
+    Handled,
+    /// 1.16 `interact` answered SUCCESS: both packets and the hand swings, no item use.
+    #[cfg_attr(not(feature = "v1_16_5"), allow(dead_code))]
+    HandledSwing,
 }
 
 /// `Box.method_585` (unnamed in Legacy Yarn): the nearest plane hit of the segment `a → b` on the
@@ -772,7 +821,8 @@ pub(crate) struct HandsIo<'a> {
     pub held: Option<HeldItem>,
     /// The held stack itself (sent with 1.8 placement packets).
     pub held_stack: Option<ghast_inventory::Stack>,
-    /// Food level (food is only eaten below 20 unless always edible).
+    /// Food level (food is only eaten below 20 unless always edible); -1: no food can be
+    /// eaten (1.8 / 1.12 `canConsume` while invulnerable).
     pub food: i32,
     /// 1.9+ rules: swing after the click, both hands tried on right click.
     pub modern: bool,
@@ -802,9 +852,15 @@ pub(crate) struct HandsIo<'a> {
     /// Creative mode: a missed attack sets no miss delay (`hasLimitedAttackSpeed` /
     /// `hasMissTime` is false).
     pub creative: bool,
+    /// Creative digging: a start packet breaks the block at once, repeated every 5 ticks
+    /// ([`crate::version::Capabilities::creative_instant_dig`]).
+    pub creative_dig: bool,
     /// 1.8.9 / 1.12.2: the client writes no `block_place` for this click with this block item
     /// ([`crate::sim::Sim::place_suppressed`]).
     pub place_blocked: &'a dyn Fn(BlockPos, Face, u16) -> bool,
+    /// 1.8.9: the version's oracle-proven rules for a right click on a block (pos, face, the
+    /// cursor as sent); `None` answers keep the logic below.
+    pub place_rules: &'a dyn Fn(BlockPos, Face, [f32; 3], bool) -> crate::sim::predict::PlaceRules,
 }
 
 impl HandsIo<'_> {
@@ -835,6 +891,8 @@ pub struct Hands {
     use_item: u16,
     /// Player ticks the current use has lasted (`getTicksUsingItem`).
     use_ticks: u32,
+    /// Counts started uses (the engine tells one use from the next).
+    pub(crate) use_serial: u32,
     /// This tick's key handling released a use: (off hand, item id, ticks it lasted).
     released: Option<(bool, u16, u32)>,
     left_was: bool,
@@ -852,6 +910,9 @@ pub struct Hands {
     pub(crate) placing: Vec<u32>,
     /// 1.9+: ticks since the last swing / attack (`ticksSinceLastSwing`, attack cooldown).
     pub ticks_since_swing: u32,
+    /// The last player tick reset the cooldown after its count (a held item change): the next
+    /// key handling reads 0.
+    pub(crate) cooldown_reset_pending: bool,
     /// This tick's item use put the stack of this hand (off hand) on: the engine moves it.
     pub(crate) equipped: Option<bool>,
     /// Item use steps since the engine last drained them (at most [`MAX_USE_EVENTS`]).
@@ -924,9 +985,17 @@ impl Hands {
         self.start_using(false, id);
     }
 
+    /// The server's living flags started a use of `id` in that hand (1.9+).
+    pub(crate) fn server_start_using(&mut self, off_hand: bool, id: u16) {
+        if !self.using {
+            self.start_using(off_hand, id);
+        }
+    }
+
     fn start_using(&mut self, off_hand: bool, id: u16) {
         self.use_ticks = 0;
         self.using = true;
+        self.use_serial = self.use_serial.wrapping_add(1);
         self.use_hand_off = off_hand;
         self.use_item = id;
         self.use_event(crate::common::UseEvent::Started {
@@ -999,9 +1068,41 @@ impl Hands {
         self.ticks_since_swing = 0;
     }
 
-    /// Right click on an entity: interact-at then interact (both assumed not handled, so the
-    /// item use follows like vanilla's fall-through for plain entities).
+    /// Right click on an entity: interact-at then interact.
     fn interact(&mut self, e: EntityHit, off_hand: bool, io: &mut HandsIo<'_>) {
+        self.interact_at(e, off_hand, io);
+        io.out.push(Outbound::UseEntity {
+            target: e.id,
+            action: crate::common::EntityUse::Interact,
+            off_hand,
+            sneaking: io.sneaking,
+        });
+        // The interaction's stack change on the client (the engine applies it).
+        let fx = e.interact[usize::from(off_hand)].1;
+        // The engine applies it to the inventory after the key handling; the rest of this click
+        // (a fallen-through use) sees the changed stack.
+        if fx != InteractEffect::None {
+            let stack = if off_hand {
+                &mut io.off_stack
+            } else {
+                &mut io.held_stack
+            };
+            *stack = match (fx, stack.take()) {
+                (InteractEffect::Damage, Some(st)) => {
+                    let d = st.damage().saturating_add(1);
+                    Some(st.with_damage(d))
+                }
+                (InteractEffect::Take, Some(st)) => {
+                    (st.count() > 1).then(|| st.with_count(st.count() - 1))
+                }
+                // Handled (no use follows): the inventory change is enough.
+                (_, st) => st,
+            };
+        }
+    }
+
+    /// The interact-at packet (the hit point relative to the entity's position).
+    fn interact_at(&mut self, e: EntityHit, off_hand: bool, io: &mut HandsIo<'_>) {
         let rel = Vec3::new(
             e.hit.x - e.entity_pos.x,
             e.hit.y - e.entity_pos.y,
@@ -1013,16 +1114,15 @@ impl Hands {
             off_hand,
             sneaking: io.sneaking,
         });
-        io.out.push(Outbound::UseEntity {
-            target: e.id,
-            action: crate::common::EntityUse::Interact,
-            off_hand,
-            sneaking: io.sneaking,
-        });
     }
 
     pub(crate) fn tick(&mut self, left: bool, right: bool, io: &mut HandsIo<'_>) {
-        self.ticks_since_swing = self.ticks_since_swing.saturating_add(1);
+        if self.cooldown_reset_pending {
+            self.cooldown_reset_pending = false;
+            self.ticks_since_swing = 0;
+        } else {
+            self.ticks_since_swing = self.ticks_since_swing.saturating_add(1);
+        }
         if self.left_click_counter > 0 {
             self.left_click_counter -= 1;
         }
@@ -1113,7 +1213,9 @@ impl Hands {
         // 1.8 clickMouse: a block hit on air falls through to the miss (the miss delay outside
         // creative).
         match t {
-            Some(hit) if io.solid(hit.pos).is_some() => self.click_block(hit.pos, hit.face, io),
+            Some(hit) if io.solid(hit.pos).is_some() => {
+                self.click_block(hit.pos, hit.face, io);
+            }
             _ if !io.creative => self.left_click_counter = 10,
             _ => {}
         }
@@ -1146,10 +1248,19 @@ impl Hands {
         self.hitting && self.current == Some(pos) && self.hit_item == io.held.map(|h| h.id)
     }
 
-    /// `attackBlock`: START (aborting a previous block), instant break when fast enough.
-    pub(crate) fn click_block(&mut self, pos: BlockPos, face: Face, io: &mut HandsIo<'_>) {
+    /// `attackBlock`: START (aborting a previous block), instant break when fast enough;
+    /// creative: START and the block breaks (not by a sword), the next one 5 ticks later. A
+    /// spectator digs nothing. Whether the click was taken (`attackBlock`'s result).
+    pub(crate) fn click_block(&mut self, pos: BlockPos, face: Face, io: &mut HandsIo<'_>) -> bool {
+        if io.creative_dig {
+            return self.creative_dig(pos, face, io);
+        }
+        if io.spectator {
+            // `shouldLimitWorldModification` / `blockActionRestricted` for a spectator: no packet.
+            return false;
+        }
         if self.hitting && self.hitting_position(pos, io) {
-            return;
+            return true;
         }
         if self.hitting
             && let Some(cur) = self.current
@@ -1170,12 +1281,31 @@ impl Hands {
             && relative_hardness(&b, io.held.as_ref(), io.factors) >= 1.0
         {
             self.destroyed(pos, io);
-            return;
+            return true;
         }
         self.hitting = true;
         self.current = Some(pos);
         self.hit_item = io.held.map(|h| h.id);
         self.damage = 0.0;
+        true
+    }
+
+    /// Creative `attackBlock` / `updateBlockBreakingProgress`: START, `breakBlockOrFire`, a
+    /// 5-tick delay before the next.
+    #[cold]
+    #[inline(never)]
+    fn creative_dig(&mut self, pos: BlockPos, face: Face, io: &mut HandsIo<'_>) -> bool {
+        io.out.push(Outbound::Dig {
+            status: DigStatus::Start,
+            pos,
+            face,
+        });
+        self.dug = true;
+        if !io.held.is_some_and(|h| h.creative_keeps_blocks) && io.solid(pos).is_some() {
+            self.destroyed(pos, io);
+        }
+        self.hit_delay = 5;
+        true
     }
 
     /// `updateBlockBreakingProgress`.
@@ -1184,9 +1314,11 @@ impl Hands {
             self.hit_delay -= 1;
             return true;
         }
+        if io.creative_dig {
+            return self.creative_dig(pos, face, io);
+        }
         if !self.hitting_position(pos, io) {
-            self.click_block(pos, face, io);
-            return true;
+            return self.click_block(pos, face, io);
         }
         let Some(b) = io.solid(pos) else {
             self.hitting = false;
@@ -1246,7 +1378,14 @@ impl Hands {
         }
         if let Some(e) = io.entity {
             // 1.8: interact-at, interact; not handled -> the item is used.
+            if e.interact[0].0 == Interact::AtHandled {
+                self.interact_at(e, false, io);
+                return;
+            }
             self.interact(e, false, io);
+            if e.interact[0].0 == Interact::Handled {
+                return;
+            }
             if let Some(h) = io.held.filter(|_| !io.spectator) {
                 io.out.push(Outbound::UseItem {
                     held: io.held_stack.clone(),
@@ -1284,7 +1423,7 @@ impl Hands {
     /// 1.8 `interactItem` after its packet: the item's `onStartUse` (food only when the player
     /// can eat; armor goes on).
     fn used_legacy(&mut self, h: HeldItem, io: &HandsIo<'_>) {
-        if h.usable && (!h.food || h.always_edible || io.food < 20) {
+        if h.usable && (!h.food || (io.food >= 0 && (h.always_edible || io.food < 20))) {
             self.start_using(false, h.id);
         } else if h.equips {
             self.equipped = Some(false);
@@ -1295,6 +1434,8 @@ impl Hands {
     /// the item on the block), then the item itself; the first success / consume ends it.
     fn right_click_modern(&mut self, t: Option<BlockHit>, io: &mut HandsIo<'_>) {
         let any_item = io.held.is_some() || io.off_held.is_some();
+        // the off hand's turn is predicted only after a main hand the rules decided
+        let mut main_decided = true;
         for off_hand in [false, true] {
             let (held, stack) = if off_hand {
                 (io.off_held, io.off_stack.clone())
@@ -1307,26 +1448,76 @@ impl Hands {
                 Outbound::Swing
             };
             if let Some(e) = io.entity {
-                self.interact(e, off_hand, io);
+                match e.interact[usize::from(off_hand)].0 {
+                    Interact::AtHandled => {
+                        self.interact_at(e, off_hand, io);
+                        return;
+                    }
+                    Interact::Handled => {
+                        self.interact(e, off_hand, io);
+                        return;
+                    }
+                    Interact::HandledSwing => {
+                        self.interact(e, off_hand, io);
+                        io.out.push(swing);
+                        return;
+                    }
+                    Interact::NotHandled => self.interact(e, off_hand, io),
+                }
             } else if let Some(hit) = t
                 && let Some(b) = io.solid(hit.pos)
+                && let rules = if off_hand && !main_decided {
+                    crate::sim::predict::PlaceRules::default()
+                } else {
+                    (io.place_rules)(
+                        hit.pos,
+                        hit.face,
+                        [
+                            (hit.hit.x - f64::from(hit.pos.x)) as f32,
+                            (hit.hit.y - f64::from(hit.pos.y)) as f32,
+                            (hit.hit.z - f64::from(hit.pos.z)) as f32,
+                        ],
+                        off_hand,
+                    )
+                }
+                && {
+                    if !off_hand {
+                        main_decided = rules.block_packet.is_some()
+                            && rules.used.is_some()
+                            && !rules.air_use_unknown;
+                    }
+                    true
+                }
                 // 1.12 interactBlock: FAIL without a packet when the block item cannot go
                 // there (not for spectators or an activated block); the item use follows.
-                && !(!io.spectator
-                    && !(b.activates && !(io.sneaking && any_item))
-                    && held.is_some_and(|h| (io.place_blocked)(hit.pos, hit.face, h.id)))
+                && rules.block_packet.unwrap_or_else(|| {
+                    !(!io.spectator
+                        && !(b.activates && !(io.sneaking && any_item))
+                        && held.is_some_and(|h| (io.place_blocked)(hit.pos, hit.face, h.id)))
+                })
             {
                 let cursor = Vec3::new(
                     hit.hit.x - f64::from(hit.pos.x),
                     hit.hit.y - f64::from(hit.pos.y),
                     hit.hit.z - f64::from(hit.pos.z),
                 );
-                io.out.push(Outbound::Place {
-                    pos: hit.pos,
-                    face: hit.face,
-                    cursor,
-                    held: stack.clone(),
-                    off_hand,
+                io.out.push(if hit.distance <= INSIDE_HIT {
+                    // the ray started inside the block (1.14+ wire)
+                    Outbound::PlaceInside {
+                        pos: hit.pos,
+                        face: hit.face,
+                        cursor,
+                        held: stack.clone(),
+                        off_hand,
+                    }
+                } else {
+                    Outbound::Place {
+                        pos: hit.pos,
+                        face: hit.face,
+                        cursor,
+                        held: stack.clone(),
+                        off_hand,
+                    }
                 });
                 // interactBlock / useItemOn of a spectator: the packet, then SUCCESS (1.12, 1.16:
                 // swing) or CONSUME (26.x: no swing); the click ends (no off hand, no item use).
@@ -1336,19 +1527,41 @@ impl Hands {
                     }
                     return;
                 }
-                // Sneaking with something in either hand skips the block's activation.
-                if b.activates && !(io.sneaking && any_item) {
+                // the version's rules: SUCCESS (swing; what the item sets is `Sim::place_sent`)
+                // or not (the item use follows)
+                if let Some(used) = rules.used {
+                    if used {
+                        if held.is_some() {
+                            if !off_hand {
+                                *io.placed = true;
+                            }
+                            self.placing.push(io.out.len() as u32 - 1);
+                        }
+                        if !rules.no_swing {
+                            io.out.push(swing);
+                        }
+                        return;
+                    }
+                    if rules.ends {
+                        return;
+                    }
+                } else if b.activates && !(io.sneaking && any_item) {
+                    // Sneaking with something in either hand skips the block's activation.
                     io.out.push(swing);
                     return;
                 }
-                if let Some(h) = held
+                if rules.used.is_none()
+                    && let Some(h) = held
                     && h.places_block
                     && h.count > 0
                 {
                     if !off_hand {
                         *io.placed = true;
                     }
-                    self.placing.push(io.out.len() as u32 - 1);
+                    // an off-hand placement after an undecided main hand: not predicted
+                    if !off_hand || main_decided {
+                        self.placing.push(io.out.len() as u32 - 1);
+                    }
                     io.out.push(swing);
                     return;
                 }
@@ -1363,8 +1576,12 @@ impl Hands {
                     io.out.push(swing);
                     return;
                 }
+                if h.use_succeeds {
+                    // 1.12 SUCCESS without a swing (thrown items, the fishing rod).
+                    return;
+                }
                 if h.usable {
-                    if !h.food || h.always_edible || io.food < 20 {
+                    if !h.food || (io.food >= 0 && (h.always_edible || io.food < 20)) {
                         self.start_using(off_hand, h.id);
                         return;
                     }
@@ -1395,14 +1612,25 @@ impl Hands {
             f64::from((hit.hit.z - f64::from(hit.pos.z)) as f32),
         );
         let activated = b.activates && (!io.sneaking || io.held.is_none());
+        let rules = (io.place_rules)(
+            hit.pos,
+            hit.face,
+            [cursor.x as f32, cursor.y as f32, cursor.z as f32],
+            false,
+        );
         // 1.8 onRightClick: no packet when the block item cannot go there (false: the caller
         // uses the item itself).
-        if !io.spectator
-            && !activated
-            && io
-                .held
-                .is_some_and(|h| (io.place_blocked)(hit.pos, hit.face, h.id))
-        {
+        let blocked = match rules.block_packet {
+            Some(send) => !send,
+            None => {
+                !io.spectator
+                    && !activated
+                    && io
+                        .held
+                        .is_some_and(|h| (io.place_blocked)(hit.pos, hit.face, h.id))
+            }
+        };
+        if blocked {
             return false;
         }
         io.out.push(Outbound::Place {
@@ -1415,6 +1643,14 @@ impl Hands {
         // 1.8 onRightClick: a spectator's click ends with the packet (true: the caller swings).
         if io.spectator {
             return true;
+        }
+        if let Some(used) = rules.used {
+            // the rules also predict what the item sets on the client (`Sim::place_sent`)
+            if used && io.held.is_some() {
+                *io.placed = true;
+                self.placing.push(io.out.len() as u32 - 1);
+            }
+            return used;
         }
         if activated {
             return true;
@@ -1505,8 +1741,12 @@ mod tests {
             .map(|o| match o {
                 Outbound::Place {
                     off_hand: false, ..
+                }
+                | Outbound::PlaceInside {
+                    off_hand: false, ..
                 } => "place_main",
-                Outbound::Place { off_hand: true, .. } => "place_off",
+                Outbound::Place { off_hand: true, .. }
+                | Outbound::PlaceInside { off_hand: true, .. } => "place_off",
                 Outbound::UseItem {
                     off_hand: false, ..
                 } => "use_main",
@@ -1554,7 +1794,9 @@ mod tests {
                         spectator: false,
                         spectator_swings: true,
                         creative,
+                        creative_dig: creative,
                         place_blocked: &|_, _, _| false,
+                        place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
                     };
                     h.tick(true, false, &mut io);
                     if t == 0 {
@@ -1601,7 +1843,9 @@ mod tests {
                 spectator: false,
                 spectator_swings: true,
                 creative: false,
+                creative_dig: false,
                 place_blocked: &|_, _, _| false,
+                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
             };
             h.tick(false, true, &mut io);
             kinds(&out)
@@ -1662,7 +1906,9 @@ mod tests {
                 spectator: false,
                 spectator_swings: true,
                 creative: false,
+                creative_dig: false,
                 place_blocked: &check,
+                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
             };
             h.tick(false, true, &mut io);
             assert_eq!(placed, !blocked);
@@ -1713,7 +1959,9 @@ mod tests {
                 spectator: true,
                 spectator_swings: swings,
                 creative: false,
+                creative_dig: false,
                 place_blocked: &|_, _, _| true,
+                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
             };
             h.tick(false, true, &mut io);
             assert!(!placed);
@@ -1782,7 +2030,9 @@ mod tests {
                     spectator: false,
                     spectator_swings: true,
                     creative: false,
+                    creative_dig: false,
                     place_blocked: &|_, _, _| false,
+                    place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
                 };
                 h.tick(true, false, &mut io);
                 let starts = out
@@ -1837,7 +2087,9 @@ mod tests {
                 spectator: false,
                 spectator_swings: true,
                 creative: false,
+                creative_dig: false,
                 place_blocked: &|_, _, _| false,
+                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
             };
             h.click_mouse(hit, &mut io);
             assert_eq!(kinds(&out)[..2], want);
@@ -1893,7 +2145,9 @@ mod tests {
                 spectator: false,
                 spectator_swings: true,
                 creative: false,
+                creative_dig: false,
                 place_blocked: &|_, _, _| false,
+                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
             };
             h.tick(true, false, &mut io);
             ticks += 1;

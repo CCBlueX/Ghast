@@ -29,7 +29,9 @@ pub(crate) mod v26_1;
 #[cfg(feature = "v26_2")]
 pub(crate) mod v26_2;
 
-pub use caps::{Capabilities, DataSet, ItemModel, PhysicsRules};
+pub use caps::{
+    Capabilities, CooldownReset, DataSet, InvulnerableEating, ItemModel, PhysicsRules, UseStop,
+};
 #[cfg(feature = "v1_8")]
 pub use ghast_protocol::v1_8::V1_8;
 #[cfg(feature = "v1_12_2")]

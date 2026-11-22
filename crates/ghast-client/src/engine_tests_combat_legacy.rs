@@ -1,0 +1,702 @@
+//! Engine replays of the legacy attack and item-use goldens (`tests/golden/<version>/attacks.jsonl.gz`,
+//! `item_use.jsonl.gz`, oracle `Combat`): the mouse buttons went through the real client's key
+//! handling and crosshair; every server packet (spawns and moves of other entities, our slots,
+//! health, flags, velocity, status) is a recorded wire packet. Here the same packets pass the
+//! client's packet filter into the sim, the inventory and the engine (as `Client` routes them),
+//! the attack / use keys are the behaviour's mouse buttons, and every packet the engine sends,
+//! encoded by the version's wire layer, must equal what the real client sent (id and bytes), and
+//! the player's velocity after every tick must be the same bits.
+
+use super::tests::opts;
+use super::*;
+use crate::common::JoinGame;
+use crate::interest::Interests;
+use crate::version::ClientVersion;
+use ghast_protocol::RawPacket;
+use ghast_protocol::frame::{FrameDecoder, FrameEncoder};
+use ghast_protocol::packet::PacketFilter;
+use serde_json::Value;
+use std::io::BufRead;
+
+fn f64v(v: &Value) -> f64 {
+    f64::from_bits(u64::from_str_radix(v[1].as_str().unwrap(), 16).unwrap())
+}
+
+fn f32v(v: &Value) -> f32 {
+    f32::from_bits(u32::from_str_radix(v[1].as_str().unwrap(), 16).unwrap())
+}
+
+fn unhex(s: &str) -> bytes::Bytes {
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+        .collect::<Vec<u8>>()
+        .into()
+}
+
+fn hex(b: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut s = String::with_capacity(b.len() * 2);
+    for x in b {
+        let _ = write!(s, "{x:02x}");
+    }
+    s
+}
+
+/// The packets of a tick as the version's wire layer writes them: (id, body hex).
+fn wire_of<V: ClientVersion>(out: &[Outbound], wire: &mut V::Wire) -> Vec<(i64, String)> {
+    let mut enc = FrameEncoder::new();
+    for o in out {
+        V::write_play(&mut enc, o, wire).unwrap();
+    }
+    let bytes = enc.take();
+    let mut dec = FrameDecoder::new();
+    dec.push(&bytes);
+    let mut v = Vec::new();
+    while let Some(p) = dec.next_packet().unwrap() {
+        v.push((i64::from(p.id), hex(&p.body)));
+    }
+    v
+}
+
+fn wire_want(rec: &Value) -> Vec<(i64, String)> {
+    rec["wire"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| (p[0].as_i64().unwrap(), p[1].as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// The behaviour of a replay tick: the movement keys, the mouse buttons, a hotbar key.
+struct Hands {
+    controls: Controls,
+    buttons: Buttons,
+    hotbar: Option<u8>,
+}
+
+impl Behavior for Hands {
+    fn name(&self) -> &str {
+        "combat-replay"
+    }
+    fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        if let Some(s) = self.hotbar.take() {
+            ctx.select_slot(s);
+        }
+        ctx.set_controls(self.controls);
+        ctx.set_buttons(self.buttons);
+    }
+}
+
+/// A server packet through the client's route: dropped unless the packet filter of a client
+/// with entity tracking lets it in, then the sim, the inventory and the engine.
+fn feed<V: ClientVersion, S: Sim>(
+    e: &mut Engine<S>,
+    filter: &PacketFilter,
+    wire: &mut V::Wire,
+    raw: &RawPacket,
+) {
+    if !filter.contains(raw.id) {
+        return;
+    }
+    e.sim.world_packet(raw).unwrap();
+    if let Some(o) = V::inventory_packet(e.inventory_mut(), raw).unwrap() {
+        e.outbound().push(Outbound::Inventory(o));
+    }
+    if let Some(p) = V::decode_play(raw, wire).unwrap() {
+        e.handle(p);
+    }
+}
+
+/// The packet filter `Client` sets for `Interests::ENTITY_TRACKING` (with
+/// `Interests::ENTITIES` too when `metadata`: the entity data is tracked).
+fn filter_of<V: ClientVersion, S: Sim>(e: &mut Engine<S>, metadata: bool) -> PacketFilter {
+    let interests = if metadata {
+        Interests::ENTITY_TRACKING | Interests::ENTITIES
+    } else {
+        Interests::ENTITY_TRACKING
+    };
+    e.sim
+        .set_entities(crate::client::entity_config(interests, V::GAME.caps()));
+    let mut filter = V::play_filter(interests);
+    for id in e.sim.entity_packet_ids() {
+        filter.insert(id);
+    }
+    for id in e.sim.world_packet_ids() {
+        filter.insert(id);
+    }
+    for &id in V::inventory_packet_ids(e.inventory_mut()) {
+        filter.insert(id);
+    }
+    filter
+}
+
+fn game_mode(setup: &Value) -> GameMode {
+    match setup["game_mode"].as_str().unwrap() {
+        "spectator" => GameMode::Spectator,
+        "creative" => GameMode::Creative,
+        "adventure" => GameMode::Adventure,
+        _ => GameMode::Survival,
+    }
+}
+
+/// The abilities the server sends with a game mode (`GameMode.setAbilities` on its side).
+fn abilities(mode: GameMode) -> crate::common::Abilities {
+    let flags = match mode {
+        GameMode::Creative => 0x01 | 0x04 | 0x08,
+        GameMode::Spectator => 0x01 | 0x02 | 0x04,
+        _ => 0,
+    };
+    crate::common::Abilities {
+        flags,
+        flying_speed: 0.05,
+        walking_speed: 0.1,
+    }
+}
+
+/// What a replay counted.
+#[derive(Default, Debug)]
+struct Summary {
+    cases: usize,
+    ticks: usize,
+    packets: usize,
+    failed: Vec<String>,
+}
+
+/// Replays one version's file: `setup` builds the engine (join, world, player) from the case
+/// header and its tick 0 record; `vel` reads the player's velocity.
+fn replay<V: ClientVersion, S: Sim>(
+    path: &std::path::Path,
+    mut setup: impl FnMut(&Value, &Value) -> Engine<S>,
+    vel: impl Fn(&Engine<S>) -> [f64; 3],
+    mut wire: V::Wire,
+) -> Summary
+where
+    V::Wire: Clone,
+{
+    let f = std::fs::File::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let mut lines = std::io::BufReader::new(flate2::read::GzDecoder::new(f))
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap())
+        .peekable();
+    let mut sum = Summary::default();
+    let fresh = wire.clone();
+    // GHAST_COMBAT_CASE=<name>: only that case, every tick printed.
+    let only = std::env::var("GHAST_COMBAT_CASE").ok();
+    while let Some(sc) = lines.next() {
+        let name = sc["name"].as_str().unwrap().to_owned();
+        let mut ticks = Vec::new();
+        while let Some(t) = lines.next_if(|l| l["type"] == "tick") {
+            ticks.push(t);
+        }
+        if only.as_ref().is_some_and(|o| *o != name) {
+            continue;
+        }
+        sum.cases += 1;
+        wire = fresh.clone();
+        let mut e = setup(&sc, &ticks[0]);
+        // Mobs in a state other than fresh: their outcome needs the entity data.
+        let state = ["_sheared", "_red", "_baby", "_saddled", "_tamed"]
+            .iter()
+            .any(|k| name.starts_with("mob_") && name.ends_with(k));
+        let filter = filter_of::<V, S>(&mut e, state);
+        let mode = game_mode(&sc["setup"]);
+        if mode != GameMode::Survival {
+            e.handle(Inbound::Abilities(abilities(mode)));
+        }
+        for p in sc["setup"]["ext"]["packets"].as_array().unwrap() {
+            let raw = RawPacket::new(p[0].as_i64().unwrap() as i32, unhex(p[1].as_str().unwrap()));
+            feed::<V, S>(&mut e, &filter, &mut wire, &raw);
+        }
+        e.core.ready = true;
+        e.outbound().clear();
+        let t0 = Instant::now();
+        for (k, rec) in ticks.iter().enumerate().skip(1) {
+            let input = &rec["input"];
+            let mut hotbar = None;
+            for ev in input["events"].as_array().into_iter().flatten() {
+                match ev["type"].as_str().unwrap() {
+                    "wire" => {
+                        let raw = RawPacket::new(
+                            ev["id"].as_i64().unwrap() as i32,
+                            unhex(ev["hex"].as_str().unwrap()),
+                        );
+                        feed::<V, S>(&mut e, &filter, &mut wire, &raw);
+                    }
+                    "hotbar" => hotbar = Some(ev["slot"].as_u64().unwrap() as u8),
+                    other => panic!("{name}: event {other}"),
+                }
+            }
+            let keys = input["keys"].as_str().unwrap();
+            let has = |k: &str| keys.split(',').any(|n| n == k);
+            let mut b = Hands {
+                controls: Controls {
+                    forward: has("forward"),
+                    back: has("back"),
+                    left: has("left"),
+                    right: has("right"),
+                    jump: has("jump"),
+                    sneak: has("sneak"),
+                    sprint: has("sprint"),
+                },
+                buttons: Buttons {
+                    left: has("attack"),
+                    right: has("use"),
+                },
+                hotbar,
+            };
+            e.core.forced_look = Some((f32v(&input["yaw"]), f32v(&input["pitch"])));
+            e.note_inbound(t0);
+            e.tick(&mut b, t0);
+            let out = std::mem::take(e.outbound());
+            let got = wire_of::<V>(&out, &mut wire);
+            let want = wire_want(rec);
+            if only.is_some() {
+                eprintln!(
+                    "t{k} keys {keys} ours {out:?}\n    got {got:?}\n   want {want:?}\n   swing {} speed {} using {} food {} vel {:?} oracle {}",
+                    e.core.hands.ticks_since_swing,
+                    e.core.attack_speed,
+                    e.core.hands.using_item(),
+                    e.core.health.food,
+                    vel(&e),
+                    rec["combat"]
+                );
+            }
+            if got != want {
+                sum.failed.push(format!(
+                    "{name} tick {k}: packets {got:?} want {want:?} (ours {out:?}; oracle {})",
+                    rec["combat"]
+                ));
+                break;
+            }
+            let v = vel(&e);
+            let want_v: Vec<u64> = (0..3)
+                .map(|i| f64v(&rec["state"]["vel"][i]).to_bits())
+                .collect();
+            if v.iter().map(|x| x.to_bits()).collect::<Vec<_>>() != want_v {
+                sum.failed.push(format!(
+                    "{name} tick {k}: velocity {v:?} want {:?}",
+                    want_v
+                        .iter()
+                        .map(|b| f64::from_bits(*b))
+                        .collect::<Vec<_>>()
+                ));
+                break;
+            }
+            // The stacks in the hands (the client's own changes at a finish, before the server's
+            // slot updates).
+            let mine = |st: Option<&ghast_inventory::Stack>| {
+                st.map(|st| {
+                    (
+                        i64::from(st.id()),
+                        i64::from(st.count()),
+                        i64::from(st.damage()),
+                    )
+                })
+            };
+            let theirs = |v: &Value| {
+                v.as_array().map(|a| {
+                    (
+                        a[0].as_i64().unwrap(),
+                        a[1].as_i64().unwrap(),
+                        a[2].as_i64().unwrap(),
+                    )
+                })
+            };
+            let hands = (mine(e.core.inv.held()), mine(e.core.inv.offhand()));
+            let want_hands = (
+                theirs(&rec["combat"]["held"]),
+                theirs(&rec["combat"]["off"]),
+            );
+            if rec["combat"].is_object() && hands != want_hands {
+                sum.failed.push(format!(
+                    "{name} tick {k}: hands {hands:?} want {want_hands:?}"
+                ));
+                break;
+            }
+            // Every other entity's drawn position after the tick (what the next pick reads).
+            if let Some(d) = entities_differ(&e, rec) {
+                sum.failed.push(format!("{name} tick {k}: {d}"));
+                break;
+            }
+            sum.packets += want.len();
+            sum.ticks += 1;
+        }
+    }
+    sum
+}
+
+/// The first entity whose drawn position differs from the oracle's (removed ones skipped).
+fn entities_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
+    let list = rec["combat"]["entities"].as_array()?;
+    let view = e.sim.entities();
+    for x in list {
+        if x[4].as_bool() == Some(true) {
+            continue;
+        }
+        let id = x[0].as_i64().unwrap() as i32;
+        let want = [f64v(&x[1]), f64v(&x[2]), f64v(&x[3])];
+        match view.and_then(|v| v.get(id)) {
+            Some(en) => {
+                let got = en.drawn_position();
+                if got.map(f64::to_bits) != want.map(f64::to_bits) {
+                    return Some(format!(
+                        "entity {id} ({:?}) drawn at {got:?} want {want:?}",
+                        en.entity_type()
+                    ));
+                }
+            }
+            None => return Some(format!("entity {id} not tracked (want {want:?})")),
+        }
+    }
+    None
+}
+
+fn golden(version: &str, file: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/golden")
+        .join(version)
+        .join(file)
+}
+
+fn check(what: &str, s: &Summary, min_cases: usize) {
+    eprintln!(
+        "{what}: {} cases, {} ticks, {} packets identical, {} cases differ",
+        s.cases,
+        s.ticks,
+        s.packets,
+        s.failed.len()
+    );
+    assert!(
+        s.failed.is_empty(),
+        "{what}: {} of {} cases differ:\n{}",
+        s.failed.len(),
+        s.cases,
+        s.failed.join("\n")
+    );
+    assert!(s.cases >= min_cases, "{what}: {} cases", s.cases);
+}
+
+mod v1_8 {
+    use super::*;
+    use crate::phys_golden as golden;
+    use crate::sim::Sim18;
+    use ghast_protocol::v1_8::V1_8;
+
+    /// A 1.8 join packet: our entity id 1, the game mode, the overworld.
+    fn login_packet(mode: GameMode) -> RawPacket {
+        let gm = match mode {
+            GameMode::Survival => 0u8,
+            GameMode::Creative => 1,
+            GameMode::Adventure => 2,
+            GameMode::Spectator => 3,
+            GameMode::Other(m) => m,
+        };
+        let mut b = vec![0, 0, 0, 1, gm, 0, 1, 20, 4];
+        b.extend_from_slice(b"flat");
+        b.push(0);
+        RawPacket::new(
+            ghast_protocol::v1_8::play::clientbound::id::LOGIN,
+            bytes::Bytes::from(b),
+        )
+    }
+
+    fn setup(sc: &Value, t0: &Value) -> Engine<Sim18> {
+        let setup = &sc["setup"];
+        let mode = game_mode(setup);
+        let mut e = Engine::new(opts(GameVersion::V1_8_9), Sim18::new());
+        e.handle(Inbound::JoinGame(JoinGame {
+            entity_id: 1,
+            game_mode: mode,
+            dimension: "0".into(),
+            hardcore: false,
+            dimension_nbt: None,
+            respawn_screen: true,
+        }));
+        e.sim.world_packet(&login_packet(mode)).unwrap();
+        for r in sc["loaded_chunks"].as_array().unwrap() {
+            let r: Vec<i32> = (0..4).map(|k| r[k].as_i64().unwrap() as i32).collect();
+            for x in r[0]..=r[2] {
+                for z in r[1]..=r[3] {
+                    e.sim
+                        .world_packet(&crate::sim::test_chunks::v1_8(x, z))
+                        .unwrap();
+                }
+            }
+            for x in r[0] * 16..r[2] * 16 + 16 {
+                for z in r[1] * 16..r[3] * 16 + 16 {
+                    e.sim.predict_air(x, 63, z);
+                }
+            }
+        }
+        for fill in sc["fills"].as_array().unwrap() {
+            let v: Vec<i64> = (0..8).map(|k| fill[k].as_i64().unwrap()).collect();
+            let st = ghast_data::v1_8::BlockState::from_raw_vanilla(
+                ((v[6] as u16) << 4) | (v[7] as u16 & 15),
+            );
+            for x in v[0]..=v[3] {
+                for y in v[1]..=v[4] {
+                    for z in v[2]..=v[5] {
+                        e.sim.test_set_block(x as i32, y as i32, z as i32, st);
+                    }
+                }
+            }
+        }
+        e.handle(Inbound::Teleport(crate::common::Teleport {
+            x: f64v(&setup["pos"][0]),
+            y: f64v(&setup["pos"][1]),
+            z: f64v(&setup["pos"][2]),
+            yaw: f32v(&setup["yaw"]),
+            pitch: f32v(&setup["pitch"]),
+            teleport_id: None,
+            ..Default::default()
+        }));
+        let p = golden::player_of(sc, t0);
+        let mut pose = e.core.pose;
+        e.sim.test_set_player(&mut pose, p);
+        e.core.pose = pose;
+        e
+    }
+
+    fn run(file: &str) -> Summary {
+        super::replay::<V1_8, Sim18>(
+            &super::golden("1.8.9", file),
+            setup,
+            |e| e.sim.test_player().vel,
+            (),
+        )
+    }
+
+    /// Attacks through the left button: the crosshair, the miss delay, the hit's slow-down
+    /// (players, boats, minecarts, end crystals; not mobs), sprint and knockback.
+    #[test]
+    fn attacks_match_the_oracle_1_8_9() {
+        check("1.8.9 attacks", &run("attacks.jsonl.gz"), 80);
+    }
+
+    /// Item use through the right button: start, the slow-down, the server's finish,
+    /// release, hotbar switches and slot updates.
+    #[test]
+    fn item_use_matches_the_oracle_1_8_9() {
+        check("1.8.9 item use", &run("item_use.jsonl.gz"), 80);
+    }
+}
+
+mod v1_12 {
+    use super::*;
+    use crate::phys_golden::v112 as golden;
+    use crate::sim::Sim12;
+    use ghast_protocol::v1_12_2::V1_12_2;
+
+    /// A 1.12.2 join packet: our entity id 1, the game mode, the overworld.
+    fn login_packet(mode: GameMode) -> RawPacket {
+        let gm = match mode {
+            GameMode::Survival => 0u8,
+            GameMode::Creative => 1,
+            GameMode::Adventure => 2,
+            GameMode::Spectator => 3,
+            GameMode::Other(m) => m,
+        };
+        let mut b = vec![0, 0, 0, 1, gm, 0, 0, 0, 0, 1, 20, 4];
+        b.extend_from_slice(b"flat");
+        b.push(0);
+        RawPacket::new(
+            ghast_protocol::v1_12_2::play::clientbound::id::LOGIN,
+            bytes::Bytes::from(b),
+        )
+    }
+
+    fn setup(sc: &Value, t0: &Value) -> Engine<Sim12> {
+        let setup = &sc["setup"];
+        let mode = game_mode(setup);
+        let mut sim = Sim12::new();
+        sim.test_set_profile_name("oracle");
+        let mut e = Engine::new(opts(GameVersion::V1_12_2), sim);
+        e.handle(Inbound::JoinGame(JoinGame {
+            entity_id: 1,
+            game_mode: mode,
+            dimension: "0".into(),
+            hardcore: false,
+            dimension_nbt: None,
+            respawn_screen: true,
+        }));
+        e.sim.world_packet(&login_packet(mode)).unwrap();
+        for r in sc["loaded_chunks"].as_array().unwrap() {
+            let r: Vec<i32> = (0..4).map(|k| r[k].as_i64().unwrap() as i32).collect();
+            for x in r[0]..=r[2] {
+                for z in r[1]..=r[3] {
+                    e.sim
+                        .world_packet(&crate::sim::test_chunks::v1_12_2(x, z))
+                        .unwrap();
+                }
+            }
+            for x in r[0] * 16..r[2] * 16 + 16 {
+                for z in r[1] * 16..r[3] * 16 + 16 {
+                    e.sim.predict_air(x, 63, z);
+                }
+            }
+        }
+        for fill in sc["fills"].as_array().unwrap() {
+            let v: Vec<i64> = (0..8).map(|k| fill[k].as_i64().unwrap()).collect();
+            let st = ghast_data::v1_12::BlockState::from_raw_vanilla(
+                ((v[6] as u16) << 4) | (v[7] as u16 & 15),
+            );
+            for x in v[0]..=v[3] {
+                for y in v[1]..=v[4] {
+                    for z in v[2]..=v[5] {
+                        e.sim.test_set_block(x as i32, y as i32, z as i32, st);
+                    }
+                }
+            }
+        }
+        e.handle(Inbound::Teleport(crate::common::Teleport {
+            x: f64v(&setup["pos"][0]),
+            y: f64v(&setup["pos"][1]),
+            z: f64v(&setup["pos"][2]),
+            yaw: f32v(&setup["yaw"]),
+            pitch: f32v(&setup["pitch"]),
+            teleport_id: None,
+            ..Default::default()
+        }));
+        let mut p = golden::player_of(sc, t0);
+        // The oracle's setup put the player into its (loaded) chunk.
+        p.added_to_chunk = true;
+        e.sim.test_set_player(p);
+        e
+    }
+
+    fn run(file: &str) -> Summary {
+        super::replay::<V1_12_2, Sim12>(
+            &super::golden("1.12.2", file),
+            setup,
+            |e| e.sim.test_player().vel,
+            crate::version::Wire1_12::default(),
+        )
+    }
+
+    /// Attacks through the left button on 1.12.2: the cooldown, the sprint knockback at full
+    /// strength, the slow-down, the miss delay.
+    #[test]
+    fn attacks_match_the_oracle_1_12_2() {
+        check("1.12.2 attacks", &run("attacks.jsonl.gz"), 80);
+    }
+
+    /// Item use through the right button on 1.12.2, with the server's living flags.
+    #[test]
+    fn item_use_matches_the_oracle_1_12_2() {
+        check("1.12.2 item use", &run("item_use.jsonl.gz"), 80);
+    }
+}
+
+mod v1_16_5 {
+    use super::*;
+    use crate::phys_golden::v116 as golden;
+    use crate::sim::Sim16;
+    use ghast_protocol::v1_16_5::V1_16_5;
+
+    /// A 1.16.5 join packet: our entity id 1, the game mode, the overworld (a dimension type
+    /// compound with the fields the movement reads).
+    fn login_packet(mode: GameMode) -> RawPacket {
+        let gm = match mode {
+            GameMode::Survival => 0u8,
+            GameMode::Creative => 1,
+            GameMode::Adventure => 2,
+            GameMode::Spectator => 3,
+            GameMode::Other(m) => m,
+        };
+        let name = b"minecraft:overworld";
+        let mut b = vec![0, 0, 0, 1, 0, gm, 0xff, 1, name.len() as u8];
+        b.extend_from_slice(name);
+        // The registry codec (empty compound), then the dimension type.
+        b.extend_from_slice(&[10, 0, 0, 0]);
+        b.extend_from_slice(&[10, 0, 0, 1, 0, 9]);
+        b.extend_from_slice(b"ultrawarm");
+        b.push(0);
+        b.extend_from_slice(&[1, 0, 12]);
+        b.extend_from_slice(b"has_skylight");
+        b.push(1);
+        b.push(0);
+        b.push(name.len() as u8);
+        b.extend_from_slice(name);
+        b.extend_from_slice(&[0; 8]);
+        b.extend_from_slice(&[20, 10, 0, 1, 0, 0]);
+        RawPacket::new(
+            ghast_protocol::v1_16_5::play::clientbound::id::LOGIN,
+            bytes::Bytes::from(b),
+        )
+    }
+
+    fn setup(sc: &Value, t0: &Value) -> Engine<Sim16> {
+        let setup = &sc["setup"];
+        let mode = game_mode(setup);
+        let mut sim = Sim16::new();
+        sim.test_set_profile_name("oracle");
+        let mut e = Engine::new(opts(GameVersion::V1_16_5), sim);
+        e.handle(Inbound::JoinGame(JoinGame {
+            entity_id: 1,
+            game_mode: mode,
+            dimension: "0".into(),
+            hardcore: false,
+            dimension_nbt: None,
+            respawn_screen: true,
+        }));
+        e.sim.world_packet(&login_packet(mode)).unwrap();
+        for r in sc["loaded_chunks"].as_array().unwrap() {
+            let r: Vec<i32> = (0..4).map(|k| r[k].as_i64().unwrap() as i32).collect();
+            for x in r[0]..=r[2] {
+                for z in r[1]..=r[3] {
+                    e.sim
+                        .world_packet(&crate::sim::test_chunks::v1_16_5(x, z))
+                        .unwrap();
+                }
+            }
+        }
+        for fill in sc["fills"].as_array().unwrap() {
+            let v: Vec<i64> = (0..7).map(|k| fill[k].as_i64().unwrap()).collect();
+            let st = ghast_data::v1_16_5::BlockState::from_id(v[6] as u16).unwrap();
+            for x in v[0]..=v[3] {
+                for y in v[1]..=v[4] {
+                    for z in v[2]..=v[5] {
+                        e.sim.test_set_block(x as i32, y as i32, z as i32, st);
+                    }
+                }
+            }
+        }
+        e.handle(Inbound::Teleport(crate::common::Teleport {
+            x: f64v(&setup["pos"][0]),
+            y: f64v(&setup["pos"][1]),
+            z: f64v(&setup["pos"][2]),
+            yaw: f32v(&setup["yaw"]),
+            pitch: f32v(&setup["pitch"]),
+            teleport_id: None,
+            ..Default::default()
+        }));
+        let p = golden::player_of(sc, t0);
+        e.core.pose.pos = Vec3::new(p.pos[0], p.pos[1], p.pos[2]);
+        e.core.pose.yaw = p.yaw;
+        e.core.pose.pitch = p.pitch;
+        e.sim.test_set_player(p);
+        e
+    }
+
+    fn run(file: &str) -> Summary {
+        super::replay::<V1_16_5, Sim16>(
+            &super::golden("1.16.5", file),
+            setup,
+            |e| e.sim.test_player().vel,
+            (),
+        )
+    }
+
+    /// Attacks through the left button on 1.16.5.
+    #[test]
+    fn attacks_match_the_oracle_1_16_5() {
+        check("1.16.5 attacks", &run("attacks.jsonl.gz"), 80);
+    }
+
+    /// Item use through the right button on 1.16.5, with the server's living flags.
+    #[test]
+    fn item_use_matches_the_oracle_1_16_5() {
+        check("1.16.5 item use", &run("item_use.jsonl.gz"), 80);
+    }
+}

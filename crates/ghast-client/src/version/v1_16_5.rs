@@ -492,16 +492,42 @@ impl ClientVersion for V1_16_5 {
                 action: *action,
                 accepted: *accepted,
             }),
-            Outbound::Abilities { flags, .. } => enc.write_packet(&sb::Abilities { flags: *flags }),
+            // UpdatePlayerAbilitiesC2SPacket.write (1.16): the flying bit alone.
+            Outbound::Abilities { flags, .. } => enc.write_packet(&sb::Abilities {
+                flags: *flags & 0x02,
+            }),
             // Only the window packets' encoders (write_set would link every packet's).
             Outbound::Inventory(o) => match o.to_v1_16_5() {
-                Some(sb::ServerboundPlayPacket::WindowClick(p)) => enc.write_packet(&p),
+                Some(sb::ServerboundPlayPacket::WindowClick(p)) => {
+                    // the click's drops swing the arm first (`PlayerEntity.dropItem`)
+                    if let ghast_inventory::Outgoing::Click(c) = o {
+                        for _ in 0..c.swings {
+                            enc.write_packet(&sb::ArmAnimation { hand: 0 })?;
+                        }
+                    }
+                    enc.write_packet(&p)
+                }
                 Some(sb::ServerboundPlayPacket::Transaction(p)) => enc.write_packet(&p),
                 Some(sb::ServerboundPlayPacket::CloseWindow(p)) => enc.write_packet(&p),
                 Some(sb::ServerboundPlayPacket::SelectTrade(p)) => enc.write_packet(&p),
                 // menu buttons (stonecutter, loom, lectern)
                 Some(sb::ServerboundPlayPacket::EnchantItem(p)) => enc.write_packet(&p),
                 Some(sb::ServerboundPlayPacket::NameItem(p)) => enc.write_packet(&p),
+                // a carried stack dropped outside a click
+                Some(sb::ServerboundPlayPacket::ArmAnimation(p)) => enc.write_packet(&p),
+                // the creative screen: swings and `creative_inventory_action`s, in order
+                None => match o {
+                    ghast_inventory::Outgoing::Creative(list) => {
+                        for c in list {
+                            match c.to_v1_16_5() {
+                                Some(p) => enc.write_packet(&p)?,
+                                None => enc.write_packet(&sb::ArmAnimation { hand: 0 })?,
+                            }
+                        }
+                        Ok(())
+                    }
+                    _ => Ok(()),
+                },
                 _ => Ok(()),
             },
             Outbound::UseEntity {
@@ -541,6 +567,13 @@ impl ClientVersion for V1_16_5 {
                 cursor,
                 off_hand,
                 ..
+            }
+            | Outbound::PlaceInside {
+                pos,
+                face,
+                cursor,
+                off_hand,
+                ..
             } => enc.write_packet(&sb::BlockPlace {
                 hand: i32::from(*off_hand),
                 location: *pos,
@@ -548,7 +581,7 @@ impl ClientVersion for V1_16_5 {
                 cursor_x: cursor.x as f32,
                 cursor_y: cursor.y as f32,
                 cursor_z: cursor.z as f32,
-                inside_block: false,
+                inside_block: matches!(out, Outbound::PlaceInside { .. }),
             }),
             Outbound::UseItem { off_hand, .. } => enc.write_packet(&sb::UseItem {
                 hand: i32::from(*off_hand),

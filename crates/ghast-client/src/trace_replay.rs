@@ -489,6 +489,13 @@ fn engine_text(o: &Outbound) -> Option<String> {
             cursor,
             held,
             ..
+        }
+        | Outbound::PlaceInside {
+            pos,
+            face,
+            cursor,
+            held,
+            ..
         } => format!(
             "C08 {} {} {} f={} h16={},{},{} i={}",
             pos.x,

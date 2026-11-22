@@ -611,6 +611,66 @@ fn open_inventory_releases_the_keys() {
     }
 }
 
+/// 1.16.5's own inventory passes keys pressed while it is open (`InventoryScreen.passEvents`):
+/// the keys held through the opening stay released, let go and pressed again they walk and
+/// sprint. The other versions' screens take every key.
+#[test]
+fn own_inventory_passes_new_presses_on_1_16_5() {
+    let t0 = Instant::now();
+    for v in VERSIONS {
+        let passes = v.caps().own_inventory_passes_keys;
+        assert_eq!(passes, v == GameVersion::V1_16_5, "{v}");
+        let mut e = setup(v);
+        for _ in 0..8 {
+            tick(&mut e, t0, |ctx| ctx.set_controls(RUN));
+        }
+        tick(&mut e, t0, |ctx| {
+            ctx.set_controls(RUN);
+            ctx.open_inventory().unwrap();
+        });
+        // Held through the opening: released.
+        let x0 = e.core.pose.pos.x;
+        for _ in 0..20 {
+            tick(&mut e, t0, |ctx| ctx.set_controls(RUN));
+        }
+        let moved = x0 - e.core.pose.pos.x;
+        assert!(moved < 0.5, "{v}: moved {moved}");
+        assert!(!e.core.pose.sprinting, "{v}");
+        // Let go for a tick, then pressed again with the screen still open.
+        tick(&mut e, t0, |ctx| ctx.set_controls(Controls::NONE));
+        e.outbound().clear();
+        let x1 = e.core.pose.pos.x;
+        for _ in 0..10 {
+            tick(&mut e, t0, |ctx| ctx.set_controls(RUN));
+        }
+        let moved = x1 - e.core.pose.pos.x;
+        assert_eq!(moved > 1.0, passes, "{v}: moved {moved}");
+        assert_eq!(e.core.pose.sprinting, passes, "{v}");
+        assert!(e.core.inv.inventory_open(), "{v}");
+        // A newly pressed key next to one held through the opening: only the new one applies.
+        tick(&mut e, t0, |ctx| {
+            ctx.set_controls(Controls::NONE);
+            ctx.close_window().unwrap();
+        });
+        for _ in 0..8 {
+            tick(&mut e, t0, |ctx| ctx.set_controls(WALK));
+        }
+        tick(&mut e, t0, |ctx| {
+            ctx.set_controls(WALK);
+            ctx.open_inventory().unwrap();
+        });
+        let strafe = Controls { left: true, ..WALK };
+        let z0 = e.core.pose.pos.z;
+        let x2 = e.core.pose.pos.x;
+        for _ in 0..20 {
+            tick(&mut e, t0, |ctx| ctx.set_controls(strafe));
+        }
+        let (dx, dz) = (x2 - e.core.pose.pos.x, z0 - e.core.pose.pos.z);
+        assert!(dx.abs() < 0.5, "{v}: forward stays released, moved {dx}");
+        assert_eq!(dz.abs() > 1.0, passes, "{v}: strafe {dz}");
+    }
+}
+
 /// `ctx.velocity()` shows the server's velocity before the step; the step's collisions show
 /// the floor.
 #[test]
@@ -638,5 +698,59 @@ fn velocity_and_collisions() {
         });
         tick(&mut e, t0, |ctx| seen.0 = ctx.velocity());
         assert_eq!(seen.0, push, "{v}");
+    }
+}
+
+/// A tick that attacks keeps its look: the server judges the attack with the movement packet
+/// after it, and a vanilla client's pick look is always that packet's look (1.8 Grim checks the
+/// reach with it only). The aimed turn follows on the next tick. Every version.
+#[test]
+fn an_attack_tick_holds_the_turn() {
+    let t0 = Instant::now();
+    for v in VERSIONS {
+        let mut e = sprinting_at(v, Kind::Player, t0);
+        let before = (e.core.pose.yaw, e.core.pose.pitch);
+        let aim = (before.0 + 20.0, 30.0);
+        let mut hit = false;
+        e.note_inbound(t0);
+        let mut b = Script(|ctx: &mut TickContext<'_>| {
+            ctx.set_controls(WALK);
+            ctx.set_aim(aim.0, aim.1);
+            hit = ctx.attack(50);
+        });
+        e.tick(&mut b, t0);
+        assert!(hit, "{v}: the attack went out");
+        assert_eq!(
+            (e.core.pose.yaw, e.core.pose.pitch),
+            before,
+            "{v}: the turn was held"
+        );
+        let looks: Vec<(f32, f32)> = e
+            .outbound()
+            .iter()
+            .filter_map(|o| match o {
+                Outbound::Move(
+                    MovePacket::Look { yaw, pitch, .. }
+                    | MovePacket::PositionLook { yaw, pitch, .. },
+                ) => Some((*yaw, *pitch)),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            looks.is_empty(),
+            "{v}: no new look on the attack tick: {looks:?}"
+        );
+        e.outbound().clear();
+        // The next tick turns.
+        let mut b = Script(|ctx: &mut TickContext<'_>| {
+            ctx.set_controls(WALK);
+            ctx.set_aim(aim.0, aim.1);
+        });
+        e.tick(&mut b, t0);
+        assert_ne!(
+            (e.core.pose.yaw, e.core.pose.pitch),
+            before,
+            "{v}: turned a tick later"
+        );
     }
 }

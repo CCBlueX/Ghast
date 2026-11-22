@@ -240,8 +240,12 @@ impl Client {
     /// held keys then; on 1.8 it is the same as pressing them again). Off: the controls apply
     /// through screens (not vanilla; Grim checks clicking and closing while moving).
     ///
-    /// 1.16.5's own inventory screen passes newly pressed keys through (`passEvents`); keys
-    /// held while it is open stay released here, which is a vanilla-possible input.
+    /// 1.16.5's own inventory screen passes key presses through (`passEvents`): a movement key
+    /// pressed while it is open applies (let go of a key held through the opening and press
+    /// it again to walk). The OS key repeat of a key held through the opening is not modelled:
+    /// it stays released, a vanilla-possible input. 1.8.9 and 1.12.2 screens take every key.
+    /// Grim's MultiActionsC / MultiActionsD flag a click or a close while the server sees a
+    /// sprint (also where vanilla allows it): let go of the sprint before clicking.
     #[must_use]
     pub fn gui_releases_keys(mut self, on: bool) -> Self {
         self.gui_releases_keys = on;

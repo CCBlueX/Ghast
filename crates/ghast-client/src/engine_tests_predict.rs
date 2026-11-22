@@ -775,13 +775,14 @@ fn legacy_set(e: &mut Engine<Box<dyn Sim>>, v: GameVersion, pos: BlockPos, s: u3
 
 /// 1.8.9 – 1.16.5: the placed block shows at once; the server's block change for it settles
 /// it (refused: back to air; accepted: the same block, no flicker). Logs place along the
-/// clicked face's axis (the top: y); wool (variants) is not predicted.
+/// clicked face's axis (the top: y); wool (variants) too (the oracle-proven rules,
+/// `ghast_data::v1_8::place`, `v1_12::place`).
 #[test]
 fn placed_block_is_predicted_on_legacy_versions() {
     let cases: [(GameVersion, i32, u32, &[i32]); 6] = [
-        // cobblestone item 4 → raw 4 << 4; wool 35, stick 280: not predicted.
-        (GameVersion::V1_8_9, 4, 4 << 4, &[35, 280]),
-        (GameVersion::V1_12_2, 4, 4 << 4, &[35, 280]),
+        // cobblestone item 4 → raw 4 << 4; stick 280: not predicted.
+        (GameVersion::V1_8_9, 4, 4 << 4, &[280]),
+        (GameVersion::V1_12_2, 4, 4 << 4, &[280]),
         // logs 17: axis y = meta 0
         (GameVersion::V1_8_9, 17, 17 << 4, &[]),
         (GameVersion::V1_12_2, 17, 17 << 4, &[]),
@@ -868,8 +869,14 @@ fn predicted_placement_uses_the_item() {
         let (e, at) = place_on_floor(v, item(v, "cobblestone"));
         assert_ne!(block(&e, at), Some(0), "predicted: {v:?}");
         assert_eq!(held(&e), Some(15), "{v:?}");
-        // a grass block: not predicted, the count waits for the server
-        let (e, at) = place_on_floor(v, item(v, "grass_block"));
+        // a grass block (1.8.9: an enchanting table, its rules place grass): not predicted,
+        // the count waits for the server
+        let unpredicted = if v == GameVersion::V1_8_9 {
+            116
+        } else {
+            item(v, "grass_block")
+        };
+        let (e, at) = place_on_floor(v, unpredicted);
         assert_eq!(block(&e, at), Some(0), "{v:?}");
         assert_eq!(held(&e), Some(16), "{v:?}");
         // creative: placed, the stack stays
@@ -912,6 +919,8 @@ fn legacy_logs_take_the_face_axis_and_variant() {
                 game_mode: GameMode::Survival,
                 sequence: 0,
                 player: e.core.pose.pos,
+                cursor: [0.5, 1.0, 0.5],
+                yaw: 0.0,
             });
             assert_eq!(placed, want.is_some(), "{v:?} {item}:{damage} {face:?}");
             assert_eq!(
@@ -1213,6 +1222,8 @@ mod place_golden {
                 game_mode,
                 sequence,
                 player,
+                cursor: [0.5, 1.0, 0.5],
+                yaw: 0.0,
             });
             let ours = block(&e, target).unwrap();
             let changed: Vec<(BlockPos, u32)> = c["changed"]
@@ -1379,6 +1390,8 @@ mod placement_rollback {
             game_mode: GameMode::Survival,
             sequence,
             player: FEET,
+            cursor: [0.5, 1.0, 0.5],
+            yaw: 0.0,
         }));
         Face::Up.offset(clicked)
     }
@@ -1524,5 +1537,69 @@ mod placement_rollback {
     #[test]
     fn numbering_26_2() {
         numbering::<crate::version::V26_2>(GameVersion::V26_2);
+    }
+}
+
+/// A right click whose ray starts inside the clicked block's outline (the eyes inside a block)
+/// writes `insideBlock` (vanilla `BlockHitResult.isInsideBlock`), on 26.x as on 1.16.5 (whose
+/// place oracle covers it, `engine_tests_place_legacy.rs`).
+#[test]
+fn place_from_inside_a_block_writes_inside_block() {
+    use ghast_protocol::frame::{FrameDecoder, FrameEncoder};
+    for v in modern_versions() {
+        let mut e = modern(v);
+        let p = e.core.pose.pos;
+        let eyes = BlockPos::new(
+            p.x.floor() as i32,
+            (p.y + 1.62).floor() as i32,
+            p.z.floor() as i32,
+        );
+        e.sim
+            .world_packet(&block_update(v, eyes, state(v, "glass")))
+            .unwrap();
+        let stone = match v {
+            #[cfg(feature = "v26_2")]
+            GameVersion::V26_2 => {
+                i32::from(ghast_data::v26_2::Item::from_name("stone").unwrap().id())
+            }
+            _ => i32::from(ghast_data::v26_1::Item::from_name("stone").unwrap().id()),
+        };
+        e.inventory_mut()
+            .on_set_slot(0, 36, Some(ghast_inventory::Stack::new(stone, 16, 0)));
+        let t0 = Instant::now();
+        e.note_inbound(t0);
+        let mut found = None;
+        for _ in 0..10 {
+            let mut b = Script(|ctx: &mut TickContext<'_>| {
+                ctx.set_aim(0.0, 0.0);
+                ctx.set_buttons(Buttons {
+                    left: false,
+                    right: true,
+                });
+            });
+            e.tick(&mut b, t0);
+            if let Some(o) = e
+                .outbound()
+                .iter()
+                .find(|o| matches!(o, Outbound::Place { .. } | Outbound::PlaceInside { .. }))
+            {
+                found = Some(o.clone());
+                break;
+            }
+            e.outbound().clear();
+        }
+        let o = found.unwrap_or_else(|| panic!("no placement: {v:?}"));
+        assert!(
+            matches!(o, Outbound::PlaceInside { pos, .. } if pos == eyes),
+            "{v:?}: {o:?}"
+        );
+        // the wire: hand, position, face, cursor, then insideBlock = true
+        let mut enc = FrameEncoder::new();
+        let mut wire = Default::default();
+        crate::version::V26_1::write_play(&mut enc, &o, &mut wire).unwrap();
+        let mut dec = FrameDecoder::new();
+        dec.push(&enc.take());
+        let body = dec.next_packet().unwrap().unwrap().body;
+        assert_eq!(body[1 + 8 + 1 + 12], 1, "{v:?}: insideBlock");
     }
 }

@@ -23,6 +23,49 @@ pub enum PhysicsRules {
     Modern26_2,
 }
 
+/// When a change of the stack in the used hand ends an item use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum UseStop {
+    /// At once when the bot selects another slot (or the server does).
+    AtSelect,
+    /// In the player tick after the key handling, when the hand's stack object was replaced:
+    /// another hotbar slot, or any server write of that slot (`set_slot`, `window_items`), even
+    /// of an equal stack (1.8 `PlayerEntity.tick`, 1.12 `updateActiveHand`: identity).
+    HeldReplaced,
+    /// In the player tick after the key handling, when the hand holds another item (1.16.5
+    /// `tickActiveItemStack`: `ItemStack.areItemsEqual`); a slot change to the same item or a
+    /// resync keeps the use.
+    HeldItemChanged,
+}
+
+/// When a change of the held item resets the 1.9+ attack cooldown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum CooldownReset {
+    /// At once when the bot selects another slot.
+    AtSelect,
+    /// In the player tick after the key handling (`PlayerEntity.tick`, after the cooldown
+    /// count), when the held stack is another item, or the same item without durability with
+    /// another damage value (1.12 `ItemStack.equals`); an attack in the tick of a slot change
+    /// still has the old strength.
+    ItemAndDamage,
+    /// As [`CooldownReset::ItemAndDamage`] comparing the item only.
+    Item,
+}
+
+/// What an invulnerable player (creative, spectator) may eat: `PlayerEntity.canConsume`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum InvulnerableEating {
+    /// Nothing (1.8, 1.12: `!abilities.invulnerable` is part of the test).
+    Never,
+    /// Anything, full or not (1.14+: `abilities.invulnerable || …`).
+    Always,
+    /// As any player (the hunger rule only; the versions not checked yet).
+    Hunger,
+}
+
 /// The data tables of a version (`ghast-data` module).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -133,6 +176,38 @@ pub struct Capabilities {
     /// SUCCESS (a client swing); 1.12.2 `ArmorItem.use` SUCCESS swings nothing, 1.8
     /// `interactItem` neither.
     pub use_equip_swings: bool,
+    /// The player's own inventory screen passes key presses through to the game while it is
+    /// open (1.16.5 `InventoryScreen` / `CreativeInventoryScreen` set `passEvents`: GLFW key
+    /// events the screen does not use reach the key bindings, and `handleInputEvents` runs):
+    /// opening it releases every key (`KeyBinding.unpressAll`), a movement key pressed while
+    /// it is open applies, closing it re-reads the held keys. 1.8.9 / 1.12.2 screens take
+    /// every keyboard event (`handleInput` before `tickKeyboard`), 26.x not verified (off).
+    pub own_inventory_passes_keys: bool,
+    /// When a change of the used hand's stack ends an item use.
+    pub use_stop: UseStop,
+    /// Creative digging as 1.8 – 1.16.5 `attackBlock` / `updateBlockBreakingProgress` do it: a
+    /// start packet and the block broken at once (not by a sword), then every 5 ticks while
+    /// the button is held; nothing is aborted. Off: the survival path (26.x, not verified).
+    pub creative_instant_dig: bool,
+    /// What an invulnerable (creative) player may eat (`canConsume`).
+    pub invulnerable_eating: InvulnerableEating,
+    /// Our living flags from the server drive the client's item use (1.9+
+    /// `ClientPlayerEntity.onTrackedDataSet(LIVING_FLAGS)`): bit 1 set while not using starts a
+    /// use of the stack in the hand of bit 2, bit 1 clear while using ends it (no packet).
+    pub living_flags_drive_use: bool,
+    /// When a held item change resets the 1.9+ attack cooldown.
+    pub cooldown_reset: CooldownReset,
+    /// The key handling's crosshair pick turns with the player's head yaw (1.8
+    /// `LivingEntity.getRotationVector(1.0F)`: the head yaw the last tick's `tickNewAi` set, so
+    /// the yaw before this tick's turn) and this tick's pitch; the movement packet carries the
+    /// new yaw. 1.9+ picks with this tick's yaw.
+    pub pick_head_yaw: bool,
+    /// The pick block key as 1.8.9 / 1.12.2 / 1.16.5 `MinecraftClient.doPick` ends (1.8
+    /// `PlayerInventory.addPickBlock` of an item and damage, 1.12 `method_13250` / 1.16.5
+    /// `addPickBlock` of a stack) and, in creative mode, a `creative_inventory_action` for the
+    /// selected slot (oracle `clicks_creative`); 1.12.2 / 1.16.5 also load saved toolbars.
+    /// Off: not modelled (refused).
+    pub legacy_pick_block: bool,
 }
 
 const fn f(v: f32) -> f64 {
@@ -175,8 +250,10 @@ pub(crate) const V1_8_9: Capabilities = Capabilities {
     // `1.62F - 0.08F` in float.
     sneak_eye_height: f(1.62 - 0.08),
     chat_limit: 100,
+    own_inventory_passes_keys: false,
     immediate_respawn_rule: false,
-    seed_planting_prediction: true,
+    // the 1.8.9 right-click rules (`Sim::place_rules` / `place_sent`) predict planting now
+    seed_planting_prediction: false,
     teleport_confirm: false,
     window_confirm: true,
     configuration_state: false,
@@ -192,6 +269,13 @@ pub(crate) const V1_8_9: Capabilities = Capabilities {
     spectator_switch_stops_use: false,
     attack_knockback_enchantment: true,
     use_equip_swings: false,
+    use_stop: UseStop::HeldReplaced,
+    creative_instant_dig: true,
+    invulnerable_eating: InvulnerableEating::Never,
+    living_flags_drive_use: false,
+    cooldown_reset: CooldownReset::AtSelect,
+    pick_head_yaw: true,
+    legacy_pick_block: true,
 };
 
 /// 1.12.2 (protocol 340).
@@ -206,6 +290,9 @@ pub(crate) const V1_12_2: Capabilities = Capabilities {
     seed_planting_prediction: false,
     teleport_confirm: true,
     client_entity_push: true,
+    living_flags_drive_use: true,
+    cooldown_reset: CooldownReset::ItemAndDamage,
+    pick_head_yaw: false,
     ..V1_8_9
 };
 
@@ -213,6 +300,7 @@ pub(crate) const V1_12_2: Capabilities = Capabilities {
 pub(crate) const V1_16_5: Capabilities = Capabilities {
     version: GameVersion::V1_16_5,
     protocol: 754,
+    own_inventory_passes_keys: true,
     physics: PhysicsRules::V1_16_5,
     data: DataSet::V1_16_5,
     item_model: ItemModel::FlatNbt,
@@ -221,6 +309,10 @@ pub(crate) const V1_16_5: Capabilities = Capabilities {
     client_entity_push: true,
     drop_prediction: true,
     use_equip_swings: true,
+    invulnerable_eating: InvulnerableEating::Always,
+    use_stop: UseStop::HeldItemChanged,
+    cooldown_reset: CooldownReset::Item,
+    pick_head_yaw: false,
     ..V1_12_2
 };
 
@@ -228,6 +320,7 @@ pub(crate) const V1_16_5: Capabilities = Capabilities {
 pub(crate) const V26_1: Capabilities = Capabilities {
     version: GameVersion::V26_1,
     protocol: 775,
+    own_inventory_passes_keys: false,
     physics: PhysicsRules::Modern26_1,
     data: DataSet::V26_1,
     item_model: ItemModel::Components,
@@ -243,6 +336,14 @@ pub(crate) const V26_1: Capabilities = Capabilities {
     spectator_block_click_swings: false,
     spectator_switch_stops_use: true,
     attack_knockback_enchantment: false,
+    creative_instant_dig: false,
+    invulnerable_eating: InvulnerableEating::Hunger,
+    living_flags_drive_use: false,
+    cooldown_reset: CooldownReset::AtSelect,
+    pick_head_yaw: false,
+    use_stop: UseStop::AtSelect,
+    // 26.x picks with `pick_item_from_block` / `_entity` (not modelled)
+    legacy_pick_block: false,
     ..V1_16_5
 };
 

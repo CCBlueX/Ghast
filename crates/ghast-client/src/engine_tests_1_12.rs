@@ -217,7 +217,76 @@ fn packet(ev: &Value) -> RawPacket {
             .f32(f32v(&ev["yaw"]))
             .f32(f32v(&ev["pitch"]))
             .raw(cb::id::VEHICLE_MOVE),
+        // Piston cases (`oracle/src/mc_1_12_2/.../Pistons.java`).
+        "block_action" | "block_change" | "world_time" => piston_packet(ev),
         other => panic!("event {other}"),
+    }
+}
+
+/// `true` when the record shows a piston moving an entity other than the player in its tick:
+/// its box or position after the entities' ticks (`pistons.entities_mid`) differs from the one
+/// after the block entities (`post`, `pos`).
+fn piston_moved_entity(rec: &Value) -> bool {
+    let Some(mid) = rec
+        .get("pistons")
+        .and_then(|p| p.get("entities_mid"))
+        .and_then(Value::as_array)
+    else {
+        return false;
+    };
+    let ents = rec["entities"].as_array().unwrap();
+    mid.iter().any(|m| {
+        ents.iter()
+            .find(|e| e["id"] == m["id"])
+            .filter(|e| e.get("post").is_some())
+            .is_some_and(|e| e["post"] != m["post"] || e["pos"] != m["pos"])
+    })
+}
+
+/// The 1.12.2 packet of a piston event: block action, block update, world time.
+fn piston_packet(ev: &Value) -> RawPacket {
+    let mut b = Vec::new();
+    let n = |k: &str| ev[k].as_i64().unwrap();
+    let pos = |b: &mut Vec<u8>| {
+        let q = &ev["pos"];
+        let c = |k: usize| q[k].as_i64().unwrap();
+        let v = ((c(0) & 0x3FF_FFFF) << 38) | ((c(1) & 0xFFF) << 26) | (c(2) & 0x3FF_FFFF);
+        b.extend_from_slice(&v.to_be_bytes());
+    };
+    let varint = |b: &mut Vec<u8>, v: i64| {
+        let mut u = v as u32;
+        loop {
+            let x = (u & 0x7f) as u8;
+            u >>= 7;
+            if u == 0 {
+                b.push(x);
+                return;
+            }
+            b.push(x | 0x80);
+        }
+    };
+    let id = match ev["type"].as_str().unwrap() {
+        "block_action" => {
+            pos(&mut b);
+            b.push(n("action") as u8);
+            b.push(n("data") as u8);
+            varint(&mut b, n("block"));
+            cb::id::BLOCK_ACTION
+        }
+        "block_change" => {
+            pos(&mut b);
+            varint(&mut b, n("raw"));
+            cb::id::BLOCK_CHANGE
+        }
+        _ => {
+            b.extend_from_slice(&n("time").to_be_bytes());
+            b.extend_from_slice(&n("time").to_be_bytes());
+            cb::id::UPDATE_TIME
+        }
+    };
+    RawPacket {
+        id,
+        body: bytes::Bytes::from(b),
     }
 }
 
@@ -590,6 +659,12 @@ fn replay_file(path: &str, metadata: bool) -> (usize, usize) {
             if !column_loaded(&ticks[k - 1]["state"]) {
                 break;
             }
+            // Not modelled: a piston moved another entity on the client (the tracker keeps it
+            // where the server put it). The case ends where that can first change a push.
+            if piston_moved_entity(ticks[k - 1]) {
+                eprintln!("{name}: ends at tick {k} (a piston moved another entity)");
+                break;
+            }
             let input = &rec["input"];
             let mut replies: Vec<Outbound> = Vec::new();
             for ev in input["events"].as_array().into_iter().flatten() {
@@ -649,6 +724,11 @@ fn replay_file(path: &str, metadata: bool) -> (usize, usize) {
             e.core.forced_look = Some((f32v(&input["yaw"]), f32v(&input["pitch"])));
             e.note_inbound(t0);
             e.tick(&mut b, t0);
+            // A tick the engine flags (`piston_uncertain`) is outside the model: the case ends.
+            if e.sim.piston_uncertain() {
+                eprintln!("{name}: ends at tick {k} (flagged piston_uncertain)");
+                break;
+            }
             let out = std::mem::take(e.outbound());
             let got: Vec<Value> = replies.iter().chain(out.iter()).filter_map(ours).collect();
             let want: Vec<Value> = rec["packets"]
@@ -675,6 +755,23 @@ fn replay_file(path: &str, metadata: bool) -> (usize, usize) {
         failed.join("\n")
     );
     (cases, ticks_done)
+}
+
+/// The 1.12.2 piston goldens through the engine with entity tracking: mobs, boats and shulkers
+/// next to moving pistons (their pushes and collisions after the player's tick, the moving
+/// blocks last), world-time packets mid-push.
+#[test]
+fn pistons_with_entities_match_the_oracle_1_12_2() {
+    let (cases, ticks) = replay_file(
+        &format!(
+            "{}/../../tests/golden/1.12.2/pistons.jsonl.gz",
+            env!("CARGO_MANIFEST_DIR")
+        ),
+        true,
+    );
+    // Cases end where a piston moved another entity (not modelled, see `piston_moved_entity`)
+    // or the engine flags `piston_uncertain` (a piston next to another entity).
+    assert!(cases >= 143 && ticks > 5000, "{cases} cases, {ticks} ticks");
 }
 
 /// 1.12.2 entity pushes and entity collisions through the engine: 0 differences.

@@ -2023,7 +2023,7 @@ impl Sim for ModernSim {
         })
     }
 
-    fn attack_slow(&mut self, knockback: i32, sprint_bonus: bool) {
+    fn attack_slow(&mut self, _target: i32, _yaw: f32, knockback: i32, sprint_bonus: bool) {
         let p = &mut self.player;
         if super::super::attack_knockback_applies(knockback, p.sprinting, sprint_bonus) {
             // Player.causeExtraKnockback: `setDeltaMovement(getDeltaMovement().multiply(0.6,
@@ -2625,6 +2625,8 @@ pub(crate) fn held_item_facts(id: u16, count: u8, efficiency: u8) -> HeldItem {
         swing_on_use: false,
         equips: false,
         equip_swings: false,
+        creative_keeps_blocks: false,
+        use_succeeds: false,
     }
 }
 

@@ -1433,6 +1433,13 @@ impl ClientVersion for Marker {
                 cursor,
                 off_hand,
                 ..
+            }
+            | Outbound::PlaceInside {
+                pos,
+                face,
+                cursor,
+                off_hand,
+                ..
             } => {
                 let sequence = wire.next_sequence();
                 enc.write_packet(&sb::BlockPlace {
@@ -1442,7 +1449,7 @@ impl ClientVersion for Marker {
                     cursor_x: cursor.x as f32,
                     cursor_y: cursor.y as f32,
                     cursor_z: cursor.z as f32,
-                    inside_block: false,
+                    inside_block: matches!(out, Outbound::PlaceInside { .. }),
                     world_border_hit: false,
                     sequence,
                 })

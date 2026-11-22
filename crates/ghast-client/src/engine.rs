@@ -165,6 +165,9 @@ impl<B: Behavior + ?Sized> Behavior for Box<B> {
     }
 }
 
+#[path = "engine_creative.rs"]
+mod creative;
+
 /// Why [`TickContext::click`] (or opening / closing a window) sent nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -436,6 +439,8 @@ pub(crate) struct Core {
     game_mode: GameMode,
     held_slot: u8,
     sent_slot: u8,
+    /// The server set the held slot since the last slot sync (its echo is due).
+    slot_from_server: bool,
     open_window: i32,
     dimension: String,
     respawn_screen: bool,
@@ -498,6 +503,9 @@ pub(crate) struct Core {
     entity_push_sim: bool,
     /// The dialog open now (26.1+ `show_dialog`).
     dialog: Option<Arc<crate::dialog::Dialog>>,
+    /// The keys held in the first movement step of the own inventory screen opened last
+    /// ([`Capabilities::own_inventory_passes_keys`]; still released until let go once).
+    screen_keys: Option<Controls>,
     /// Dialog events since the behaviour's last tick, and those of its current tick (kept out
     /// of [`TickEvents`]: almost always empty, they cost nothing per tick this way).
     dialogs_pending: Vec<crate::dialog::DialogEvent>,
@@ -508,6 +516,16 @@ pub(crate) struct Core {
     #[cfg(test)]
     forced_look: Option<(f32, f32)>,
     /// 1.9+: our `attack_speed` attribute as the server synced it (the attack strength).
+    /// The held slot and its server write count when the item use in progress was first
+    /// seen ([`Capabilities::use_stop`]): use serial, then the hand's slot (255: off hand)
+    /// and its server write count, or (0, item id).
+    /// 1.9+: the held stack's (item, damage) as the last player tick saw it (the attack
+    /// cooldown resets when it changes, [`Capabilities::cooldown_reset`]).
+    cooldown_held: (i32, i16),
+    use_mark: Option<(u32, u8, u16)>,
+    /// 1.8: the head yaw the last movement step left (the key handling's pick turns with it,
+    /// [`Capabilities::pick_head_yaw`]); `None` before the first step.
+    head_yaw: Option<f32>,
     attack_speed: f64,
 }
 
@@ -565,6 +583,7 @@ impl Core {
             game_mode: GameMode::default(),
             held_slot: 0,
             sent_slot: 0,
+            slot_from_server: false,
             open_window: 0,
             dimension: String::new(),
             respawn_screen: true,
@@ -584,6 +603,9 @@ impl Core {
             spawn_point: None,
             last_hurt: None,
             teams: None,
+            cooldown_held: (-1, 0),
+            use_mark: None,
+            head_yaw: None,
             attack_speed: 4.0,
             aqua_affinity: false,
             broken_now: Vec::new(),
@@ -603,6 +625,7 @@ impl Core {
             entity_push,
             entity_push_sim: entity_push,
             dialog: None,
+            screen_keys: None,
             dialogs_pending: Vec::new(),
             dialogs: Vec::new(),
             sequence: None,
@@ -768,6 +791,8 @@ pub(crate) fn legacy_pick_margin(
 struct PickList {
     entities: Vec<ghast_physics::pick::PickEntity>,
     ids: Vec<(i32, Vec3)>,
+    /// 1.8 / 1.12: each entry's `Entity::search_order` (the pick visits them in that order).
+    order: Vec<(i32, i32, i32, u32)>,
 }
 
 impl PickList {
@@ -777,6 +802,7 @@ impl PickList {
     fn fill(&mut self, w: &(impl Sim + ?Sized), caps: &Capabilities, eyes: Vec3) {
         self.entities.clear();
         self.ids.clear();
+        self.order.clear();
         if let Some(ents) = w.entities() {
             self.fill_from(w, ents, caps, eyes);
         }
@@ -829,7 +855,24 @@ impl PickList {
                 same_root_vehicle,
             });
             self.ids.push((e.id(), Vec3::new(p[0], p[1], p[2])));
+            if let Some(o) = w.search_order(e) {
+                self.order.push(o);
+            }
         }
+        // The vanilla search order (chunks, sections, list order), not the store's: an eye
+        // inside one box and a ray through another pick by it.
+        if self.entities.len() > 1 && self.order.len() == self.entities.len() {
+            self.sort();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn sort(&mut self) {
+        let mut idx: Vec<usize> = (0..self.entities.len()).collect();
+        idx.sort_unstable_by_key(|&i| self.order[i]);
+        self.entities = idx.iter().map(|&i| self.entities[i]).collect();
+        self.ids = idx.iter().map(|&i| self.ids[i]).collect();
     }
 
     /// The pick result as the hands take it: the block (none when an entity is in front or
@@ -848,6 +891,7 @@ impl PickList {
                         hit,
                         entity_pos,
                         distance,
+                        interact: [(hands::Interact::NotHandled, hands::InteractEffect::None); 2],
                     }),
                 )
             }
@@ -883,13 +927,52 @@ fn off_held_item<W: Sim + ?Sized>(
 /// The movement keys of this tick's step: [`Controls::NONE`] while dead (`isMovementBlocked`
 /// at health 0; the death screen released the keys) and, unless switched off
 /// ([`crate::Client::gui_releases_keys`]), while a screen is open (a window, the player
-/// inventory, a dialog: `setScreen` releases every key and the screen takes the keyboard).
+/// inventory, a dialog: `setScreen` releases every key and the screen takes the keyboard;
+/// 1.16.5's own inventory passes the keys pressed while it is open, [`screen_controls`]).
 #[inline]
-fn movement_controls(c: &Core) -> Controls {
-    if c.dead || (c.opts.gui_releases_keys && (c.inv.gui_open() || c.dialog.is_some())) {
+fn movement_controls(c: &mut Core) -> Controls {
+    if c.dead {
         Controls::NONE
+    } else if c.opts.gui_releases_keys && (c.inv.gui_open() || c.dialog.is_some()) {
+        screen_controls(c)
     } else {
         c.controls
+    }
+}
+
+/// The keys of a step with a screen open: none, except on the own inventory screen of a
+/// version whose screen passes key events ([`Capabilities::own_inventory_passes_keys`]):
+/// the keys held when it opened stay released (`KeyBinding.unpressAll`; the screen gets no
+/// new press of them) until the behaviour lets go of them once, every key pressed after that
+/// applies. Key repeats of a key held through the opening (the OS repeats a held key after
+/// its repeat delay) are not modelled: such a key stays released, a possible input.
+#[cold]
+#[inline(never)]
+fn screen_controls(c: &mut Core) -> Controls {
+    if !c.opts.caps.own_inventory_passes_keys || !c.inv.inventory_open() || c.dialog.is_some() {
+        return Controls::NONE;
+    }
+    let keys = c.controls;
+    let held = c.screen_keys.get_or_insert(keys);
+    // A key let go of leaves the held set: its next press passes through.
+    let still = |h: bool, k: bool| h && k;
+    *held = Controls {
+        forward: still(held.forward, keys.forward),
+        back: still(held.back, keys.back),
+        left: still(held.left, keys.left),
+        right: still(held.right, keys.right),
+        jump: still(held.jump, keys.jump),
+        sneak: still(held.sneak, keys.sneak),
+        sprint: still(held.sprint, keys.sprint),
+    };
+    Controls {
+        forward: keys.forward && !held.forward,
+        back: keys.back && !held.back,
+        left: keys.left && !held.left,
+        right: keys.right && !held.right,
+        jump: keys.jump && !held.jump,
+        sneak: keys.sneak && !held.sneak,
+        sprint: keys.sprint && !held.sprint,
     }
 }
 
@@ -907,7 +990,8 @@ fn attack_effects(c: &mut Core, sim: &mut (impl Sim + ?Sized)) {
     } else {
         0
     };
-    for (id, ticks) in c.hands.attacks.drain(..) {
+    let attacks = std::mem::take(&mut c.hands.attacks);
+    for &(id, ticks) in &attacks {
         let hurts = sim
             .entities()
             .and_then(|t| t.get(id))
@@ -917,7 +1001,400 @@ fn attack_effects(c: &mut Core, sim: &mut (impl Sim + ?Sized)) {
         }
         let sprint_bonus =
             !caps.combat_1_9 || hands::attack_strength_at(ticks, c.attack_speed) > 0.9;
-        sim.attack_slow(knockback, sprint_bonus);
+        sim.attack_slow(id, c.pose.yaw, knockback, sprint_bonus);
+        // ItemStack.onEntityHit on a living target (another player on the client).
+        let living = sim
+            .entities()
+            .and_then(|t| t.get(id))
+            .is_some_and(ghast_entity::Entity::is_player);
+        if living && c.game_mode != GameMode::Creative {
+            hit_durability(c, id);
+        }
+    }
+    // The list keeps its capacity for the next attacks.
+    c.hands.attacks = attacks;
+    c.hands.attacks.clear();
+}
+
+/// 1.8 / 1.12 `Item.postHit` of the held stack after a hit on a living entity: a sword loses 1,
+/// an axe, pickaxe or shovel 2 (1.12: a hoe 1) on the client. Unbreaking rolls a random number:
+/// then the server's slot update brings the damage.
+#[cold]
+#[inline(never)]
+fn hit_durability(c: &mut Core, target: i32) {
+    use ghast_inventory::ItemKind as K;
+    let v = c.inv.version();
+    let Some(s) = c.inv.held() else {
+        return;
+    };
+    if !matches!(
+        v,
+        ghast_inventory::Version::V1_8 | ghast_inventory::Version::V1_12
+    ) || enchant_level(s, 34, "minecraft:unbreaking") > 0
+    {
+        return;
+    }
+    let points = match s.kind(v) {
+        K::Sword => 1,
+        K::Axe | K::Pickaxe | K::Shovel => 2,
+        K::Hoe if v == ghast_inventory::Version::V1_12 => 1,
+        _ => return,
+    };
+    if !c.inv.damage_held(points) {
+        return;
+    }
+    // A right click later in the same key handling sends the worn stack (1.8 block_place).
+    let held = c.inv.held().cloned();
+    let at = c.out.iter().position(|o| {
+        matches!(o, Outbound::UseEntity { target: t, action: crate::common::EntityUse::Attack, .. } if *t == target)
+    });
+    if let Some(at) = at {
+        for o in &mut c.out[at + 1..] {
+            match o {
+                Outbound::UseItem {
+                    held: h,
+                    off_hand: false,
+                }
+                | Outbound::Place {
+                    held: h,
+                    off_hand: false,
+                    ..
+                }
+                | Outbound::PlaceInside {
+                    held: h,
+                    off_hand: false,
+                    ..
+                } => h.clone_from(&held),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Our finished use of a food (entity status 9): the client eats it itself
+/// (`HungerManager.eat` in the item's finish), before the server's health update.
+#[cold]
+#[inline(never)]
+fn finish_food(c: &mut Core) {
+    if let Some((false, item)) = c.hands.use_item()
+        && let Some(p) = crate::sim::food_points(c.opts.caps.data, item)
+    {
+        c.health.food = (c.health.food + i32::from(p)).min(20);
+    }
+}
+
+/// The client's own `onItemUseFinish` at the server's finish (1.8 – 1.16.5, not in creative
+/// mode), on the used hand's stack before the server's `set_slot` (which can come a tick
+/// later; a restarted use's 1.8 `block_place` carries the new stack): a food loses one item,
+/// a potion, a milk bucket or a stew (1.16.5: also a honey bottle) becomes its container.
+/// Not modelled: the second potion bottle a stack of several adds to the inventory.
+fn finish_consumes(c: &mut Core) {
+    let Some((off_hand, item)) = c.hands.use_item() else {
+        return;
+    };
+    let stack = if off_hand {
+        c.inv.offhand()
+    } else {
+        c.inv.held()
+    };
+    if c.game_mode == GameMode::Creative
+        || !stack.is_some_and(|s| u16::try_from(s.id()) == Ok(item))
+    {
+        return;
+    }
+    if let Some(container) = finish_container(c.opts.caps.data, item) {
+        c.inv.finish_into(off_hand, container);
+    } else if crate::sim::food_points(c.opts.caps.data, item).is_some() {
+        if off_hand {
+            c.inv.consume_offhand(1);
+        } else {
+            c.inv.consume_held(1);
+        }
+    }
+}
+
+/// The client's own stack changes of the key handling's clicks this tick (packets from
+/// `first` on): item uses and releases, and an entity click's effect on its hand.
+#[cold]
+#[inline(never)]
+fn click_stack_effects(c: &mut Core, first: usize, entity: Option<hands::EntityHit>) {
+    predict_use_effects(c, first);
+    let Some(e) = entity else { return };
+    // Each hand whose interact packet went out (1.9+ tries the off hand after a main hand
+    // that was not handled).
+    let mut clicked = [false; 2];
+    for o in &c.out[first..] {
+        if let Outbound::UseEntity {
+            target,
+            action: crate::common::EntityUse::Interact,
+            off_hand,
+            ..
+        } = o
+            && *target == e.id
+        {
+            clicked[usize::from(*off_hand)] = true;
+        }
+    }
+    for (k, off_hand) in [(0, false), (1, true)] {
+        let fx = e.interact[k].1;
+        if clicked[k] && fx != hands::InteractEffect::None {
+            interact_effect(c, off_hand, fx);
+        }
+    }
+}
+
+/// The client's own stack changes of this tick's item uses and releases (no packet; 1.8 –
+/// 1.16.5, not in creative mode): a thrown snowball, egg, bottle o' enchanting or splash /
+/// lingering potion (1.8: also an ender pearl) loses one item from its hand; a bow shot
+/// released after at least 3 ticks of drawing takes one point of damage (1.8; 1.12 and
+/// 1.16.5 damage it on the server only). Not modelled: the arrow taken from the inventory, ender
+/// pearls on 1.12+ (their cooldown), Unbreaking.
+fn predict_use_effects(c: &mut Core, first: usize) {
+    if c.game_mode == GameMode::Creative {
+        return;
+    }
+    let data = c.opts.caps.data;
+    for k in first..c.out.len() {
+        let Outbound::UseItem {
+            held: Some(s),
+            off_hand,
+        } = &c.out[k]
+        else {
+            continue;
+        };
+        if thrown(data, s) {
+            let off = *off_hand;
+            if off {
+                c.inv.consume_offhand(1);
+            } else {
+                c.inv.consume_held(1);
+            }
+        }
+    }
+    if let Some((false, item, ticks)) = c.hands.released_use()
+        && ticks >= 3
+        && bow_damaged_on_client(data, item)
+    {
+        c.inv.damage_held(1);
+    }
+}
+
+/// An entity click's change of the clicking hand's stack (no packet).
+#[cold]
+#[inline(never)]
+fn interact_effect(c: &mut Core, off_hand: bool, fx: hands::InteractEffect) {
+    use hands::InteractEffect as Fx;
+    match fx {
+        Fx::None => {}
+        Fx::Take if off_hand => {
+            c.inv.consume_offhand(1);
+        }
+        Fx::Take => {
+            c.inv.consume_held(1);
+        }
+        Fx::Damage if !off_hand => {
+            c.inv.damage_held(1);
+        }
+        Fx::Damage => {}
+        Fx::IntoMilk => {
+            if let Some(milk) = milk_bucket(c.opts.caps.data) {
+                c.inv.finish_into(off_hand, milk);
+            }
+        }
+    }
+}
+
+/// The milk bucket's raw item id.
+fn milk_bucket(data: crate::version::DataSet) -> Option<i32> {
+    #[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+    use crate::version::DataSet;
+    match data {
+        #[cfg(feature = "v1_8")]
+        DataSet::V1_8 => Some(335),
+        #[cfg(feature = "v1_12_2")]
+        DataSet::V1_12 => Some(335),
+        #[cfg(feature = "v1_16_5")]
+        DataSet::V1_16_5 => {
+            ghast_data::v1_16_5::Item::from_name("milk_bucket").map(|i| i32::from(i.id()))
+        }
+        #[allow(unreachable_patterns)]
+        _ => None,
+    }
+}
+
+/// An item whose use throws it (and takes it from the stack on the client).
+fn thrown(data: crate::version::DataSet, s: &ghast_inventory::Stack) -> bool {
+    #[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+    use crate::version::DataSet;
+    let Ok(id) = u16::try_from(s.id()) else {
+        return false;
+    };
+    match data {
+        #[cfg(feature = "v1_8")]
+        DataSet::V1_8 => {
+            matches!(id, 332 | 344 | 368 | 384) || (id == 373 && s.damage() & 0x4000 != 0)
+        }
+        #[cfg(feature = "v1_12_2")]
+        DataSet::V1_12 => matches!(id, 332 | 344 | 384 | 438 | 441),
+        #[cfg(feature = "v1_16_5")]
+        DataSet::V1_16_5 => ghast_data::v1_16_5::Item::from_id(id).is_some_and(|i| {
+            matches!(
+                i.info().name,
+                "snowball" | "egg" | "experience_bottle" | "splash_potion" | "lingering_potion"
+            )
+        }),
+        #[allow(unreachable_patterns)]
+        _ => {
+            let _ = id;
+            false
+        }
+    }
+}
+
+/// A bow whose release damages it on the client (1.8 `ItemStack.damage`).
+fn bow_damaged_on_client(data: crate::version::DataSet, item: u16) -> bool {
+    #[cfg(feature = "v1_8")]
+    use crate::version::DataSet;
+    match data {
+        #[cfg(feature = "v1_8")]
+        DataSet::V1_8 => item == 261,
+        #[allow(unreachable_patterns)]
+        _ => {
+            let _ = item;
+            false
+        }
+    }
+}
+
+/// The container a finished drink or stew leaves (raw item id), per version.
+fn finish_container(data: crate::version::DataSet, item: u16) -> Option<i32> {
+    #[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+    use crate::version::DataSet;
+    match data {
+        #[cfg(feature = "v1_8")]
+        DataSet::V1_8 => match item {
+            373 => Some(374),
+            335 => Some(325),
+            282 => Some(281),
+            _ => None,
+        },
+        #[cfg(feature = "v1_12_2")]
+        DataSet::V1_12 => match item {
+            373 => Some(374),
+            335 => Some(325),
+            282 | 413 | 436 => Some(281),
+            _ => None,
+        },
+        #[cfg(feature = "v1_16_5")]
+        DataSet::V1_16_5 => {
+            use ghast_data::v1_16_5::Item;
+            let to = match Item::from_id(item)?.info().name {
+                "potion" | "honey_bottle" => "glass_bottle",
+                "milk_bucket" => "bucket",
+                "mushroom_stew" | "rabbit_stew" | "beetroot_soup" | "suspicious_stew" => "bowl",
+                _ => return None,
+            };
+            Item::from_name(to).map(|i| i32::from(i.id()))
+        }
+        #[allow(unreachable_patterns)]
+        _ => {
+            let _ = item;
+            None
+        }
+    }
+}
+
+/// 1.12 `PlayerEntity.tick`: when the held stack is not the last tick's item (1.12
+/// `ItemStack.equals`: the same item, and for an item without durability the same damage
+/// value), the attack cooldown resets after this tick's count (the next key handling reads
+/// 0). Only a change of the raw (item, damage) pair is looked at further.
+#[inline]
+fn cooldown_held_check(c: &mut Core) {
+    let now = c.inv.held().map_or((-1, 0), |s| (s.id(), s.damage()));
+    if now != c.cooldown_held {
+        cooldown_held_changed(c, now);
+    }
+}
+
+#[cold]
+#[inline(never)]
+fn cooldown_held_changed(c: &mut Core, now: (i32, i16)) {
+    let old = c.cooldown_held;
+    c.cooldown_held = now;
+    let same = old.0 == now.0
+        && (c.opts.caps.cooldown_reset == crate::version::CooldownReset::Item
+            || old.1 == now.1
+            || c.inv
+                .held()
+                .is_some_and(|s| s.is_damageable(c.inv.version())));
+    if !same {
+        c.hands.cooldown_reset_pending = true;
+    }
+}
+
+/// 1.9+ `ClientPlayerEntity.onTrackedDataSet(LIVING_FLAGS)`: the server says we use an item
+/// (bit 1, bit 2 the off hand) while we do not: the stack in that hand is in use now; it says
+/// we do not while we do: the use ends (no packet).
+#[cold]
+#[inline(never)]
+fn living_flags_use(c: &mut Core, flags: u8) {
+    let active = flags & 1 != 0;
+    if active && !c.hands.using_item() {
+        let off_hand = flags & 2 != 0;
+        let stack = if off_hand {
+            c.inv.offhand()
+        } else {
+            c.inv.held()
+        };
+        if let Some(id) = stack.and_then(|s| u16::try_from(s.id()).ok()) {
+            c.hands.server_start_using(off_hand, id);
+        }
+    } else if !active && c.hands.using_item() {
+        c.hands.stop_using();
+    }
+}
+
+/// The food level the hands' eat test reads (`canConsume`): 1.8 / 1.12 eat nothing while
+/// invulnerable (creative), 1.16.5 eats anything then.
+#[inline]
+fn use_food_level(c: &Core) -> i32 {
+    if c.abilities.invulnerable() {
+        match c.opts.caps.invulnerable_eating {
+            crate::version::InvulnerableEating::Never => return -1,
+            crate::version::InvulnerableEating::Always => return 0,
+            crate::version::InvulnerableEating::Hunger => {}
+        }
+    }
+    c.health.food
+}
+
+/// 1.8 `PlayerEntity.tick`, 1.12 `updateActiveHand`, 1.16.5 `tickActiveItemStack`: the item
+/// use goes on while the used hand holds the stack it started with (the same slot, no server
+/// write of it since) or, on 1.16.5, the same item; else it ends without a packet.
+#[inline(never)]
+fn held_use_check(c: &mut Core) {
+    let off_hand = c.hands.use_item().is_some_and(|(off, _)| off);
+    let stack = if off_hand {
+        c.inv.offhand()
+    } else {
+        c.inv.held()
+    };
+    let now = if c.opts.caps.use_stop == crate::version::UseStop::HeldItemChanged {
+        let id = stack.map_or(0, |s| u16::try_from(s.id()).unwrap_or(u16::MAX));
+        (c.hands.use_serial, 0, id)
+    } else if off_hand {
+        (c.hands.use_serial, 255, c.inv.offhand_writes())
+    } else {
+        (c.hands.use_serial, c.held_slot, c.inv.held_writes())
+    };
+    match c.use_mark {
+        Some(m) if m.0 != now.0 => c.use_mark = Some(now),
+        None => c.use_mark = Some(now),
+        Some(m) if m != now => {
+            c.hands.stop_using();
+            c.use_mark = None;
+        }
+        Some(_) => {}
     }
 }
 
@@ -1323,10 +1800,13 @@ impl<S: Sim> Engine<S> {
                 if (0..9).contains(&s) {
                     // Only the inventory's selection changes; the controller's copy does not,
                     // so the next sync echoes it (as vanilla does).
-                    if c.held_slot != s as u8 {
+                    if c.held_slot != s as u8
+                        && c.opts.caps.use_stop == crate::version::UseStop::AtSelect
+                    {
                         c.hands.stop_using();
                     }
                     c.held_slot = s as u8;
+                    c.slot_from_server = true;
                 }
             }
             Inbound::GameState { reason, value } => match reason {
@@ -1414,6 +1894,8 @@ impl<S: Sim> Engine<S> {
             Inbound::EntityStatus { entity_id, status } => {
                 // 9: the server finished our item use (eating, drinking).
                 if entity_id == c.entity_id && status == 9 {
+                    finish_food(c);
+                    finish_consumes(c);
                     c.hands.finish_using();
                 }
                 // LivingEntity.handleStatus: 2 hurt, 33 thorns, 36 drowning, 37 burning (1.9+),
@@ -1653,6 +2135,11 @@ impl<S: Sim> Engine<S> {
                 c.current.health_changed |= a.to_bits() != c.health.absorption.to_bits();
                 c.health.absorption = a;
             }
+            if let Some(f) = self.sim.take_living_flags()
+                && c.opts.caps.living_flags_drive_use
+            {
+                living_flags_use(c, f);
+            }
             if !c.dialogs.is_empty() || !c.dialogs_pending.is_empty() {
                 c.dialogs.clear();
                 std::mem::swap(&mut c.dialogs, &mut c.dialogs_pending);
@@ -1724,6 +2211,17 @@ impl<S: Sim> Engine<S> {
         }
 
         let c = &mut self.core;
+        // The turn: vanilla turns the player at frame time, before the tick's key handling, so
+        // the buttons pick with this tick's look and the movement packet carries the same look.
+        // Rotation runs only on ticks the behaviour aimed (budgets untouched otherwise).
+        c.turned = false;
+        #[cfg(test)]
+        if let Some((yaw, pitch)) = c.forced_look.take() {
+            c.turned = yaw != c.pose.yaw || pitch != c.pose.pitch;
+            c.pose.yaw = yaw;
+            c.pose.pitch = pitch;
+            c.aimed = false;
+        }
         // The behaviour may have switched entity pushes for this tick's entity ticks.
         if c.entity_push != c.entity_push_sim {
             c.entity_push_sim = c.entity_push;
@@ -1735,6 +2233,7 @@ impl<S: Sim> Engine<S> {
             c.sent_slot = c.held_slot;
             c.out.push(Outbound::HeldSlot(i16::from(c.sent_slot)));
         }
+        c.slot_from_server = false;
         // MinecraftClient.tick key processing (a GUI takes the mouse: buttons up).
         {
             // The screen as the inventory models it (vanilla: a window the client has no
@@ -1744,18 +2243,15 @@ impl<S: Sim> Engine<S> {
             if self.sim.modern_inputs() && ((c.buttons.right && !gui) || c.hands.using_item()) {
                 self.sim.held_use_inputs(&mut c.inv);
             }
-            let eye = if c.pose.sneaking {
-                c.opts.caps.sneak_eye_height
-            } else {
-                c.opts.caps.eye_height
-            };
+            let eye = pick_eye_height(&self.sim, c.opts.caps, c.pose.sneaking);
             let eyes = Vec3::new(c.pose.pos.x, c.pose.pos.y + eye, c.pose.pos.z);
             let sim = &self.sim;
             let blocks = |x: i32, y: i32, z: i32| sim.block_query(x, y, z);
             let blocked = |p: ghast_protocol::BlockPos, f: crate::common::Face, id: u16| {
                 sim.place_suppressed(p, f, id)
             };
-            let look = hands::look_vector(c.pose.yaw, c.pose.pitch);
+            let pick_rot = pick_rotation(c);
+            let look = hands::look_vector(pick_rot.0, pick_rot.1);
             let held_id = c.inv.held().and_then(|s| u16::try_from(s.id()).ok());
             // The death screen takes the input too, until the respawn.
             let (left, right) = (
@@ -1770,7 +2266,7 @@ impl<S: Sim> Engine<S> {
                 c.pick.fill(sim, c.opts.caps, eyes);
                 let crosshair = sim.crosshair_target(&PickQuery {
                     eyes,
-                    rotation: (c.pose.yaw, c.pose.pitch),
+                    rotation: pick_rot,
                     look,
                     held: held_id,
                     now: true,
@@ -1778,7 +2274,25 @@ impl<S: Sim> Engine<S> {
                     player_bb: pick_box(c.pose.pos),
                     entities: &c.pick.entities,
                 });
-                c.pick.split(crosshair, eyes)
+                let (b, mut e) = c.pick.split(crosshair, eyes);
+                if right
+                    && let Some(h) = &mut e
+                    && let Some(ents) = sim.entities()
+                {
+                    let id = |s: Option<&ghast_inventory::Stack>| {
+                        s.and_then(|s| Some((u16::try_from(s.id()).ok()?, s.damage())))
+                    };
+                    h.interact = crate::interact::outcome(
+                        ents,
+                        c.opts.caps.protocol,
+                        h.id,
+                        c.game_mode == GameMode::Spectator,
+                        c.pose.sneaking,
+                        c.game_mode == GameMode::Creative,
+                        [id(c.inv.held()), id(c.inv.offhand())],
+                    );
+                }
+                (b, e)
             } else {
                 (None, None)
             };
@@ -1796,12 +2310,35 @@ impl<S: Sim> Engine<S> {
             }
             let mut placed = false;
             let first = c.out.len();
+            // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`),
+            // built only on a tick with the right button (no work on the plain tick)
+            let rules_fn;
+            let rules: &PlaceRulesFn<'_> = if right {
+                rules_fn = |p: ghast_protocol::BlockPos,
+                            f: crate::common::Face,
+                            cursor: [f32; 3],
+                            off: bool| {
+                    sim.place_rules(&crate::sim::predict::PlaceQuery {
+                        pos: p,
+                        face: f,
+                        cursor,
+                        held: if off { c.inv.offhand() } else { c.inv.held() },
+                        sneaking: c.pose.sneaking,
+                        any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
+                        game_mode: c.game_mode,
+                        yaw: c.pose.yaw,
+                    })
+                };
+                &rules_fn
+            } else {
+                &no_place_rules
+            };
             let mut io = HandsIo {
                 blocks: &blocks,
                 target,
                 held,
                 held_stack: c.inv.held().cloned(),
-                food: c.health.food,
+                food: use_food_level(c),
                 modern: c.opts.caps.combat_1_9,
                 off_held,
                 off_stack: c.inv.offhand().cloned(),
@@ -1820,7 +2357,9 @@ impl<S: Sim> Engine<S> {
                 spectator: c.game_mode == GameMode::Spectator,
                 spectator_swings: c.opts.caps.spectator_block_click_swings,
                 creative,
+                creative_dig: creative && c.opts.caps.creative_instant_dig,
                 place_blocked: &blocked,
+                place_rules: rules,
             };
             c.hands.tick(left, right, &mut io);
             // Other placements: the server's set_slot brings the new count of the held stack.
@@ -1830,11 +2369,27 @@ impl<S: Sim> Engine<S> {
                 equip_from_hand(&mut c.inv, off_hand, creative);
             }
             predict_planting(c, sim, first);
+            // The client's own stack changes of this tick's clicks (a use, a release, an
+            // entity click: each one wrote a packet, so idle ticks skip it all).
+            if c.out.len() != first {
+                click_stack_effects(c, first, entity);
+            }
         }
         // This tick's attacks (behaviour and button): `PlayerEntity.attack` runs on the client
         // right after each attack packet, before the player's movement.
         if !c.hands.attacks.is_empty() {
             attack_effects(c, &mut self.sim);
+        }
+        // PlayerEntity.tick before the movement: the use ends when the used stack left the
+        // hand (1.8: another slot, or the server replaced the held stack).
+        if c.hands.using_item() && c.opts.caps.use_stop != crate::version::UseStop::AtSelect {
+            held_use_check(c);
+        } else {
+            c.use_mark = None;
+        }
+        // PlayerEntity.tick after the cooldown count: another held item resets it.
+        if c.opts.caps.cooldown_reset != crate::version::CooldownReset::AtSelect {
+            cooldown_held_check(c);
         }
         // The tick's dig packets (behaviour actions and buttons): broken blocks turn to air
         // and the version keeps its records of them for the server's answers.
@@ -1859,15 +2414,6 @@ impl<S: Sim> Engine<S> {
                     c.tick
                 );
             }
-        }
-        // Rotation runs only on ticks the behaviour aimed (budgets untouched otherwise).
-        c.turned = false;
-        #[cfg(test)]
-        if let Some((yaw, pitch)) = c.forced_look.take() {
-            c.turned = yaw != c.pose.yaw || pitch != c.pose.pitch;
-            c.pose.yaw = yaw;
-            c.pose.pitch = pitch;
-            c.aimed = false;
         }
         // The gate tick keeps the look (the loading screen held the mouse); an aim set on it
         // turns from the next tick.
@@ -1912,6 +2458,10 @@ impl<S: Sim> Engine<S> {
         let using = c.hands.using_item();
         self.sim
             .step(&mut c.pose, controls, using, c.entity_id, &mut c.out);
+        if c.opts.caps.pick_head_yaw {
+            // PlayerEntity.tickNewAi: the head turns to the yaw.
+            c.head_yaw = Some(c.pose.yaw);
+        }
         // ClientLevel.tickEntities: after this tick's pick and key handling, and after the
         // player (the first entity in the client's tick list): the other entities' ticks see
         // the moved player and push it (1.12.2, 26.1+).
@@ -2035,6 +2585,21 @@ impl TickView<'_> {
     #[must_use]
     pub fn vertical_collision(&self) -> bool {
         self.world.collisions().1
+    }
+
+    /// Moving pistons ran into a case the physics model does not cover in the last tick (its
+    /// packets and its movement step): 1.8 moving stairs, slabs, fences, walls, panes,
+    /// trapdoors or iron bars next to the player (their moving box comes from bounds the model
+    /// does not track); 1.12.2 / 1.16.5 a piston next to another entity (the client moves it,
+    /// the tracker keeps the server's place); 1.16.5 the client's shape updates of a piston's
+    /// writes, or a moving stairs or trapdoor next to the player. The simulation goes on with
+    /// the model's result, so the pose may differ from vanilla's until the server corrects it.
+    /// `false` while nothing moves. Not flagged: on 1.8 a moving piston head next to the player
+    /// whose box comes from a head plate the crosshair ray left on a tick without moving blocks
+    /// (the engine traces the ray only while blocks move).
+    #[must_use]
+    pub fn piston_uncertain(&self) -> bool {
+        self.world.piston_uncertain()
     }
 
     /// The world.
@@ -2237,9 +2802,16 @@ fn sent_predictions<S: Sim>(c: &mut Core, sim: &mut S) {
             Outbound::Place {
                 pos,
                 face,
+                cursor,
                 ref held,
                 off_hand,
-                ..
+            }
+            | Outbound::PlaceInside {
+                pos,
+                face,
+                cursor,
+                ref held,
+                off_hand,
             } => {
                 sequence = sequence.wrapping_add(1);
                 while placing.next_if(|&p| (p as usize) < i).is_some() {}
@@ -2253,6 +2825,8 @@ fn sent_predictions<S: Sim>(c: &mut Core, sim: &mut S) {
                         game_mode: c.game_mode,
                         sequence,
                         player,
+                        cursor: [cursor.x as f32, cursor.y as f32, cursor.z as f32],
+                        yaw: c.pose.yaw,
                     })
                     && crate::sim::predict::placing_uses_item(c.game_mode)
                 {
@@ -2280,6 +2854,25 @@ fn sent_predictions<S: Sim>(c: &mut Core, sim: &mut S) {
     if used[1] > 0 {
         c.inv.consume_offhand(used[1]);
     }
+}
+
+/// The rules of a right click on a block for [`HandsIo::place_rules`].
+type PlaceRulesFn<'a> = dyn Fn(
+        ghast_protocol::BlockPos,
+        crate::common::Face,
+        [f32; 3],
+        bool,
+    ) -> crate::sim::predict::PlaceRules
+    + 'a;
+
+/// No right click this tick: no rules asked.
+fn no_place_rules(
+    _: ghast_protocol::BlockPos,
+    _: crate::common::Face,
+    _: [f32; 3],
+    _: bool,
+) -> crate::sim::predict::PlaceRules {
+    crate::sim::predict::PlaceRules::default()
 }
 
 /// 1.8 `SeedItem.use` / `CropItem.use` on the client: planting on the top of
@@ -2322,17 +2915,21 @@ fn predict_planting(c: &mut Core, world: &dyn WorldView, first: usize) {
 
 /// Whether the look `yaw`/`pitch` still points at every block dug or placed this tick (its
 /// full cube, from the sent and the current feet, standing or sneaking eyes, with the old or the
-/// new yaw) — the post-look check that keeps Grim's RotationPlace check satisfied.
+/// new yaw) — the post-look check that keeps Grim's RotationPlace check satisfied — and is the
+/// current look when the behaviour attacked or interacted with an entity this tick.
 fn post_look_ok(c: &Core, world: &(impl Sim + ?Sized), yaw: f32, pitch: f32) -> bool {
     // Most ticks have no action: nothing to hold for.
     let (mut action, mut use_item) = (false, false);
     for o in &c.out {
         match o {
+            // An attack or interact: the movement packet after it carries the pick's look.
+            Outbound::UseEntity { .. } => return (yaw, pitch) == (c.pose.yaw, c.pose.pitch),
             Outbound::Dig {
                 status: crate::common::DigStatus::Start | crate::common::DigStatus::Finish,
                 ..
             }
-            | Outbound::Place { .. } => action = true,
+            | Outbound::Place { .. }
+            | Outbound::PlaceInside { .. } => action = true,
             Outbound::UseItem { .. } => use_item = true,
             _ => {}
         }
@@ -2379,7 +2976,8 @@ fn post_look_ok(c: &Core, world: &(impl Sim + ?Sized), yaw: f32, pitch: f32) -> 
                 pos,
                 ..
             }
-            | Outbound::Place { pos, .. } => Some(*pos),
+            | Outbound::Place { pos, .. }
+            | Outbound::PlaceInside { pos, .. } => Some(*pos),
             _ => None,
         })
         .all(|t| {
@@ -2392,6 +2990,28 @@ fn post_look_ok(c: &Core, world: &(impl Sim + ?Sized), yaw: f32, pitch: f32) -> 
                 })
             })
         })
+}
+
+/// The rotation of the key handling's crosshair pick: this tick's look, on 1.8 with the head
+/// yaw of the last movement step ([`Capabilities::pick_head_yaw`]).
+#[inline]
+fn pick_rotation(c: &Core) -> (f32, f32) {
+    match c.head_yaw {
+        Some(y) if c.opts.caps.pick_head_yaw => (y, c.pose.pitch),
+        _ => (c.pose.yaw, c.pose.pitch),
+    }
+}
+
+/// The eye height of the crosshair pick: the pose's (1.12: gliding 0.4; 1.16.5: swimming,
+/// gliding or a riptide spin 0.4, crouching 1.27) when the version's sim knows it, else the
+/// standing / sneaking height.
+#[inline]
+fn pick_eye_height(sim: &(impl Sim + ?Sized), caps: &Capabilities, sneaking: bool) -> f64 {
+    sim.eye_height().unwrap_or(if sneaking {
+        caps.sneak_eye_height
+    } else {
+        caps.eye_height
+    })
 }
 
 /// Reach of the post-look check (6 blocks).
@@ -2468,6 +3088,21 @@ impl TickContext<'_> {
     #[must_use]
     pub fn vertical_collision(&self) -> bool {
         self.world.collisions().1
+    }
+
+    /// Moving pistons ran into a case the physics model does not cover in the last tick (its
+    /// packets and its movement step): 1.8 moving stairs, slabs, fences, walls, panes,
+    /// trapdoors or iron bars next to the player (their moving box comes from bounds the model
+    /// does not track); 1.12.2 / 1.16.5 a piston next to another entity (the client moves it,
+    /// the tracker keeps the server's place); 1.16.5 the client's shape updates of a piston's
+    /// writes, or a moving stairs or trapdoor next to the player. The simulation goes on with
+    /// the model's result, so the pose may differ from vanilla's until the server corrects it.
+    /// `false` while nothing moves. Not flagged: on 1.8 a moving piston head next to the player
+    /// whose box comes from a head plate the crosshair ray left on a tick without moving blocks
+    /// (the engine traces the ray only while blocks move).
+    #[must_use]
+    pub fn piston_uncertain(&self) -> bool {
+        self.world.piston_uncertain()
     }
 
     /// The flags byte (entity data index 0) the server last sent for our entity: 0x01 on
@@ -2651,12 +3286,33 @@ impl TickContext<'_> {
     }
 
     /// Selects a hotbar slot (0 … 8); sends `held_item_slot` when it changes. Out-of-range
-    /// slots are ignored.
+    /// slots are ignored. After the server set the held slot (not echoed yet), another slot
+    /// sends the echo first and then the new slot, as a hotbar key after vanilla's slot sync
+    /// followed by a click does (oracle `slot_server_then_key`).
     pub fn select_slot(&mut self, slot: u8) {
         if slot < 9 {
+            // The server changed the slot since the last sync: its echo goes first, as the
+            // tick's `syncSelectedSlot` sends it before a hotbar key changes the slot again
+            // (without it the server would keep its slot while ours is the old one).
+            if self.core.slot_from_server && self.core.held_slot != slot {
+                self.core.slot_from_server = false;
+                if self.core.sent_slot != self.core.held_slot {
+                    self.core.sent_slot = self.core.held_slot;
+                    self.core
+                        .out
+                        .push(Outbound::HeldSlot(i16::from(self.core.held_slot)));
+                }
+            }
             if self.core.held_slot != slot {
-                self.core.hands.stop_using();
-                self.core.hands.ticks_since_swing = 0;
+                // 1.8 – 1.16.5: the use ends in the player tick after the key handling
+                // (`use_mark`).
+                if self.core.opts.caps.use_stop == crate::version::UseStop::AtSelect {
+                    self.core.hands.stop_using();
+                }
+                // 1.12: the cooldown resets in that player tick too (`cooldown_held`).
+                if self.core.opts.caps.cooldown_reset == crate::version::CooldownReset::AtSelect {
+                    self.core.hands.ticks_since_swing = 0;
+                }
             }
             self.core.held_slot = slot;
             self.core.inv.select(slot);
@@ -2665,6 +3321,17 @@ impl TickContext<'_> {
                 self.core.out.push(Outbound::HeldSlot(i16::from(slot)));
             }
         }
+    }
+
+    /// Whether the right button's outcome on a mob follows the mob's real state: `true` when
+    /// the tracker keeps the entity data ([`Interests::ENTITIES`]). Without it a click on a
+    /// mob is judged as on a fresh one (adult, untamed, unsheared, white, unsaddled): a
+    /// sheared sheep, a baby, a saddled pig or a tamed wolf can then get packets or a stack
+    /// change the real client would not make. Paintings, vehicles, armor stands and other
+    /// objects do not depend on it.
+    #[must_use]
+    pub fn mob_state_known(&self) -> bool {
+        self.world.entities().is_some_and(|e| e.config().metadata)
     }
 
     /// Swings the arm (`arm_animation`) and nothing else. Vanilla's left click on air also
@@ -2929,6 +3596,8 @@ impl TickContext<'_> {
     /// player is still anyway).
     pub fn open_inventory(&mut self) -> Result<(), ClickRefused> {
         self.still()?;
+        // The keys held from now are released by the new screen (1.16.5 passes later presses).
+        self.core.screen_keys = None;
         if let Some(o) = self
             .core
             .inv
@@ -2936,6 +3605,15 @@ impl TickContext<'_> {
             .map_err(ClickRefused::Inventory)?
         {
             self.core.out.push(Outbound::Inventory(o));
+        }
+        // 1.8 – 1.16.5 creative mode: the creative screen's listener broadcasts right after
+        let echo = self.core.inv.take_creative_echo_legacy();
+        if !echo.is_empty() {
+            self.core
+                .out
+                .push(Outbound::Inventory(ghast_inventory::Outgoing::Creative(
+                    echo,
+                )));
         }
         Ok(())
     }
@@ -2955,6 +3633,13 @@ impl TickContext<'_> {
     /// A left press on air (or on nothing in reach) starts vanilla's 10-tick miss delay
     /// outside creative: no attack or dig until it ran out, and releasing the button ends it.
     /// A new right press needs a released tick before it; held, right re-uses every 4 ticks.
+    /// On 1.8 / 1.12 a use the held button restarts in the tick of a finish is ended by the
+    /// server's stack update a tick later, as in the real client, while the server keeps
+    /// using ([`crate::common::UseEvent::Interrupted`]): release the button for one tick on
+    /// [`crate::common::UseEvent::Finished`] when that matters.
+    ///
+    /// A right click on a mob follows the mob's state only with the entity data tracked
+    /// ([`TickContext::mob_state_known`]); otherwise it is judged as on a fresh mob.
     ///
     /// **Entities are invisible without entity tracking** ([`Interests::ENTITIES`] or
     /// [`Interests::ENTITY_TRACKING`]): the crosshair then sees blocks only (a player or mob in
@@ -3069,11 +3754,7 @@ impl TickContext<'_> {
     fn pick_sent(&self) -> (Option<BlockHit>, Option<hands::EntityHit>) {
         let s = &self.core.sent;
         let v = self.core.opts.caps;
-        let eye = if s.sneaking {
-            v.sneak_eye_height
-        } else {
-            v.eye_height
-        };
+        let eye = pick_eye_height(self.world, v, s.sneaking);
         let eyes = Vec3::new(s.pos.x, s.pos.y + eye, s.pos.z);
         let mut list = PickList::default();
         list.fill(self.world, v, eyes);
@@ -3110,18 +3791,21 @@ impl TickContext<'_> {
     /// pick: within 3 blocks outside creative, nearer than the block hit, boxes grown by the
     /// type's targeting margin, each entity's box at its drawn position,
     /// [`ghast_entity::Entity::drawn_bounding_box`], as the vanilla client interpolates it).
-    /// [`TickContext::attack`] checks this pick. The buttons run the same pick from the
-    /// client's current pose (equal to the sent one unless the last movement packet left the
-    /// position or look out): [`TickContext::press_preview`] gives their exact result.
+    /// [`TickContext::attack`] checks this pick; a tick with an attack or interact keeps its
+    /// look (the movement packet after it carries the pick's look). The buttons pick from the
+    /// client's current position with this tick's look (after this tick's turn):
+    /// [`TickContext::press_preview`] gives their exact result.
     #[must_use]
     pub fn target_entity(&self) -> Option<hands::EntityHit> {
         self.sent_crosshair().1
     }
 
     /// What a press of `button` would act on in this tick's key handling, computed exactly
-    /// as that key handling will (it runs after the behaviour's tick, before the turn and the
-    /// movement step): vanilla's crosshair pick from the client's current pose — the pose of
-    /// the last movement step with its look, not [`TickContext::sent`] — with the held item
+    /// as that key handling will (it runs after the behaviour's tick and the turn, before the
+    /// movement step): vanilla's crosshair pick from the client's current position — the
+    /// position of the last movement step, not [`TickContext::sent`] — with this tick's look
+    /// ([`TickContext::planned_look`]: call [`TickContext::set_aim`] first; on 1.8 with the
+    /// yaw before the turn, the head yaw vanilla's pick reads), the held item
     /// and each entity at its drawn position, then the button's rules (an entity wins over a
     /// block; a block hit on a block broken earlier in this tick or on air counts as none).
     /// It says what a press acts on, not whether the key handling presses at all this tick
@@ -3138,18 +3822,20 @@ impl TickContext<'_> {
         use hands::PressOutcome;
         let c = &*self.core;
         let caps = c.opts.caps;
-        let eye = if c.pose.sneaking {
-            caps.sneak_eye_height
-        } else {
-            caps.eye_height
-        };
+        let eye = pick_eye_height(self.world, caps, c.pose.sneaking);
         let eyes = Vec3::new(c.pose.pos.x, c.pose.pos.y + eye, c.pose.pos.z);
         let mut list = PickList::default();
         list.fill(self.world, caps, eyes);
+        let (mut yaw, pitch) = self.planned_look();
+        if c.opts.caps.pick_head_yaw
+            && let Some(y) = c.head_yaw
+        {
+            yaw = y;
+        }
         let t = self.world.crosshair_target(&PickQuery {
             eyes,
-            rotation: (c.pose.yaw, c.pose.pitch),
-            look: hands::look_vector(c.pose.yaw, c.pose.pitch),
+            rotation: (yaw, pitch),
+            look: hands::look_vector(yaw, pitch),
             held: c.inv.held().and_then(|s| u16::try_from(s.id()).ok()),
             now: true,
             creative: c.game_mode == GameMode::Creative,
@@ -3201,12 +3887,26 @@ impl TickContext<'_> {
         let c = &mut *self.core;
         let modern = c.opts.caps.combat_1_9;
         let mut placed = false;
+        // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`)
+        let rules =
+            |p: ghast_protocol::BlockPos, f: crate::common::Face, cursor: [f32; 3], off: bool| {
+                world.place_rules(&crate::sim::predict::PlaceQuery {
+                    pos: p,
+                    face: f,
+                    cursor,
+                    held: if off { c.inv.offhand() } else { c.inv.held() },
+                    sneaking: c.pose.sneaking,
+                    any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
+                    game_mode: c.game_mode,
+                    yaw: c.pose.yaw,
+                })
+            };
         let mut io = HandsIo {
             blocks: &blocks,
             target: None,
             held: self.held,
             held_stack: None,
-            food: c.health.food,
+            food: use_food_level(c),
             modern,
             off_held: None,
             off_stack: None,
@@ -3219,7 +3919,9 @@ impl TickContext<'_> {
             spectator: c.game_mode == GameMode::Spectator,
             spectator_swings: c.opts.caps.spectator_block_click_swings,
             creative: c.game_mode == GameMode::Creative,
+            creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
+            place_rules: &rules,
         };
         if !modern {
             io.out.push(Outbound::Swing);
@@ -3394,12 +4096,26 @@ impl TickContext<'_> {
         };
         let c = &mut *self.core;
         let mut placed = false;
+        // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`)
+        let rules =
+            |p: ghast_protocol::BlockPos, f: crate::common::Face, cursor: [f32; 3], off: bool| {
+                world.place_rules(&crate::sim::predict::PlaceQuery {
+                    pos: p,
+                    face: f,
+                    cursor,
+                    held: if off { c.inv.offhand() } else { c.inv.held() },
+                    sneaking: c.pose.sneaking,
+                    any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
+                    game_mode: c.game_mode,
+                    yaw: c.pose.yaw,
+                })
+            };
         let mut io = HandsIo {
             blocks: &blocks,
             target: None,
             held: self.held,
             held_stack: c.inv.held().cloned(),
-            food: c.health.food,
+            food: use_food_level(c),
             modern: c.opts.caps.combat_1_9,
             off_held: None,
             off_stack: None,
@@ -3418,7 +4134,9 @@ impl TickContext<'_> {
             spectator: c.game_mode == GameMode::Spectator,
             spectator_swings: c.opts.caps.spectator_block_click_swings,
             creative: c.game_mode == GameMode::Creative,
+            creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
+            place_rules: &rules,
         };
         c.hands.click_block(pos, face, &mut io);
         c.out.push(Outbound::Swing);
@@ -3456,12 +4174,26 @@ impl TickContext<'_> {
         let c = &mut *self.core;
         let mut placed = false;
         let first = c.out.len();
+        // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`)
+        let rules =
+            |p: ghast_protocol::BlockPos, f: crate::common::Face, cursor: [f32; 3], off: bool| {
+                world.place_rules(&crate::sim::predict::PlaceQuery {
+                    pos: p,
+                    face: f,
+                    cursor,
+                    held: if off { c.inv.offhand() } else { c.inv.held() },
+                    sneaking: c.pose.sneaking,
+                    any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
+                    game_mode: c.game_mode,
+                    yaw: c.pose.yaw,
+                })
+            };
         let mut io = HandsIo {
             blocks: &blocks,
             target: None,
             held: self.held,
             held_stack: c.inv.held().cloned(),
-            food: c.health.food,
+            food: use_food_level(c),
             modern: c.opts.caps.combat_1_9,
             off_held: None,
             off_stack: None,
@@ -3474,7 +4206,9 @@ impl TickContext<'_> {
             spectator: c.game_mode == GameMode::Spectator,
             spectator_swings: c.opts.caps.spectator_block_click_swings,
             creative: c.game_mode == GameMode::Creative,
+            creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
+            place_rules: &rules,
         };
         c.hands
             .right_click_block(BlockHit { hit, ..t }, &b, &mut io);
@@ -3630,6 +4364,27 @@ mod tests_self;
 ))]
 #[path = "engine_tests_hands.rs"]
 mod tests_hands;
+
+/// The legacy attack and item-use goldens through the engine (`engine_tests_combat_legacy.rs`).
+#[cfg(all(
+    test,
+    feature = "v1_8",
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v26_1"
+))]
+#[path = "engine_tests_combat_legacy.rs"]
+mod tests_combat_legacy;
+
+/// The legacy creative mode actions through the engine (`engine_tests_creative.rs`).
+#[cfg(all(test, feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+#[path = "engine_tests_creative.rs"]
+mod tests_creative;
+
+/// The 1.8.9 piston goldens through the engine (`engine_tests_pistons_1_8.rs`).
+#[cfg(all(test, feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+#[path = "engine_tests_pistons_1_8.rs"]
+mod tests_pistons_1_8;
 
 /// Mount screen rules read off the tracked entity (`engine_tests_mounts.rs`).
 #[cfg(all(test, feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
@@ -3820,7 +4575,9 @@ mod tests {
                 Outbound::Brand(_) => "brand",
                 Outbound::Abilities { .. } => "abilities",
                 Outbound::Dig { .. } => "block_dig",
-                Outbound::Place { .. } | Outbound::UseItem { .. } => "block_place",
+                Outbound::Place { .. }
+                | Outbound::PlaceInside { .. }
+                | Outbound::UseItem { .. } => "block_place",
                 Outbound::SwingOffHand => "swing_off",
                 Outbound::UseEntity { .. } => "use_entity",
                 Outbound::Inventory(_) => "inventory",
@@ -4851,15 +5608,16 @@ mod tests {
         )));
     }
 
-    /// 1.8 planting uses the seed at once (vanilla `SeedItem.use` on the client); a
-    /// torch place waits for the server.
+    /// 1.8 planting uses the seed at once (vanilla `SeedItem.use` on the client), seeds on
+    /// stone keep the stack; a torch on stone goes on at once too (the 1.8.9 right-click
+    /// rules, `ghast_data::v1_8::place`).
     #[test]
     fn planting_uses_the_seed_at_once() {
         use ghast_protocol::v1_8::play::clientbound as cb;
         for (soil, item, used) in [
             (60 << 4 | 7, 295, true),
             (1 << 4, 295, false),
-            (60 << 4, 50, false),
+            (1 << 4, 50, true),
         ] {
             let mut e = engine(GameVersion::V1_8_9);
             join(&mut e);

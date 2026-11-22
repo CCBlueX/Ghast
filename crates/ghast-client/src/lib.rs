@@ -76,6 +76,7 @@ mod engine;
 mod engine_bench;
 mod error;
 pub mod hands;
+mod interact;
 mod interest;
 pub mod movement;
 /// ghast-physics' oracle golden readers (26.1 player state from a golden record), shared by the
