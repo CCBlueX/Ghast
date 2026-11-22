@@ -272,7 +272,7 @@ and booleans are plain JSON.
 | key | meaning |
 |---|---|
 | `type`, `t` | `"tick"`, tick number (0 = after setup) |
-| `input` | absent for `t = 0`. `keys`: comma-separated held keys from `forward,back,left,right,jump,sneak,sprint,use` (empty string = none; `use` = use key held while the crosshair hits nothing, see "Item use"); `yaw`, `pitch` (f32) set before the tick; optional `events` (applied first, in order): `{"type":"velocity","x","y","z"}` (raw 1/8000 units, ints), `{"type":"teleport","pos":[f64×3],"yaw","pitch","flags"?}` (`flags` = the packet's relative-flags byte: bit 0 x, 1 y, 2 z, 3 yaw, 4 pitch; set bits make the value relative, absent/0 = absolute), `{"type":"abilities","invulnerable","flying","allow_flying","creative","fly_speed","walk_speed"}`, `{"type":"speed_attribute","base":f64,"modifiers":[["<uuid>", f64, op], …]}` (entity properties packet for the movement speed: base set, ALL modifiers replaced in that order — if the server's list lacks the sprint modifier `662a6b8d-da3e-4c1c-8813-96ea6097278d`, the sprint bonus is gone until sprinting restarts, as in vanilla), `{"type":"effects","effects":[[id, amplifier], …]}` (the full active effect set after an add/remove effect packet: missing ids are removed, listed ones added/updated) |
+| `input` | absent for `t = 0`. `keys`: comma-separated held keys from `forward,back,left,right,jump,sneak,sprint,use` (empty string = none; `use` = use key held while the crosshair hits nothing, on 1.16.5 an entity under it is clicked, see "Item use"); `yaw`, `pitch` (f32) set before the tick; optional `events` (applied first, in order): `{"type":"velocity","x","y","z"}` (raw 1/8000 units, ints), `{"type":"teleport","pos":[f64×3],"yaw","pitch","flags"?}` (`flags` = the packet's relative-flags byte: bit 0 x, 1 y, 2 z, 3 yaw, 4 pitch; set bits make the value relative, absent/0 = absolute), `{"type":"abilities","invulnerable","flying","allow_flying","creative","fly_speed","walk_speed"}`, `{"type":"speed_attribute","base":f64,"modifiers":[["<uuid>", f64, op], …]}` (entity properties packet for the movement speed: base set, ALL modifiers replaced in that order — if the server's list lacks the sprint modifier `662a6b8d-da3e-4c1c-8813-96ea6097278d`, the sprint bonus is gone until sprinting restarts, as in vanilla), `{"type":"effects","effects":[[id, amplifier], …]}` (the full active effect set after an add/remove effect packet: missing ids are removed, listed ones added/updated) |
 | `state` | player state **after** the tick (below) |
 | `packets` | packets the client sent during the tick, in order (below) |
 
@@ -493,8 +493,10 @@ More of the client is real than in 1.8.9:
 - The player list entry is built for the game mode, so **spectator mode works** (no-clip flight).
 - Item use (`use` key): a **shield** in the main hand (swords no longer block; a riptide case
   holds its trident instead). The use key as `MinecraftClient.tick` handles it with the
-  crosshair on nothing: the item use cooldown counts down, a press → `doItemUse` →
-  `interactItem` → `use_item` packet, a held key retries once the 4-tick cooldown has run out
+  real entity pick (`GameRenderer.updateTargetedEntity`: an entity under the crosshair gets
+  `interactEntityAtLocation` / `interactEntity` first, an accepted one ends the click) and blocks
+  taken as a miss (a block under the crosshair is not clicked): the item use cooldown counts down,
+  a press → `doItemUse` → `interactItem` → `use_item` packet, a held key retries once the 4-tick cooldown has run out
   (before 0.4.5 only the press used the item: the same for a shield, which never refuses), a
   release → `stopUsingItem` → `block_dig` status 5.
 - Chunks carry the `WORLD_SURFACE` and `MOTION_BLOCKING` height maps a server sends
@@ -1688,6 +1690,63 @@ right click reads their block entity answer as if it were missing. Replayed by
 `crates/ghast-client/src/engine_tests_predict.rs` (`place_golden`): every placement the client
 predicts must be vanilla's, and the states and position after the answer must match.
 
+## `place.jsonl.gz` (1.8.9): right clicks on blocks through the real use key
+
+`PlaceDump` (`oracle/run.sh place [--seed N] [--count N]`, in `golden` with 4000 cases; a
+cached run of 30000 at `cache/1.8.9/place/`). First one facts line per block item: `{"type":
+"item","id","block","class","meta":[getMeta(0..15)]}`, then one per item: `{"type":"use","id",
+"class","own"}` (`own`: its class has its own use on a block). Per case the area x -4..4, y 63..69,
+z -2..6 is rewritten (nothing a case placed survives into the next): a stone floor at y 63, the clicked block at
+(0, 64 or 65, 2) from a palette (full cubes, slabs, stairs, fences, snow layers, plants, torches,
+activated blocks such as chests, furnaces, doors, levers, fluids), the block next to the clicked
+face (air, a fluid, a replaceable plant or snow layer, a solid block) and random blocks around
+it; the player near it (a quarter of the cases close to the spot the block would go to), looking
+at a random point of a random face, sneaking or not (`input.sneaking`), in a random game mode,
+with a random stack in a random hotbar slot (block items of every kind with valid variants,
+items that place or use blocks, other items, nothing). Real: the crosshair
+(`GameRenderer.updateTargetedEntity`), `MinecraftClient.doUse` (`onRightClick`: the block's
+`onUse`, `BlockItem.canPlaceItemBlock`, the `block_place` packet, the item's `use` on the client
+world; the swing; the emptied slot; the fallback `interactItem`), after the slot sync. Faked:
+the game renderer and its held item renderer are allocated (the use key only resets their equip
+progress), particles are silent. Lines: `{"case","mode","sneaking","pos","yaw","pitch",
+"selected","held","blocks":[[x,y,z,raw]…],"target":{"type","pos","face","hit"}|null,
+"packets":[…],"changed":[[x,y,z,before,after]…],"held_after","slot_after"}`; packets `p` + the
+`block_place` body, `o:` + any other packet's class. Replayed through the engine by
+`crates/ghast-data/tests/oracle_place.rs` (the rules of `ghast_data::v1_8::place` for the
+client's own crosshair target).
+
+Before each click the 1.8.9 and 1.12.2 dumps make the world query the client's last tick made
+(`Entity.move`: `doesBoxCollide` for the player's box stretched by the on-ground gravity step,
+whose collision code leaves 1.8's shared block bounds as a tick does), then the real crosshair
+update, then the use key. 1.12.2's output is the same with or without it (its boxes no longer
+live in the block); 1.16.5's collision shapes are pure, so its dump has no such step. Known
+1.8.9 deviations that stay: the shared bounds of a block type also carry what earlier queries
+anywhere (other cases, other entities) left, so the box `canBlockBePlaced` tests for stairs,
+fences, walls, panes, bars, ladders, anvils and chests near the player is not decided by the
+blocks around the click (the rules answer `None` there); mushrooms need the light level.
+
+### 1.12.2: `place.jsonl.gz`
+
+The same `PlaceDump` over the 1.12.2 client (`MC=1.12.2 oracle/run.sh place`, 4000 golden
+cases, a cached 30000 at `cache/1.12.2/place/`): `doUse` per hand (main, then off hand: the off
+hand holds a random item in 15 % of the cases, `"offhand"` / `"offhand_after"`), the palettes
+add 1.9 - 1.12 blocks and items (end rods, purpur, observers, shulker boxes, concrete, shields,
+boats...). The `use` facts read the 1.12 `Item.use(player, world, pos, hand, face, x, y, z)`.
+In 1.12 `HandSwingC2SPacket` is the arm swing and `SwingHandC2SPacket` the use of an item in
+the air. Both versions clear the area's block entities per case.
+
+### 1.16.5: `place.jsonl.gz`
+
+`MC=1.16.5 oracle/run.sh place` (4000 golden cases, a cached 30000 at `cache/1.16.5/place/`):
+the same scenario with 1.16.5 blocks and items, states as 1.16.5 state ids. Real: the crosshair,
+`MinecraftClient.doItemUse` (per hand `interactBlock`: the block's `onUse`, the stack's
+`useOnBlock`; then `interactItem`). A sneaking player gets the crouching pose (its eyes and box,
+as a tick of sneaking gives). Faked: the area is written straight into the chunk sections (no
+light, no neighbour updates), clicked blocks with a block entity get a fresh one, the game
+renderer is allocated, the particle manager is silent. Items that open a screen on use (the
+writable book) are left out. The `use` facts tell whether an item's class overrides
+`useOnBlock`. Every packet is recorded with its body.
+
 ## Dig vectors (1.8.9, 1.12.2, 1.16.5)
 
 `DigDump` in each harness (`dig-facts`, `dig [--seed --count]`, both in `golden`), the 26.1 dump's
@@ -1794,6 +1853,24 @@ real `ClientPacketListener`; then `Harness.Run.step` ticks the level (`ClientLev
 Not covered: the client's own biome lookup on a loaded column (quart y clamped to the dimension,
 section index, cell index `y << 4 | z << 2 | x` within the section), `Level.isRainingAt`'s sky and
 height-map checks.
+
+## `item_attacks.jsonl.gz` (1.8.9, 1.12.2, 1.16.5): held item attack attributes
+
+`ItemAttackDump` (`oracle/run.sh item-attacks`, in `golden`). First line `{"type":"base",
+"attack_damage","attack_speed"}` (1.8.9: no attack speed attribute): the base values of the real
+player's attribute instances. Then one line per item of the registry: `{"type":"item","id","name",
+"modifiers":[{"attribute","op","amount","uuid"}…],"attack_damage","attack_speed"}` — the
+modifiers of a stack of the item without NBT held in the main hand (`ItemStack.getAttributes()` /
+`getAttributes(MAINHAND)` / `getAttributeModifiers(MAINHAND)`, sorted by attribute and UUID: the
+multimap's own order is a hash order), and the player's attribute values after the modifiers are
+applied as a server applies a newly held stack (`replaceAll` / `addTemporaryModifiers`; removed
+again before the next item). Real: the item classes, the stack's modifier lookup, the player's
+attribute container and its value computation. Faked: nothing beyond the movement harness's
+player (the client player's attribute container is the class a server player uses). Generated
+into `ghast-data` (`generated/<v>/attack.rs`, `item_attack`) by `ghast-codegen-data`, which
+checks base + modifier against the recorded values; replayed by
+`crates/ghast-data/tests/oracle_attack.rs`. Not covered: stacks with an `AttributeModifiers`
+tag (they replace the item's modifiers; `Stack::attack` returns `None` for them).
 
 ## Crosshair pick (1.8.9, 1.12.2): `picks.jsonl.gz`
 
@@ -1931,7 +2008,9 @@ protected calls such as `Slot.onTake` after remapping the single official packag
 Line schema: `{"case", "kind", "rows"` (1.8.9) / `"menu"` (1.16.5 menu type id, -1 = window 0)`, "sync",
 "selected", "w0": [slot hex…], "screen": [slot hex…] | null, "cursor": hex, "inv": [40 (1.8.9) / 41
 (1.16.5) slot hex], "clicks": [{"slot", "button", "mode", "packet": hex, "w0", "screen", "cursor",
-"inv"}]}` — slot hex = `writeItemStack` bytes, packet hex = the body after the packet id. Real: the
+"inv", "sent"}]}` — slot hex = `writeItemStack` bytes, packet hex = the body after the packet id,
+`sent` = every packet the client sent for the click in order, by class name (`"click"` for the
+click itself: 1.16.5 throws and drops outside swing first, `HandSwingC2SPacket`). Real: the
 click path, screen handlers, inventories, item stacks and NBT. Faked: nothing beyond the movement
 harness (the client screens are not opened; the handler is put into `openScreenHandler` /
 `currentScreenHandler` directly). `selftest` also reruns 500 click cases in reverse order on the
@@ -1945,6 +2024,77 @@ update it sets the name field to the item's name (1.8.9 / 1.12.2: cut to the fie
 makes it editable and sends the rename (`MC|ItemName` / `rename_item`, "" when the text is the
 item's own name) through the handler; some steps type into the field (`{"rename"}` steps). Each
 state carries `"renames"` (the packets sent in that step), `"level"` and `"cost"`.
+
+### Creative mode, 1.8.9: `clicks_creative_seed1.jsonl.gz`
+
+`CreativeDump` (`oracle/run.sh creative-clicks [--seed N] [--count N] [--out FILE]`, in `golden`
+with 2000 cases; big runs go to `cache/1.8.9/clicks/`). Three case kinds:
+
+- `screen`: window 0 opened in creative mode. The opening is the inventory key's real path: the
+  `OPEN_INVENTORY_ACHIEVEMENT` client status packet, a `SurvivalInventoryScreen` whose
+  `removed()` runs (`setScreen` replaces it at once: `PlayerScreenHandler.close` drops the cursor
+  and the crafting grid), then the `CreativeInventoryScreen` (its constructor makes the
+  `CreativeScreenHandler` the open handler), the tab restored (`setSelectedTab`: the inventory
+  tab's slot wrappers and delete slot, an item tab's real item list and `scrollItems`) and the
+  `CreativeInventoryListener` added to window 0 (one `sendContentUpdates` against its tracked
+  stacks). Events: `onMouseClick` with the slot, button and action a `HandledScreen` passes
+  (inventory tab: window 0's visible slots 5..44 and the delete slot 45; item tabs: the menu
+  0..44, whose clicked stack is recorded as `"menu"`, and the hotbar row 45..53; `-999`
+  outside; modes 0 1 2 3 4 6, no drags), tab switches, server `set_slot` packets through
+  `ClientPlayNetworkHandler.onScreenHandlerSlotUpdate`, and `reopen` (escape, then the key
+  again). The tracked stacks start empty, equal to the slots or half known (earlier
+  broadcasts), never for the crafting grid (cleared by every opening).
+- `pick`: the pick block key with no screen open: the tail of `MinecraftClient.doPick`
+  (`PlayerInventory.addPickBlock` with a random item / damage / has-subtypes triple, then the
+  selected slot's creative packet).
+- `window`: a chest opened in creative mode: `clickSlot` clicks including the middle-click clone.
+
+Faked: the creative screen's widgets and the LWJGL calls of `init` / `removed` / `setScreen` (the
+search field, buttons, key repeat, mouse grab: nothing the click code reads; the search tab is
+therefore never selected), the screens are put into `MinecraftClient.currentScreen` directly, and
+for `pick` the triple `doPick` would resolve from the targeted block or entity. Lines:
+`{"case","kind","selected","tab"` (11 = inventory, -1 none)`,"last"`(45 tracked stack hex or
+null)`,"sync"`(window cases) + state `,"open":[packets],"events":[{"click":[slot,button,mode],
+"menu"} | {"tab"} | {"server_slot":[window,slot],"item"} | {"pick":[item,data,has_data],
+"selected"} | {"reopen":true}` + `"packets"` + state`]}`; state: `"w0"` (45 window 0 slots),
+`"screen"` (the chest's 27 slots or null), `"cursor"`, `"sel"`. Packets: `c` + the
+`creative_inventory_action` body, `w` + the `window_click` body, `o:` + the class name of any
+other packet. Replayed by `crates/ghast-inventory/tests/oracle_creative_legacy.rs`.
+
+### Creative mode, 1.12.2: `clicks_creative_seed1.jsonl.gz`
+
+The same `CreativeDump` over the 1.12.2 client (`MC=1.12.2 oracle/run.sh creative-clicks`, 2000
+golden cases) with its differences: no achievement packet when opening, the survival screen's
+`removed()` (its recipe book's LWJGL key repeat switch skipped, then `HandledScreen.removed()`)
+keeps the crafting grid on the client, 46 window 0 slots (the offhand, 45, is on the inventory
+tab; the delete slot is 46), clicks go through `method_1131` with an `ItemAction`, and the saved
+toolbars exist: the real `class_3251` over a scratch directory, filled at random per case (the
+hotbar tab, index 4, lists them with its locked placeholder stacks). `pick` cases also load a
+saved toolbar with its key (`CreativeInventoryScreen.method_14550`: `{"load_hotbar":[9 stack
+hex]}`), and their pick is `doPick`'s 1.12 tail (`PlayerInventory.method_13250` with a pick
+stack, `{"pick":hex}`). Faked as on 1.8.9; besides, the pick stack is chosen at random instead
+of `Block.getItemStack` of a target.
+
+### Creative mode, 1.16.5: `clicks_creative_seed1.jsonl.gz`
+
+`MC=1.16.5 oracle/run.sh creative-clicks` (2000 golden cases), as on 1.12.2 with the 1.16.5
+client's differences: the survival `InventoryScreen`'s real `removed()` (its `init` never opened
+the recipe book), `onMouseClick` with a `SlotActionType`, `lastClickOutsideBounds` set as
+`mouseClicked` sets it (true for -999), the real `HotbarStorage` (scratch directory) for the
+toolbar load key, `doPick`'s 1.16.5 tail (`PlayerInventory.addPickBlock`). The client's
+`PlayerEntity.dropItem` swings the arm for every non-empty drop, so the recorded packets include
+`HandSwingC2SPacket`s (also before window clicks that throw or drop outside). Faked, besides the
+1.12.2 list: the screen's search box is a `TextFieldWidget` without a text renderer (the click
+code only moves its cursor), the keyboard repeat calls are skipped, and the hotbar tab is not
+used (its placeholder stacks name key bindings the harness's options do not have). Creative stacks
+and window clicks are compared by content in the replay (`NbtCompound.copy` reorders keys).
+A fourth case kind, `open_window` (survival or creative), opens a server window over window 0's
+screen while a stack is carried, in `HandledScreens.open`'s order (the new handler made current,
+then the old screen's `removed()`: the survival `InventoryScreen`'s for real, the creative
+screen's as on escape without the packet; the new screen is not built): the dropped stack's
+`HandSwingC2SPacket` is recorded. The survival click goldens (`ClickDump`) record the
+`click_slot` packet only until their `sent` field was added (which is why they never showed the
+1.16.5 drop swings); the 26.x click dump records every packet a click sends.
 
 ## Window clicks (26.1): `clicks_seed1.jsonl.gz`
 

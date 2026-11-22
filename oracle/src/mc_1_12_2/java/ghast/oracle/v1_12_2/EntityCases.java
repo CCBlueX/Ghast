@@ -264,7 +264,7 @@ final class EntityCases {
      * Adds a spawn (and a tab entry first for a player) of a random pool type near the spawn. Entry:
      * {id, x, y, z, fixed (1: shulker, never moved), tracked x, y, z (1/4096), player}.
      */
-    private static void spawnInto(Scenario sc, Rng x, int id, List<Scenario.Event> out, List<double[]> live, List<String> names, int tick) {
+    static void spawnInto(Scenario sc, Rng x, int id, List<Scenario.Event> out, List<double[]> live, List<String> names, int tick) {
         String type = x.pick(POOL);
         double ex = sc.x + (x.nextDouble() - 0.5) * 4, ez = sc.z + (x.nextDouble() - 0.5) * 4;
         double ey = tick < 0 ? sc.y + (x.chance(0.6) ? 0 : (x.nextDouble() - 0.5) * 2) : sc.y;

@@ -477,7 +477,8 @@ final class ClickDump {
                 b.append(',');
             }
             b.append("{\"slot\":").append(slot).append(",\"button\":").append(button).append(",\"mode\":").append(mode)
-                    .append(",\"packet\":\"").append(packetHex(p)).append('"');
+                    .append(",\"packet\":\"").append(packetHex(p)).append('"')
+                    .append(",\"sent\":").append(sentNames(net.sent, p));
             state(b, player, w0, h);
             b.append('}');
         }
@@ -545,5 +546,18 @@ final class ClickDump {
             s.append(Character.forDigit(v >> 4, 16)).append(Character.forDigit(v & 15, 16));
         }
         return s.toString();
+    }
+
+    /**
+     * Every packet the client sent for one click, in order, by class name ({@code "click"} for
+     * the click packet itself): the arm swings of drops, a screen's own packets.
+     */
+    static String sentNames(java.util.List<? extends Packet<?>> sent, Packet<?> click) {
+        StringBuilder s = new StringBuilder("[");
+        for (int k = 0; k < sent.size(); k++) {
+            Packet<?> q = sent.get(k);
+            s.append(k > 0 ? "," : "").append('"').append(q == click ? "click" : q.getClass().getSimpleName()).append('"');
+        }
+        return s.append(']').toString();
     }
 }

@@ -44,10 +44,14 @@ public final class Main {
                 boolean elytra = Boolean.parseBoolean(a.str("--elytra", "false"));
                 boolean boats = Boolean.parseBoolean(a.str("--boats", "false"));
                 boolean minecarts = Boolean.parseBoolean(a.str("--minecarts", "false"));
+                boolean pistons = Boolean.parseBoolean(a.str("--pistons", "false"));
+                boolean attacks = Boolean.parseBoolean(a.str("--attacks", "false"));
+                boolean uses = Boolean.parseBoolean(a.str("--uses", "false"));
                 Path out = a.path("--out", Path.of("cache", VERSION, "fuzz", "fuzz-seed" + seed + "-n" + count + ".jsonl.gz"));
                 Io.write(out, sink -> {
                     for (int i = 0; i < count; i++) {
-                        run(minecarts ? Ext.minecartsFuzz(seed, i, ticks) : boats ? Ext.boatsFuzz(seed, i, ticks) : elytra ? Ext.elytraFuzz(seed, i, ticks) : riptide ? Ext.riptideFuzz(seed, i, ticks) : nether ? Ext.netherFuzz(seed, i, ticks) : entities ? EntCases.fuzz(seed, i, ticks) : edges ? Fuzz.edge(seed, i, ticks)
+                        run(attacks ? Combat.attackFuzz(seed, i, ticks) : uses ? Combat.useFuzz(seed, i, ticks)
+                                : pistons ? Pistons.fuzz(seed, i, ticks) : minecarts ? Ext.minecartsFuzz(seed, i, ticks) : boats ? Ext.boatsFuzz(seed, i, ticks) : elytra ? Ext.elytraFuzz(seed, i, ticks) : riptide ? Ext.riptideFuzz(seed, i, ticks) : nether ? Ext.netherFuzz(seed, i, ticks) : entities ? EntCases.fuzz(seed, i, ticks) : edges ? Fuzz.edge(seed, i, ticks)
                                 : extras ? Fuzz.withExtras(seed, i, ticks, useItem) : Fuzz.one(seed, i, ticks, useItem), sink);
                     }
                 });
@@ -60,9 +64,14 @@ public final class Main {
             case "entities" -> Io.write(a.path("--out", golden.resolve("entities.jsonl.gz")), sink -> runAll(EntCases.golden(), sink));
             case "nether" -> Io.write(a.path("--out", golden.resolve("nether.jsonl.gz")), sink -> runAll(Ext.netherGolden(), sink));
             case "riptide" -> Io.write(a.path("--out", golden.resolve("riptide.jsonl.gz")), sink -> runAll(Ext.riptideGolden(), sink));
+            case "attacks" -> Io.write(a.path("--out", golden.resolve("attacks.jsonl.gz")), sink -> runAll(Combat.attackGolden(), sink));
+            case "item-use" -> Io.write(a.path("--out", golden.resolve("item_use.jsonl.gz")), sink -> runAll(Combat.useGolden(), sink));
             case "elytra" -> Io.write(a.path("--out", golden.resolve("elytra.jsonl.gz")), sink -> runAll(Ext.elytraGolden(), sink));
             case "boats" -> Io.write(a.path("--out", golden.resolve("boats.jsonl.gz")), sink -> runAll(Ext.boatsGolden(), sink));
             case "minecarts" -> Io.write(a.path("--out", golden.resolve("minecarts.jsonl.gz")), sink -> runAll(Ext.minecartsGolden(), sink));
+            case "pistons" -> Io.write(a.path("--out", golden.resolve("pistons.jsonl.gz")), sink -> runAll(Pistons.golden(), sink));
+            case "piston-facts" -> Io.write(a.path("--out", golden.resolve("piston_facts.jsonl.gz")), Pistons::facts);
+            case "piston-shapes" -> Io.write(a.path("--out", golden.resolve("piston_shapes.jsonl.gz")), Pistons::shapes);
             case "boxes" -> Io.write(a.path("--out", golden.resolve("collision_shapes.jsonl.gz")), sink -> CollisionDump.lines(sink));
             case "boxes-far" -> Io.write(a.path("--out", golden.resolve("collision_shapes_far.jsonl.gz")), sink -> CollisionDump.farLines(sink));
             case "voxels" -> Io.write(a.path("--out", golden.resolve("voxel_shapes.jsonl.gz")), Main::voxels);
@@ -88,7 +97,19 @@ public final class Main {
                         (craft ? "craft" : "clicks") + "-seed" + seed + "-n" + count + ".jsonl.gz"));
                 Io.write(out, sink -> ClickDump.cases(seed, count, craft, sink));
             }
+            case "interp" -> Io.write(a.path("--out", golden.resolve("interp.jsonl.gz")), sink -> InterpDump.lines(1, sink));
             case "entity-sizes" -> Io.write(a.path("--out", golden.resolve("entity_sizes.jsonl.gz")), EntitySizeDump::lines);
+            case "item-attacks" -> Io.write(a.path("--out", golden.resolve("item_attacks.jsonl.gz")), ItemAttackDump::lines);
+            case "place" -> {
+                long seed = a.lng("--seed", 1);
+                int count = (int) a.lng("--count", PlaceDump.CASES);
+                Io.write(a.path("--out", golden.resolve("place.jsonl.gz")), sink -> PlaceDump.cases(seed, count, sink));
+            }
+            case "creative-clicks" -> {
+                long seed = a.lng("--seed", 1);
+                int count = (int) a.lng("--count", CreativeDump.CASES);
+                Io.write(a.path("--out", golden.resolve("clicks_creative_seed" + seed + ".jsonl.gz")), sink -> CreativeDump.cases(seed, count, sink));
+            }
             case "selection" -> Io.write(a.path("--out", golden.resolve("selection_shapes.jsonl.gz")), Main::selection);
             case "dig-facts" -> Io.write(a.path("--out", golden.resolve("dig_facts.jsonl.gz")), DigDump::facts);
             case "dig" -> {
@@ -130,6 +151,9 @@ public final class Main {
                   boxes-far [--out FILE]               the same at far positions, absolute
                   voxels [--out FILE]                  voxel grids of every collision shape + per-state facts
                   entity-sizes [--out FILE]            dimensions / eye heights of every entity type, poses, variants
+                  item-attacks [--out FILE]            attack attribute modifiers of every item (held in the main hand)
+                  place [--seed N] [--count N] [--out FILE]  right clicks on blocks through the real use key
+                  creative-clicks [--seed N] [--count N] [--out FILE]  creative inventory screen, pick block, saved toolbars, creative window clicks
                   selection [--out FILE]               outline / raycast shapes of every block state
                   rays [--seed N] [--worlds N] [--rays N] [--out FILE]  crosshair picks in random worlds
                   clicks [--seed N] [--count N] [--craft true] [--out FILE]  window click vectors (cache/<mc>/clicks/);
@@ -164,10 +188,18 @@ public final class Main {
         Io.write(dir.resolve("elytra.jsonl.gz"), sink -> runAll(Ext.elytraGolden(), sink));
         Io.write(dir.resolve("boats.jsonl.gz"), sink -> runAll(Ext.boatsGolden(), sink));
         Io.write(dir.resolve("minecarts.jsonl.gz"), sink -> runAll(Ext.minecartsGolden(), sink));
+        Io.write(dir.resolve("pistons.jsonl.gz"), sink -> runAll(Pistons.golden(), sink));
+        Io.write(dir.resolve("piston_facts.jsonl.gz"), Pistons::facts);
+        Io.write(dir.resolve("piston_shapes.jsonl.gz"), Pistons::shapes);
+        Io.write(dir.resolve("attacks.jsonl.gz"), sink -> runAll(Combat.attackGolden(), sink));
+        Io.write(dir.resolve("item_use.jsonl.gz"), sink -> runAll(Combat.useGolden(), sink));
+        Io.write(dir.resolve("interp.jsonl.gz"), sink -> InterpDump.lines(1, sink));
         Io.write(dir.resolve("collision_shapes.jsonl.gz"), CollisionDump::lines);
         Io.write(dir.resolve("collision_shapes_far.jsonl.gz"), CollisionDump::farLines);
         Io.write(dir.resolve("voxel_shapes.jsonl.gz"), Main::voxels);
         Io.write(dir.resolve("entity_sizes.jsonl.gz"), EntitySizeDump::lines);
+        Io.write(dir.resolve("item_attacks.jsonl.gz"), ItemAttackDump::lines);
+        Io.write(dir.resolve("place.jsonl.gz"), sink -> PlaceDump.cases(1, PlaceDump.CASES, sink));
         Io.write(dir.resolve("selection_shapes.jsonl.gz"), Main::selection);
         Io.write(dir.resolve("dig_facts.jsonl.gz"), DigDump::facts);
         Io.write(dir.resolve("dig.jsonl.gz"), sink -> dig(1, DigDump.CASES, sink));
@@ -175,6 +207,7 @@ public final class Main {
         Io.write(dir.resolve("clicks_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> ClickDump.cases(GOLDEN_CLICK_SEED, GOLDEN_CLICK_CASES, sink));
         Io.write(dir.resolve("clicks_craft_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> ClickDump.cases(GOLDEN_CLICK_SEED, GOLDEN_CLICK_CASES, true, sink));
         Io.write(dir.resolve("clicks_menus_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> MenuClickDump.all(GOLDEN_CLICK_SEED, GOLDEN_MENU_CASES, sink));
+        Io.write(dir.resolve("clicks_creative_seed1.jsonl.gz"), sink -> CreativeDump.cases(1, CreativeDump.CASES, sink));
         Io.bestCompression = false;
     }
 
@@ -212,7 +245,8 @@ public final class Main {
         Harness.Run run = new Harness.Run(sc);
         sink.accept(Recorder.header(sc, run, VERSION));
         sink.accept(Recorder.tick(run, null));
-        for (Scenario.Tick t : sc.ticks) {
+        for (int i = 0; i < sc.ticks.size(); i++) {
+            Scenario.Tick t = Pistons.drive(run, i, sc.ticks.get(i));
             run.step(t);
             sink.accept(Recorder.tick(run, t));
         }
@@ -242,6 +276,9 @@ public final class Main {
         all.addAll(Ext.elytraGolden());
         all.addAll(Ext.boatsGolden());
         all.addAll(Ext.minecartsGolden());
+        all.addAll(Pistons.golden());
+        all.addAll(Combat.attackGolden());
+        all.addAll(Combat.useGolden());
         List<List<String>> forward = new ArrayList<>();
         for (Scenario sc : all) {
             forward.add(run(sc));

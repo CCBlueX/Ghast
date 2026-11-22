@@ -1,0 +1,1331 @@
+package ghast.oracle.v1_16_5;
+
+import com.mojang.authlib.GameProfile;
+import ghast.oracle.Json;
+import ghast.oracle.Rng;
+import ghast.oracle.Scenario;
+import io.netty.buffer.Unpooled;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Mouse;
+import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.client.network.OtherClientPlayerEntity;
+import net.minecraft.client.option.GameOptions;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.render.GameRenderer;
+import net.minecraft.client.render.item.HeldItemRenderer;
+import net.minecraft.enchantment.Enchantment;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityType;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributeModifier;
+import net.minecraft.entity.attribute.EntityAttributes;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.NetworkSide;
+import net.minecraft.network.NetworkState;
+import net.minecraft.network.Packet;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.network.listener.ClientPlayPacketListener;
+import net.minecraft.network.packet.s2c.play.EntityTrackerUpdateS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
+import net.minecraft.network.packet.s2c.play.PlayerSpawnS2CPacket;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.registry.Registry;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static ghast.oracle.Scenario.ATTACK;
+import static ghast.oracle.Scenario.BACK;
+import static ghast.oracle.Scenario.FORWARD;
+import static ghast.oracle.Scenario.JUMP;
+import static ghast.oracle.Scenario.LEFT;
+import static ghast.oracle.Scenario.RIGHT;
+import static ghast.oracle.Scenario.SNEAK;
+import static ghast.oracle.Scenario.SPRINT;
+import static ghast.oracle.Scenario.USE;
+
+/**
+ * 1.16.5 attack and item-use cases (goldens {@code attacks.jsonl.gz}, {@code item_use.jsonl.gz}): the
+ * legacy {@code Combat} cases for 1.16.5. The mouse buttons go through the client's own
+ * {@code handleInputEvents} and its crosshair; other entities (spawned from server-side entity objects:
+ * their own spawn packet and entity data), our inventory, attributes and living flags come as server
+ * packets, written as wire bytes and handled by the real {@code ClientPlayNetworkHandler}.
+ *
+ * <p>Per tick, after the inbound packets: {@code itemUseCooldown} counts down, the real
+ * {@code GameRenderer.updateTargetedEntity(1.0F)} picks, a hotbar change (at the tick's start, where a
+ * client mod's tick handler and ghast's behaviour make it), the interaction manager's
+ * {@code syncSelectedSlot}, the mouse buttons change state (the key bindings' pressed state and press
+ * count, what {@code Mouse.onMouseButton} sets), the real {@code handleInputEvents} ({@code doAttack},
+ * {@code doItemUse}, {@code stopUsingItem}, {@code handleBlockBreaking}), then {@code attackCooldown}
+ * counts down. The look of the tick is set before this key handling (the renderer turns the player
+ * in the frame before the tick, so the pick and the movement packet share one look); then the
+ * movement keys and {@code World.tickEntities}.
+ *
+ * <p>What is faked: the cursor is locked and no screen is open; key bindings the headless options do
+ * not create are allocated unpressed; hit particles go to a silent particle manager and the held item
+ * renderer of an allocated {@code GameRenderer} (drawing only); the tutorial of the tick is skipped. The
+ * server is the case: its use finish (status 9, living flags, slot, health), its living flags for our
+ * use (1-3 ticks after the use started or stopped), its attack speed attribute after a held item change,
+ * its answers to client-side stack changes, the targets' moves.
+ */
+final class Combat {
+    private Combat() {}
+
+    static final int ATTACK_FUZZ = 80, USE_FUZZ = 80;
+    static final int ME = Harness.PLAYER_ENTITY_ID;
+
+    static final class Setup {
+        String kind;
+        /** The targets the server spawns at setup: kind, id, x, y, z, yaw (packets made per run). */
+        final List<Object[]> spawns = new ArrayList<>();
+        /** Their packets in this run (server-side entity objects need the world). */
+        final List<Wire> spawnWires = new ArrayList<>();
+        final List<Wire> setup = new ArrayList<>();
+        Live live;
+    }
+
+    record Wire(int id, byte[] body) implements Scenario.VersionEvent {}
+
+    record Hotbar(int slot, boolean key) implements Scenario.VersionEvent {
+        /** A change at the tick's start (a client mod's tick handler, ghast's behaviour). */
+        Hotbar(int slot) {
+            this(slot, false);
+        }
+    }
+
+    static final class Lazy implements Scenario.VersionEvent {
+        final java.util.function.Function<Harness.Run, Wire> make;
+        Wire wire;
+
+        Lazy(java.util.function.Function<Harness.Run, Wire> make) {
+            this.make = make;
+        }
+    }
+
+    static Setup of(Scenario sc) {
+        return sc.versionSetup instanceof Setup s ? s : null;
+    }
+
+    private static GameRenderer renderer;
+    private static Mouse mouse;
+
+    private static MinecraftClient client() {
+        return MinecraftClient.getInstance();
+    }
+
+    /** Key bindings the headless options leave out, allocated unpressed (handleInputEvents reads them). */
+    private static void fillKeys(GameOptions o) {
+        for (java.lang.reflect.Field f : GameOptions.class.getDeclaredFields()) {
+            try {
+                f.setAccessible(true);
+                if (f.getType() == KeyBinding.class && f.get(o) == null) {
+                    f.set(o, Reflect.allocate(KeyBinding.class));
+                } else if (f.getType() == KeyBinding[].class && f.get(o) == null) {
+                    KeyBinding[] ks = new KeyBinding[9];
+                    for (int i = 0; i < ks.length; i++) {
+                        ks[i] = Reflect.allocate(KeyBinding.class);
+                    }
+                    f.set(o, ks);
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    static void setup(Harness.Run run) {
+        Setup s = of(run.sc);
+        useWas = false;
+        attackWas = false;
+        pendingSlot = -1;
+        keySlot = -1;
+        if (s == null) {
+            return;
+        }
+        // A new entity's head yaw is random (LivingEntity's constructor) until its first tick.
+        run.player.headYaw = run.player.yaw;
+        MinecraftClient c = client();
+        fillKeys(c.options);
+        if (c.getProfiler() == null) {
+            Reflect.set(MinecraftClient.class, c, "profiler", net.minecraft.util.profiler.DummyProfiler.INSTANCE);
+        }
+        if (renderer == null) {
+            renderer = Reflect.allocate(GameRenderer.class);
+            Reflect.set(GameRenderer.class, renderer, "client", c);
+            Reflect.set(GameRenderer.class, renderer, "camera", Reflect.get(GameRenderer.class, c.gameRenderer, "camera"));
+            Reflect.set(GameRenderer.class, renderer, "firstPersonRenderer", Reflect.allocate(HeldItemRenderer.class));
+            mouse = Reflect.allocate(Mouse.class);
+            Reflect.set(Mouse.class, mouse, "cursorLocked", true);
+        }
+        Reflect.setInt(MinecraftClient.class, c, "attackCooldown", 0);
+        Reflect.setInt(MinecraftClient.class, c, "itemUseCooldown", 0);
+        c.crosshairTarget = null;
+        for (int i = 0; i < run.player.inventory.main.size(); i++) {
+            run.player.inventory.main.set(i, ItemStack.EMPTY);
+        }
+        run.player.inventory.selectedSlot = 0;
+        Reflect.setInt(ClientPlayerInteractionManager.class, c.interactionManager, "lastSelectedSlot", 0);
+        release(c.options.keyAttack);
+        release(c.options.keyUse);
+        s.spawnWires.clear();
+        for (Object[] o : s.spawns) {
+            s.spawnWires.addAll(spawn(run, (String) o[0], (Integer) o[1], (Double) o[2], (Double) o[3], (Double) o[4], (Float) o[5]));
+        }
+        for (Wire w : s.spawnWires) {
+            handle(w);
+        }
+        for (Wire w : s.setup) {
+            handle(w);
+        }
+        if (s.live != null) {
+            s.live.start(run);
+        }
+    }
+
+    private static void release(KeyBinding k) {
+        Reflect.set(KeyBinding.class, k, "pressed", false);
+        Reflect.setInt(KeyBinding.class, k, "timesPressed", 0);
+    }
+
+    static boolean apply(Harness.Run run, Scenario.Event e) {
+        if (e instanceof Wire w) {
+            handle(w);
+            return true;
+        }
+        if (e instanceof Hotbar h) {
+            if (h.key()) {
+                keySlot = h.slot();
+            } else {
+                pendingSlot = h.slot();
+            }
+            return true;
+        }
+        if (e instanceof Lazy l) {
+            if (l.wire == null) {
+                l.wire = l.make.apply(run);
+            }
+            handle(l.wire);
+            return true;
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void handle(Wire w) {
+        Packet<ClientPlayPacketListener> p =
+                (Packet<ClientPlayPacketListener>) NetworkState.PLAY.getPacketHandler(NetworkSide.CLIENTBOUND, w.id());
+        PacketByteBuf b = new PacketByteBuf(Unpooled.wrappedBuffer(w.body()));
+        Harness.read(p, b);
+        p.apply(Harness.net);
+    }
+
+    private static boolean useWas, attackWas;
+    private static int pendingSlot = -1;
+    private static int keySlot = -1;
+
+    private static void button(KeyBinding k, boolean down, boolean was) {
+        if (down != was) {
+            Reflect.set(KeyBinding.class, k, "pressed", down);
+            if (down) {
+                Reflect.setInt(KeyBinding.class, k, "timesPressed", Reflect.getInt(KeyBinding.class, k, "timesPressed") + 1);
+            }
+        }
+    }
+
+    private static void call(Class<?> owner, Object target, String name) {
+        try {
+            java.lang.reflect.Method m = owner.getDeclaredMethod(name);
+            m.setAccessible(true);
+            m.invoke(target);
+        } catch (java.lang.reflect.InvocationTargetException ex) {
+            throw new IllegalStateException(ex.getCause());
+        } catch (ReflectiveOperationException ex) {
+            throw new IllegalStateException(ex);
+        }
+    }
+
+    /** The key part of {@code MinecraftClient.tick} (before the look and the world tick). */
+    /**
+     * The real crosshair pick ({@code GameRenderer.updateTargetedEntity(1.0F)}) for a harness
+     * without the combat setup: the entity it hits, or {@code null} (a block or nothing).
+     */
+    static EntityHitResult entityPick(Harness.Run run) {
+        MinecraftClient c = client();
+        if (c.getProfiler() == null) {
+            Reflect.set(MinecraftClient.class, c, "profiler", net.minecraft.util.profiler.DummyProfiler.INSTANCE);
+        }
+        if (renderer == null) {
+            renderer = Reflect.allocate(GameRenderer.class);
+            Reflect.set(GameRenderer.class, renderer, "client", c);
+            Reflect.set(GameRenderer.class, renderer, "camera", Reflect.get(GameRenderer.class, c.gameRenderer, "camera"));
+            Reflect.set(GameRenderer.class, renderer, "firstPersonRenderer", Reflect.allocate(HeldItemRenderer.class));
+            mouse = Reflect.allocate(Mouse.class);
+            Reflect.set(Mouse.class, mouse, "cursorLocked", true);
+        }
+        Object was = c.gameRenderer;
+        Reflect.set(MinecraftClient.class, c, "gameRenderer", renderer);
+        try {
+            renderer.updateTargetedEntity(1.0F);
+        } finally {
+            Reflect.set(MinecraftClient.class, c, "gameRenderer", was);
+        }
+        return c.crosshairTarget instanceof EntityHitResult e && c.crosshairTarget.getType() == HitResult.Type.ENTITY ? e : null;
+    }
+
+    static void keys(Harness.Run run, Scenario.Tick t) {
+        MinecraftClient c = client();
+        Object was = c.gameRenderer;
+        Object particles = c.particleManager;
+        Object mouseWas = c.mouse;
+        Reflect.set(MinecraftClient.class, c, "gameRenderer", renderer);
+        Reflect.set(MinecraftClient.class, c, "particleManager", SilentParticleManager.get());
+        Reflect.set(MinecraftClient.class, c, "mouse", mouse);
+        try {
+            int delay = Reflect.getInt(MinecraftClient.class, c, "itemUseCooldown");
+            if (delay > 0) {
+                Reflect.setInt(MinecraftClient.class, c, "itemUseCooldown", delay - 1);
+            }
+            renderer.updateTargetedEntity(1.0F);
+            if (pendingSlot >= 0) {
+                run.player.inventory.selectedSlot = pendingSlot;
+                pendingSlot = -1;
+            }
+            call(ClientPlayerInteractionManager.class, c.interactionManager, "syncSelectedSlot");
+            // The hotbar keys of the keyboard handling (after the sync: the next sync, a click's
+            // or the next tick's, sends the change).
+            if (keySlot >= 0) {
+                run.player.inventory.selectedSlot = keySlot;
+                keySlot = -1;
+            }
+            boolean attack = (t.keys() & ATTACK) != 0, use = (t.keys() & USE) != 0;
+            button(c.options.keyAttack, attack, attackWas);
+            button(c.options.keyUse, use, useWas);
+            attackWas = attack;
+            useWas = use;
+            call(MinecraftClient.class, c, "handleInputEvents");
+            int cd = Reflect.getInt(MinecraftClient.class, c, "attackCooldown");
+            if (cd > 0) {
+                Reflect.setInt(MinecraftClient.class, c, "attackCooldown", cd - 1);
+            }
+        } finally {
+            Reflect.set(MinecraftClient.class, c, "gameRenderer", was);
+            Reflect.set(MinecraftClient.class, c, "particleManager", particles);
+            Reflect.set(MinecraftClient.class, c, "mouse", mouseWas);
+        }
+    }
+
+    static void afterTick(Harness.Run run) {
+        Setup s = of(run.sc);
+        if (s != null && s.live != null) {
+            s.live.afterTick(run);
+        }
+    }
+
+    // ---- recording ----------------------------------------------------------------------------------
+
+    static void header(Json j, Scenario sc) {
+        Setup s = of(sc);
+        if (s == null) {
+            return;
+        }
+        j.key("ext").beginObject().field("combat", s.kind).field("id", ME);
+        j.key("packets").beginArray();
+        for (Wire w : s.spawnWires) {
+            j.beginArray().value(w.id()).value(hex(w.body())).endArray();
+        }
+        for (Wire w : s.setup) {
+            j.beginArray().value(w.id()).value(hex(w.body())).endArray();
+        }
+        j.endArray().endObject();
+    }
+
+    static boolean event(Json j, Scenario.Event e) {
+        if (e instanceof Wire w) {
+            j.field("type", "wire").field("id", w.id()).field("hex", hex(w.body()));
+        } else if (e instanceof Lazy l) {
+            j.field("type", "wire").field("id", l.wire.id()).field("hex", hex(l.wire.body()));
+        } else if (e instanceof Hotbar h) {
+            j.field("type", "hotbar").field("slot", h.slot());
+            if (h.key()) {
+                j.field("key", true);
+            }
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    static void tickRecord(Json j, Harness.Run run, List<Packet<?>> sent) {
+        if (of(run.sc) == null) {
+            return;
+        }
+        j.key("wire").beginArray();
+        for (Packet<?> p : sent) {
+            PacketByteBuf b = Harness.buf();
+            Integer id = NetworkState.PLAY.getPacketId(NetworkSide.SERVERBOUND, p);
+            try {
+                p.write(b);
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+            byte[] body = new byte[b.readableBytes()];
+            b.getBytes(0, body);
+            j.beginArray().value(id).value(hex(body)).endArray();
+        }
+        j.endArray();
+        MinecraftClient c = client();
+        PlayerEntity p = run.player;
+        j.key("combat").beginObject();
+        j.field("attack_cooldown", Reflect.getInt(MinecraftClient.class, c, "attackCooldown"));
+        j.field("place_delay", Reflect.getInt(MinecraftClient.class, c, "itemUseCooldown"));
+        j.field("slot", p.inventory.selectedSlot);
+        j.field("using", p.isUsingItem());
+        j.field("use_ticks", Reflect.getInt(LivingEntity.class, p, "itemUseTimeLeft"));
+        j.field("swing_ticks", Reflect.getInt(LivingEntity.class, p, "lastAttackedTicks"));
+        j.fieldF32("strength", p.getAttackCooldownProgress(0.5F));
+        HitResult r = c.crosshairTarget;
+        if (r instanceof EntityHitResult eh) {
+            j.field("crosshair", eh.getEntity().getEntityId());
+        } else {
+            j.field("crosshair", r == null ? "none" : r.getType().name().toLowerCase());
+        }
+        j.key("entities").beginArray();
+        for (Entity e : run.world.getEntities()) {
+            if (e == p) {
+                continue;
+            }
+            j.beginArray().value(e.getEntityId()).f64(e.getX()).f64(e.getY()).f64(e.getZ()).value(e.removed).endArray();
+        }
+        j.endArray();
+        ItemStack held = p.getMainHandStack();
+        if (!held.isEmpty()) {
+            j.key("held").beginArray().value(Registry.ITEM.getRawId(held.getItem())).value(held.getCount()).value(held.getDamage()).endArray();
+        }
+        ItemStack off = p.getOffHandStack();
+        if (!off.isEmpty()) {
+            j.key("off").beginArray().value(Registry.ITEM.getRawId(off.getItem())).value(off.getCount()).value(off.getDamage()).endArray();
+        }
+        j.endObject();
+    }
+
+    static String hex(byte[] a) {
+        StringBuilder sb = new StringBuilder(a.length * 2);
+        for (byte x : a) {
+            sb.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
+        }
+        return sb.toString();
+    }
+
+    // ---- packets --------------------------------------------------------------------------------------
+
+    private static Wire wire(Packet<?> p) {
+        PacketByteBuf b = Harness.buf();
+        try {
+            p.write(b);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(ex);
+        }
+        return wire(p, b);
+    }
+
+    private static Wire wire(Packet<?> type, PacketByteBuf b) {
+        byte[] out = new byte[b.readableBytes()];
+        b.getBytes(b.readerIndex(), out);
+        return new Wire(NetworkState.PLAY.getPacketId(NetworkSide.CLIENTBOUND, type), out);
+    }
+
+    private static int angle(float a) {
+        return MathHelper.floor(a * 256.0F / 360.0F);
+    }
+
+    static UUID uuid(int id, boolean player) {
+        return player ? new UUID(0x706c6179L, id) : new UUID(0x656e74L, id);
+    }
+
+    /** The server's packets for a target: its own spawn packet and entity data (players: the tab entry first). */
+    static List<Wire> spawn(Harness.Run run, String kind, int id, double x, double y, double z, float yaw) {
+        List<Wire> out = new ArrayList<>();
+        Entity server;
+        if (kind.equals("player")) {
+            GameProfile profile = new GameProfile(uuid(id, true), "p" + id);
+            PacketByteBuf b = Harness.buf();
+            b.writeEnumConstant(PlayerListS2CPacket.Action.ADD_PLAYER);
+            b.writeVarInt(1);
+            b.writeUuid(profile.getId());
+            b.writeString(profile.getName());
+            b.writeVarInt(0);
+            b.writeVarInt(0);
+            b.writeVarInt(0);
+            b.writeBoolean(false);
+            out.add(wire(new PlayerListS2CPacket(), b));
+            server = new OtherClientPlayerEntity(run.world, profile);
+        } else if (kind.startsWith("painting") || kind.startsWith("item_frame") || kind.equals("leash_knot")) {
+            // Hanging on the block at the position: "painting:motive:facing" (horizontal index),
+            // "item_frame:facing" (Direction id); south unless given.
+            String[] k = (kind + ":kebab:0").split(":");
+            net.minecraft.util.math.BlockPos pos = new net.minecraft.util.math.BlockPos(x, y, z);
+            if (k[0].equals("painting")) {
+                server = new net.minecraft.entity.decoration.painting.PaintingEntity(run.world, pos,
+                        net.minecraft.util.math.Direction.fromHorizontal(Integer.parseInt(k[2])),
+                        Registry.PAINTING_MOTIVE.get(new Identifier(k[1])));
+            } else if (k[0].equals("item_frame")) {
+                int facing = kind.contains(":") ? Integer.parseInt(k[1]) : 3;
+                server = new net.minecraft.entity.decoration.ItemFrameEntity(run.world, pos, net.minecraft.util.math.Direction.byId(facing));
+            } else {
+                server = new net.minecraft.entity.decoration.LeashKnotEntity(run.world, pos);
+            }
+            server.setUuid(uuid(id, false));
+            server.setEntityId(id);
+            out.add(wire(server.createSpawnPacket()));
+            return out;
+        } else {
+            String state = kind.contains("@") ? kind.substring(kind.indexOf('@') + 1) : "";
+            EntityType<?> type = Registry.ENTITY_TYPE.get(new Identifier(kind.contains("@") ? kind.substring(0, kind.indexOf('@')) : kind));
+            server = type.create(run.world);
+            server.setUuid(uuid(id, false));
+            // A mob that is not fresh: the state its entity data carries.
+            switch (state) {
+                case "sheared" -> ((net.minecraft.entity.passive.SheepEntity) server).setSheared(true);
+                case "red" -> ((net.minecraft.entity.passive.SheepEntity) server).setColor(net.minecraft.util.DyeColor.RED);
+                case "baby" -> ((net.minecraft.entity.passive.PassiveEntity) server).setBreedingAge(-24000);
+                case "saddled" -> ((net.minecraft.entity.passive.PigEntity) server).saddle(null);
+                case "tamed" -> ((net.minecraft.entity.passive.WolfEntity) server).setTamed(true);
+                default -> {
+                }
+            }
+        }
+        server.setEntityId(id);
+        server.refreshPositionAndAngles(x, y, z, yaw, 0.0F);
+        server.setHeadYaw(yaw);
+        out.add(wire(server instanceof OtherClientPlayerEntity p ? new PlayerSpawnS2CPacket(p) : server.createSpawnPacket()));
+        out.add(wire(new EntityTrackerUpdateS2CPacket(id, server.getDataTracker(), true)));
+        return out;
+    }
+
+    static Wire teleport(int id, double x, double y, double z, float yaw, boolean onGround) {
+        PacketByteBuf b = Harness.buf();
+        b.writeVarInt(id);
+        b.writeDouble(x);
+        b.writeDouble(y);
+        b.writeDouble(z);
+        b.writeByte(angle(yaw));
+        b.writeByte(0);
+        b.writeBoolean(onGround);
+        return wire(new net.minecraft.network.packet.s2c.play.EntityPositionS2CPacket(), b);
+    }
+
+    static Wire relMove(int id, int dx, int dy, int dz, boolean onGround) {
+        PacketByteBuf b = Harness.buf();
+        b.writeVarInt(id);
+        b.writeShort(dx);
+        b.writeShort(dy);
+        b.writeShort(dz);
+        b.writeBoolean(onGround);
+        return wire(new net.minecraft.network.packet.s2c.play.EntityS2CPacket.MoveRelative(), b);
+    }
+
+    static Wire destroy(int id) {
+        PacketByteBuf b = Harness.buf();
+        b.writeVarInt(1);
+        b.writeVarInt(id);
+        return wire(new net.minecraft.network.packet.s2c.play.EntitiesDestroyS2CPacket(), b);
+    }
+
+    /** A byte entry of our entity data: index 0 the flags, 7 the living flags. */
+    static Wire selfByte(int index, int value) {
+        PacketByteBuf b = Harness.buf();
+        b.writeVarInt(ME);
+        b.writeByte(index);
+        b.writeVarInt(0);
+        b.writeByte(value);
+        b.writeByte(0xff);
+        return wire(new EntityTrackerUpdateS2CPacket(), b);
+    }
+
+    static Wire velocity(int x, int y, int z) {
+        PacketByteBuf b = Harness.buf();
+        b.writeVarInt(ME);
+        b.writeShort(x);
+        b.writeShort(y);
+        b.writeShort(z);
+        return wire(new net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket(), b);
+    }
+
+    static Wire status(int id, int status) {
+        PacketByteBuf b = Harness.buf();
+        b.writeInt(id);
+        b.writeByte(status);
+        return wire(new net.minecraft.network.packet.s2c.play.EntityStatusS2CPacket(), b);
+    }
+
+    static Wire health(float health, int food, float saturation) {
+        PacketByteBuf b = Harness.buf();
+        b.writeFloat(health);
+        b.writeVarInt(food);
+        b.writeFloat(saturation);
+        return wire(new net.minecraft.network.packet.s2c.play.HealthUpdateS2CPacket(), b);
+    }
+
+    /** The server's stack after a finished use: one less, a potion's bottle, a milk bucket's or a stew's container. */
+    static ItemStack finished(ItemStack used) {
+        ItemStack after = used.copy();
+        after.decrement(1);
+        if (after.isEmpty()) {
+            String id = Registry.ITEM.getId(used.getItem()).getPath();
+            switch (id) {
+                case "potion" -> {
+                    return stack("glass_bottle", 1);
+                }
+                case "milk_bucket" -> {
+                    return stack("bucket", 1);
+                }
+                case "mushroom_stew", "rabbit_stew", "beetroot_soup", "suspicious_stew" -> {
+                    return stack("bowl", 1);
+                }
+                case "honey_bottle" -> {
+                    return stack("glass_bottle", 1);
+                }
+                default -> {
+                }
+            }
+        }
+        return after;
+    }
+
+    /** The server sets our held slot. */
+    static Wire heldSlot(int slot) {
+        PacketByteBuf b = Harness.buf();
+        b.writeByte(slot);
+        return wire(new net.minecraft.network.packet.s2c.play.UpdateSelectedSlotS2CPacket(), b);
+    }
+
+    /** A slot of our inventory window (36 + n = hotbar n). */
+    static Wire slot(int slot, ItemStack stack) {
+        PacketByteBuf b = Harness.buf();
+        b.writeByte(0);
+        b.writeShort(slot);
+        b.writeItemStack(stack);
+        return wire(new net.minecraft.network.packet.s2c.play.ScreenHandlerSlotUpdateS2CPacket(), b);
+    }
+
+    /** The server's attack speed attribute for a held stack (base 4.0, its main-hand modifiers). */
+    static Wire attackSpeed(ItemStack held) {
+        PacketByteBuf b = Harness.buf();
+        b.writeVarInt(ME);
+        b.writeInt(1);
+        b.writeIdentifier(Registry.ATTRIBUTE.getId(EntityAttributes.GENERIC_ATTACK_SPEED));
+        b.writeDouble(4.0);
+        List<EntityAttributeModifier> mods = new ArrayList<>(held.isEmpty() ? List.of()
+                : held.getAttributeModifiers(EquipmentSlot.MAINHAND).get(EntityAttributes.GENERIC_ATTACK_SPEED));
+        b.writeVarInt(mods.size());
+        for (EntityAttributeModifier m : mods) {
+            b.writeUuid(m.getId());
+            b.writeDouble(m.getValue());
+            b.writeByte(m.getOperation().getId());
+        }
+        return wire(new net.minecraft.network.packet.s2c.play.EntityAttributesS2CPacket(), b);
+    }
+
+    /** A stack by item name, with enchantments as (name, level) pairs. */
+    static ItemStack stack(String item, int count, Object... ench) {
+        Harness.init();
+        ItemStack s = new ItemStack(Registry.ITEM.get(new Identifier(item)), count);
+        for (int i = 0; i + 1 < ench.length; i += 2) {
+            Enchantment e = Registry.ENCHANTMENT.get(new Identifier((String) ench[i]));
+            s.addEnchantment(e, (Integer) ench[i + 1]);
+        }
+        return s;
+    }
+
+    // ---- the live part ------------------------------------------------------------------------------
+
+    static final class Live {
+        private final long seed;
+        private Rng rng;
+        private List<Scenario.Tick> base;
+        double aimJitter = 3.0;
+        final List<Integer> followers = new ArrayList<>();
+        final List<Integer> solid = new ArrayList<>();
+        int aimAt = -1;
+        double followChance, teleportChance, flagsChance, velocityChance, switchChance, resyncChance, serverUseChance;
+        int slots = 1;
+        int finishMin = -1, finishMax = -1;
+        int healthDelay;
+        /**
+         * A finish as a Paper server sends it (lab trace): status 9 alone, then on the next tick
+         * the decremented stack's set_slot, followed by the living flags of a use the client restarted meanwhile.
+         */
+        boolean splitFinish;
+        private int slotAt = -1;
+        private ItemStack slotAfter;
+        private int slotIndex;
+        /** The hand of the use in progress (its finish answers for that hand's slot). */
+        private boolean useOff;
+        private int finishAt = -1, healthAt = -1;
+        private boolean wasUsing;
+        private ItemStack lastHeld;
+        private int lastSlot;
+        private int serverFlags;
+        private final List<int[]> flagChanges = new ArrayList<>();
+        private final Map<Integer, double[]> serverPos = new HashMap<>();
+        private Item serverHeldItem;
+
+        Live(long seed) {
+            this.seed = seed;
+            this.rng = new Rng(seed);
+        }
+
+        void start(Harness.Run run) {
+            if (base == null) {
+                base = new ArrayList<>(run.sc.ticks);
+            }
+            for (int i = 0; i < base.size(); i++) {
+                run.sc.ticks.set(i, base.get(i));
+            }
+            rng = new Rng(seed);
+            wasUsing = false;
+            ItemStack h = run.player.getMainHandStack();
+            lastHeld = h.copy();
+            lastSlot = run.player.inventory.selectedSlot;
+            finishAt = -1;
+            healthAt = -1;
+            serverFlags = 0;
+            flagChanges.clear();
+            serverPos.clear();
+            for (Entity e : run.world.getEntities()) {
+                serverPos.put(e.getEntityId(), new double[] {e.getX(), e.getY(), e.getZ()});
+            }
+            serverHeldItem = h.getItem();
+        }
+
+        void afterTick(Harness.Run run) {
+            int next = run.tick;
+            if (next >= run.sc.ticks.size()) {
+                return;
+            }
+            Scenario.Tick t = base.get(next);
+            List<Scenario.Event> events = new ArrayList<>(t.events());
+            PlayerEntity p = run.player;
+            double yr = p.yaw * Math.PI / 180.0;
+            for (int id : followers) {
+                double[] sp = serverPos.get(id);
+                if (sp == null || run.world.getEntityById(id) == null) {
+                    continue;
+                }
+                if (rng.chance(teleportChance)) {
+                    double ahead = 1.2 + rng.nextDouble() * 2.4, side = (rng.nextDouble() - 0.5) * 1.6;
+                    double fx = -Math.sin(yr), fz = Math.cos(yr);
+                    double x = p.getX() + fx * ahead - fz * side, z = p.getZ() + fz * ahead + fx * side;
+                    events.add(teleport(id, x, sp[1], z, p.yaw + 180.0F, true));
+                    sp[0] = x;
+                    sp[2] = z;
+                } else if (rng.chance(followChance)) {
+                    double ahead = 1.4 + rng.nextDouble() * 2.0;
+                    double tx = p.getX() - Math.sin(yr) * ahead, tz = p.getZ() + Math.cos(yr) * ahead;
+                    long ox = (long) (sp[0] * 4096.0), oz = (long) (sp[2] * 4096.0);
+                    double nx = sp[0] + (tx - sp[0]) * (0.3 + rng.nextDouble() * 0.5);
+                    double nz = sp[2] + (tz - sp[2]) * (0.3 + rng.nextDouble() * 0.5);
+                    int dx = clampShort((long) (nx * 4096.0) - ox), dz = clampShort((long) (nz * 4096.0) - oz);
+                    events.add(relMove(id, dx, 0, dz, true));
+                    sp[0] = (ox + dx) / 4096.0;
+                    sp[2] = (oz + dz) / 4096.0;
+                }
+            }
+            for (int id : solid) {
+                Entity e = run.world.getEntityById(id);
+                if (e != null && !e.removed && e.distanceTo(p) < 2.4) {
+                    events.add(destroy(id));
+                }
+            }
+            ItemStack held = p.getMainHandStack();
+            int sel = p.inventory.selectedSlot;
+            if (sel == lastSlot && !ItemStack.areEqual(held, lastHeld)) {
+                events.add(slot(36 + sel, held));
+            }
+            lastHeld = held.copy();
+            lastSlot = sel;
+            if (held.getItem() != serverHeldItem) {
+                serverHeldItem = held.getItem();
+                events.add(attackSpeed(held.copy()));
+            }
+            if (rng.chance(flagsChance)) {
+                events.add(selfByte(0, rng.chance(0.5) ? 0x08 : 0));
+            }
+            if (rng.chance(velocityChance)) {
+                events.add(velocity(rng.range(-3000, 3000), rng.range(0, 3200), rng.range(-3000, 3000)));
+            }
+            if (slots > 1 && rng.chance(switchChance)) {
+                events.add(new Hotbar(rng.nextInt(slots)));
+            }
+            boolean using = p.isUsingItem();
+            if (using) {
+                useOff = p.getActiveHand() == net.minecraft.util.Hand.OFF_HAND;
+            }
+            if (slotAt == next) {
+                // The split finish's second half: the set_slot, then the restarted use's flags.
+                slotAt = -1;
+                events.add(slot(slotIndex, slotAfter));
+                if (using) {
+                    serverFlags = 1;
+                    events.add(selfByte(7, 1));
+                }
+                flagChanges.clear();
+            }
+            if (using != wasUsing) {
+                flagChanges.add(new int[] {next + rng.nextInt(3), using ? 1 : 0});
+            }
+            if (rng.chance(serverUseChance)) {
+                flagChanges.add(new int[] {next, serverFlags == 0 ? 1 : 0});
+            }
+            if (using && !wasUsing) {
+                finishAt = finishMin < 0 ? -1 : run.tick + finishMin + rng.nextInt(finishMax - finishMin + 1);
+            }
+            wasUsing = using;
+            if (finishAt >= 0 && next + 1 == finishAt) {
+                finishAt = -1;
+                events.add(status(ME, 9));
+                serverFlags = 0;
+                flagChanges.clear();
+                ItemStack used = useOff ? p.getOffHandStack() : held;
+                int usedSlot = useOff ? 45 : 36 + sel;
+                ItemStack after = finished(used);
+                if (splitFinish) {
+                    slotAt = next + 1;
+                    slotAfter = after;
+                    slotIndex = usedSlot;
+                } else {
+                    events.add(selfByte(7, 0));
+                    events.add(slot(usedSlot, after));
+                }
+                if (used.getItem().isFood()) {
+                    if (healthDelay == 0) {
+                        events.add(healthEcho());
+                    } else {
+                        healthAt = next + healthDelay;
+                    }
+                }
+            } else {
+                for (int k = 0; k < flagChanges.size(); k++) {
+                    int[] f = flagChanges.get(k);
+                    if (f[0] <= next) {
+                        if (f[1] != serverFlags) {
+                            serverFlags = f[1];
+                            events.add(selfByte(7, serverFlags));
+                        }
+                        flagChanges.remove(k--);
+                    }
+                }
+                if (using && rng.chance(resyncChance)) {
+                    events.add(slot(36 + sel, held));
+                }
+            }
+            if (healthAt == next) {
+                healthAt = -1;
+                events.add(healthEcho());
+            }
+            float yaw = t.yaw(), pitch = t.pitch();
+            Entity target = aimAt < 0 ? null : run.world.getEntityById(aimAt);
+            if (target != null) {
+                double ex = p.getX(), ey = p.getEyeY(), ez = p.getZ();
+                double tx = target.getX(), ty = target.getY() + target.getHeight() * (0.2 + rng.nextDouble() * 0.6), tz = target.getZ();
+                double dx = tx - ex, dy = ty - ey, dz = tz - ez;
+                double h = Math.sqrt(dx * dx + dz * dz);
+                yaw = (float) (Math.atan2(dz, dx) * 180.0 / Math.PI) - 90.0F + (float) ((rng.nextDouble() - 0.5) * 2 * aimJitter);
+                pitch = (float) (-(Math.atan2(dy, h) * 180.0 / Math.PI)) + (float) ((rng.nextDouble() - 0.5) * 2 * aimJitter);
+                pitch = Math.max(-90.0F, Math.min(90.0F, pitch));
+                yaw = Math.round(yaw * 100.0F) / 100.0F;
+                pitch = Math.round(pitch * 100.0F) / 100.0F;
+            }
+            run.sc.ticks.set(next, new Scenario.Tick(t.keys(), yaw, pitch, events));
+        }
+
+        private static Lazy healthEcho() {
+            return new Lazy(r -> health(r.player.getHealth(), r.player.getHungerManager().getFoodLevel(),
+                    r.player.getHungerManager().getSaturationLevel()));
+        }
+
+        private static int clampShort(long v) {
+            return (int) Math.max(-32768, Math.min(32767, v));
+        }
+    }
+
+    // ---- cases ---------------------------------------------------------------------------------------
+
+    private static Scenario flat(String name, float yaw) {
+        Scenario sc = new Scenario(name).spawn(0.5, 64, 0.5, yaw, 20.0F);
+        sc.fill(-24, 63, -24, 24, 63, 24, 1, 0);
+        sc.onGround = true;
+        return sc;
+    }
+
+    private static Setup setupOf(Scenario sc, String kind) {
+        Setup s = new Setup();
+        s.kind = kind;
+        sc.versionSetup = s;
+        return s;
+    }
+
+    private static void spawnAtSetup(Scenario sc, String kind, int id, double x, double y, double z, float yaw) {
+        ((Setup) sc.versionSetup).spawns.add(new Object[] {kind, id, x, y, z, yaw});
+    }
+
+    private static void hold(Setup s, ItemStack slot0, ItemStack slot1) {
+        if (slot0 != null) {
+            s.setup.add(slot(36, slot0));
+        }
+        if (slot1 != null) {
+            s.setup.add(slot(37, slot1));
+        }
+        s.setup.add(attackSpeed(slot0 == null ? ItemStack.EMPTY : slot0));
+    }
+
+    private static final String[] TARGETS = {"player", "player", "player", "zombie", "pig", "boat", "minecart", "armor_stand",
+            "end_crystal"};
+
+    private static ItemStack attackItem(Rng rng) {
+        return switch (rng.nextInt(10)) {
+            case 0 -> null;
+            case 1 -> stack("wooden_sword", 1);
+            case 2 -> stack("diamond_sword", 1);
+            case 3 -> stack("diamond_sword", 1, "knockback", 1);
+            case 4 -> stack("diamond_sword", 1, "knockback", 2);
+            case 5 -> stack("stick", 1, "knockback", 1);
+            case 6 -> stack("diamond_sword", 1, "sharpness", 1 + rng.nextInt(5));
+            case 7 -> stack("golden_axe", 1, "knockback", 1, "sharpness", 2);
+            case 8 -> stack("diamond_axe", 1);
+            default -> stack("cobblestone", 16);
+        };
+    }
+
+    static Scenario attackFuzz(long seed, int index, int ticks) {
+        Rng rng = new Rng(seed * 1_000_003L + index ^ 0x61747461636bL);
+        float yaw = (float) (rng.nextInt(16) * 22.5);
+        Scenario sc = flat("attack_s" + seed + "_" + index, yaw);
+        if (rng.chance(0.25)) {
+            sc.mode(Scenario.GameMode.CREATIVE);
+        }
+        Setup s = setupOf(sc, "attack");
+        Live live = new Live(rng.nextLong());
+        s.live = live;
+        double yr = yaw * Math.PI / 180.0;
+        double fx = -Math.sin(yr), fz = Math.cos(yr);
+        int n = 1 + rng.nextInt(3);
+        for (int k = 0; k < n; k++) {
+            int id = 100 + k;
+            String kind = TARGETS[rng.nextInt(TARGETS.length)];
+            double ahead = 1.6 + rng.nextDouble() * 2.0, side = (rng.nextDouble() - 0.5) * 1.6;
+            spawnAtSetup(sc, kind, id, 0.5 + fx * ahead - fz * side, 64.0, 0.5 + fz * ahead + fx * side, yaw + 180.0F);
+            if (kind.equals("boat") || kind.equals("minecart")) {
+                live.solid.add(id);
+            } else if (!kind.equals("end_crystal") && rng.chance(0.7)) {
+                live.followers.add(id);
+            }
+            if (k == 0) {
+                live.aimAt = id;
+            }
+        }
+        live.followChance = 0.5;
+        live.teleportChance = 0.08;
+        live.flagsChance = 0.04;
+        live.velocityChance = 0.03;
+        live.aimJitter = rng.chance(0.3) ? 12.0 : 3.0;
+        ItemStack held = attackItem(rng);
+        ItemStack other = null;
+        if (rng.chance(0.4)) {
+            live.slots = 2;
+            live.switchChance = 0.04;
+            other = attackItem(rng);
+        }
+        hold(s, held, other);
+        boolean sprintKey = rng.chance(0.6);
+        int move = FORWARD | (sprintKey ? SPRINT : 0);
+        boolean attackHeld = false;
+        int holdLeft = 0;
+        double clickRate = rng.chance(0.5) ? 0.35 : 0.12;
+        for (int i = 0; i < ticks; i++) {
+            int keys;
+            if (!sprintKey && i < 4) {
+                keys = (i == 1) ? 0 : FORWARD;
+            } else if (rng.chance(0.08)) {
+                keys = rng.chance(0.5) ? 0 : (BACK | (rng.chance(0.5) ? LEFT : RIGHT));
+            } else {
+                keys = move;
+                if (rng.chance(0.15)) {
+                    keys |= rng.chance(0.5) ? LEFT : RIGHT;
+                }
+                if (rng.chance(0.08)) {
+                    keys |= JUMP;
+                }
+                if (rng.chance(0.03)) {
+                    keys |= SNEAK;
+                }
+            }
+            if (holdLeft > 0) {
+                holdLeft--;
+            } else {
+                attackHeld = rng.chance(clickRate);
+                holdLeft = attackHeld ? rng.nextInt(3) : rng.nextInt(4);
+            }
+            if (attackHeld) {
+                keys |= ATTACK;
+            }
+            sc.ticks.add(new Scenario.Tick(keys, yaw, 20.0F, List.of()));
+        }
+        return sc;
+    }
+
+    private static ItemStack useItem(Rng rng) {
+        return switch (rng.nextInt(10)) {
+            case 0 -> stack("cooked_beef", 5);
+            case 1 -> stack("golden_apple", 3);
+            case 2 -> stack("enchanted_golden_apple", 2);
+            case 3 -> stack("potion", 1);
+            case 4 -> stack("milk_bucket", 1);
+            case 5 -> stack("shield", 1);
+            case 6 -> stack("bow", 1);
+            case 7 -> stack("snowball", 16);
+            case 8 -> stack("diamond_sword", 1);
+            default -> stack("apple", 4);
+        };
+    }
+
+    static Scenario useFuzz(long seed, int index, int ticks) {
+        Rng rng = new Rng(seed * 1_000_003L + index ^ 0x75736520L);
+        float yaw = (float) (rng.nextInt(16) * 22.5);
+        Scenario sc = flat("use_s" + seed + "_" + index, yaw);
+        sc.pitch = 10.0F;
+        if (rng.chance(0.15)) {
+            sc.mode(Scenario.GameMode.CREATIVE);
+        }
+        Setup s = setupOf(sc, "use");
+        Live live = new Live(rng.nextLong());
+        s.live = live;
+        live.slots = 2;
+        hold(s, useItem(rng), useItem(rng));
+        if (rng.chance(0.8)) {
+            s.setup.add(slot(9, stack("arrow", 16)));
+        }
+        s.setup.add(health(20.0F, rng.chance(0.7) ? 6 + rng.nextInt(13) : 20, 0.0F));
+        live.switchChance = 0.02;
+        live.resyncChance = 0.02;
+        live.flagsChance = 0.02;
+        live.velocityChance = 0.02;
+        live.serverUseChance = rng.chance(0.3) ? 0.03 : 0.0;
+        live.finishMin = 30;
+        live.finishMax = 36;
+        if (rng.chance(0.2)) {
+            live.finishMin = -1;
+        }
+        if (rng.chance(0.3)) {
+            double yr = yaw * Math.PI / 180.0;
+            spawnAtSetup(sc, "player", 100, 0.5 - Math.sin(yr) * 2.5, 64.0, 0.5 + Math.cos(yr) * 2.5, yaw + 180.0F);
+            live.followers.add(100);
+            live.followChance = 0.4;
+            live.aimAt = 100;
+        }
+        boolean sprintKey = rng.chance(0.5);
+        int useLeft = 0, gap = rng.nextInt(6);
+        for (int i = 0; i < ticks; i++) {
+            int keys = 0;
+            if (rng.chance(0.7)) {
+                keys = FORWARD | (sprintKey ? SPRINT : 0);
+                if (rng.chance(0.1)) {
+                    keys |= JUMP;
+                }
+                if (rng.chance(0.1)) {
+                    keys |= rng.chance(0.5) ? LEFT : RIGHT;
+                }
+            } else if (rng.chance(0.3)) {
+                keys = BACK;
+            }
+            if (useLeft > 0) {
+                useLeft--;
+                keys |= USE;
+            } else if (gap > 0) {
+                gap--;
+            } else {
+                useLeft = rng.chance(0.5) ? 34 + rng.nextInt(8) : 1 + rng.nextInt(25);
+                gap = rng.nextInt(8);
+                keys |= USE;
+            }
+            if (rng.chance(0.05)) {
+                keys |= ATTACK;
+            }
+            sc.ticks.add(new Scenario.Tick(keys, yaw, sc.pitch, List.of()));
+        }
+        return sc;
+    }
+
+    private static Scenario attackCase(String name, String target, ItemStack held, Scenario.GameMode mode, boolean sprintKey,
+            int attackTick, int again, String desc) {
+        Scenario sc = flat(name, 0.0F).desc(desc);
+        sc.mode(mode);
+        if (mode == Scenario.GameMode.SPECTATOR) {
+            sc.flying(true);
+        }
+        Setup s = setupOf(sc, "attack");
+        spawnAtSetup(sc, target, 100, 0.5, 64.0, 3.3, 180.0F);
+        hold(s, held, null);
+        for (int i = 0; i < 30; i++) {
+            int keys = sprintKey ? FORWARD | SPRINT : (i == 1 ? 0 : FORWARD);
+            if (i == attackTick || i == attackTick + again) {
+                keys |= ATTACK;
+            }
+            sc.ticks.add(new Scenario.Tick(keys, 0.0F, 25.0F, List.of()));
+        }
+        return sc;
+    }
+
+    static List<Scenario> attackCases() {
+        List<Scenario> out = new ArrayList<>();
+        Scenario.GameMode sv = Scenario.GameMode.SURVIVAL, cr = Scenario.GameMode.CREATIVE;
+        out.add(attackCase("attack_player_sprint_key", "player", null, sv, true, 8, 14,
+                "sprint key held, full strength: the hit slows to 0.6, the sprint restarts in the same tick"));
+        out.add(attackCase("attack_player_weak", "player", stack("diamond_sword", 1), sv, true, 3, 3,
+                "a sword attack below full strength: no sprint knockback, no slow-down"));
+        out.add(attackCase("attack_player_double_tap", "player", null, sv, false, 8, 14,
+                "sprint by double tap: the hit ends the sprint (stop_sprinting)"));
+        out.add(attackCase("attack_zombie_sprint", "zombie", null, sv, true, 8, 14, "a mob is not hurt on the client"));
+        out.add(attackCase("attack_player_knockback_walk", "player", stack("diamond_sword", 1, "knockback", 1), sv, false, 1, 20,
+                "knockback I while walking, strength low and full"));
+        out.add(attackCase("attack_boat_sprint", "boat", null, sv, true, 6, 14, "a boat is hurt on the client"));
+        out.add(attackCase("attack_minecart_sprint", "minecart", null, sv, true, 6, 14, "a minecart is hurt on the client"));
+        out.add(attackCase("attack_crystal_sprint", "end_crystal", null, sv, true, 6, 14, "an end crystal is hurt on the client"));
+        out.add(attackCase("attack_armor_stand_sprint", "armor_stand", null, sv, true, 6, 14, "an armor stand is not"));
+        out.add(attackCase("attack_painting_sprint", "painting", null, sv, true, 6, 14,
+                "a painting takes the hit in handleAttack: no slow-down"));
+        out.add(attackCase("attack_painting_pool_north", "painting:pool:2", null, sv, true, 6, 14, "a 2x1 painting facing the player"));
+        out.add(attackCase("attack_painting_pointer", "painting:pointer:0", null, sv, true, 6, 14, "a 4x4 painting"));
+        out.add(attackCase("attack_item_frame_sprint", "item_frame", null, sv, true, 6, 14, "an item frame takes the hit"));
+        out.add(attackCase("attack_item_frame_up", "item_frame:1", null, sv, true, 6, 14, "an item frame lying on the floor (facing up)"));
+        out.add(attackCase("attack_leash_knot_sprint", "leash_knot", null, sv, true, 6, 14, "a leash knot too"));
+        out.add(attackCase("attack_player_creative", "player", stack("diamond_sword", 1), cr, true, 8, 14, "creative"));
+        out.add(attackCase("attack_player_axe", "player", stack("diamond_axe", 1), sv, true, 8, 16, "an axe (attack speed 1.0)"));
+        out.add(attackCase("attack_player_spectator", "player", null, Scenario.GameMode.SPECTATOR, true, 5, 12,
+                "spectator: the attack packet only"));
+        return out;
+    }
+
+    /**
+     * A right click on a target 1.5 blocks ahead, cooked beef in the main hand and hungry: what
+     * the entity's client-side interact returns decides whether the item use follows.
+     */
+    private static Scenario interactCase(String name, String target, boolean sneak, String desc) {
+        Scenario sc = flat(name, 0.0F).desc(desc);
+        Setup s = setupOf(sc, "attack");
+        spawnAtSetup(sc, target, 100, 0.5, 64.0, 2.0, 180.0F);
+        hold(s, stack("cooked_beef", 5), null);
+        s.setup.add(health(20.0F, 10, 0.0F));
+        for (int i = 0; i < 16; i++) {
+            int keys = (i >= 5 && i < 8 ? USE : 0) | (sneak ? SNEAK : 0);
+            sc.ticks.add(new Scenario.Tick(keys, 0.0F, 30.0F, List.of()));
+        }
+        return sc;
+    }
+
+    /**
+     * A right click with {@code held} (5 of it, or 1 when it does not stack) on a fresh mob
+     * 1.5 blocks ahead (adult, default entity data): the mob's own interaction or the item's use
+     * on it, and whether the item's use in the air follows.
+     */
+    private static Scenario mobCase(String name, String target, ItemStack held, String desc) {
+        Scenario sc = flat(name, 0.0F).desc(desc);
+        Setup s = setupOf(sc, "attack");
+        spawnAtSetup(sc, target, 100, 0.5, 64.0, 2.0, 180.0F);
+        hold(s, held, null);
+        s.setup.add(health(20.0F, 10, 0.0F));
+        for (int i = 0; i < 16; i++) {
+            sc.ticks.add(new Scenario.Tick(i >= 5 && i < 8 ? USE : 0, 0.0F, 30.0F, List.of()));
+        }
+        return sc;
+    }
+
+    /**
+     * An attack straight ahead (pitch 0) at a chicken 1.5 blocks away, low enough that only eyes
+     * at 0.4 see it: the fall-flying flag or a crawl under a one-block gap (FALL_FLYING / SWIMMING pose).
+     */
+    private static Scenario eyeCase(String name, boolean glide, boolean crawl, String desc) {
+        Scenario sc = flat(name, 0.0F).desc(desc);
+        if (crawl) {
+            // A one-block gap: neither the standing nor the crouching box fits (swimming pose).
+            sc.fill(-2, 65, -2, 2, 65, 4, 1, 0);
+        }
+        Setup s = setupOf(sc, "attack");
+        spawnAtSetup(sc, "chicken", 100, 0.5, 64.0, 2.0, 180.0F);
+        if (glide) {
+            s.setup.add(slot(6, stack("elytra", 1)));
+            // The server's entity flags with the fall-flying bit (it judged a glide start).
+            s.setup.add(selfByte(0, 0x80));
+        }
+        for (int i = 0; i < 12; i++) {
+            sc.ticks.add(new Scenario.Tick(i == 5 || i == 9 ? ATTACK : 0, 0.0F, 0.0F, List.of()));
+        }
+        return sc;
+    }
+
+    static List<Scenario> mobCases() {
+        List<Scenario> out = new ArrayList<>();
+        out.add(mobCase("mob_lead_pig", "pig", stack("lead", 5), "a lead on a pig: leashed on the client, one lead less"));
+        out.add(mobCase("mob_saddle_pig", "pig", stack("saddle", 1), "a saddle on a pig"));
+        out.add(mobCase("mob_shears_sheep", "sheep", stack("shears", 1), "shears on a sheep"));
+        out.add(mobCase("mob_dye_sheep", "sheep", stack("red_dye", 5), "red dye on a white sheep"));
+        out.add(mobCase("mob_wheat_cow", "cow", stack("wheat", 5), "wheat on an adult cow: breeding"));
+        out.add(mobCase("mob_wheat_sheep", "sheep", stack("wheat", 5), "wheat on a sheep"));
+        out.add(mobCase("mob_bucket_cow", "cow", stack("bucket", 1), "a bucket on a cow: milk"));
+        out.add(mobCase("mob_name_tag_pig", "pig", stack("name_tag", 5), "an unnamed name tag on a pig"));
+        out.add(mobCase("mob_beef_villager", "villager", stack("beef", 5), "a villager: the trade screen (server), no item use"));
+        out.add(mobCase("mob_beef_wolf", "wolf", stack("beef", 5), "beef on a wild wolf (not its food while wild)"));
+        out.add(mobCase("mob_bone_wolf", "wolf", stack("bone", 5), "a bone on a wild wolf (taming is the server's)"));
+        out.add(mobCase("mob_shears_pig", "pig", stack("shears", 1), "shears on a pig: nothing"));
+        // Mobs that are not fresh (their state in the spawn's entity data).
+        out.add(mobCase("mob_shears_sheep_sheared", "sheep@sheared", stack("shears", 1), "shears on a sheared sheep"));
+        out.add(mobCase("mob_dye_sheep_red", "sheep@red", stack("red_dye", 5), "red dye on a red sheep"));
+        out.add(mobCase("mob_wheat_cow_baby", "cow@baby", stack("wheat", 5), "wheat on a baby cow"));
+        out.add(mobCase("mob_saddle_pig_saddled", "pig@saddled", stack("saddle", 1), "a saddle on a saddled pig"));
+        out.add(mobCase("mob_saddle_pig_baby", "pig@baby", stack("saddle", 1), "a saddle on a baby pig"));
+        out.add(mobCase("mob_shears_sheep_baby", "sheep@baby", stack("shears", 1), "shears on a baby sheep"));
+        out.add(mobCase("mob_bone_wolf_tamed", "wolf@tamed", stack("bone", 5), "a bone on a tamed wolf (another owner)"));
+        out.add(mobCase("mob_lead_pig_baby", "pig@baby", stack("lead", 5), "a lead on a baby pig"));
+
+        return out;
+    }
+
+    static List<Scenario> interactCases() {
+        List<Scenario> out = new ArrayList<>();
+        out.add(interactCase("interact_boat", "boat", false, "a boat's interact is handled: no item use"));
+        out.add(interactCase("interact_boat_sneaking", "boat", true, "sneaking: the boat passes, the beef is eaten"));
+        out.add(interactCase("interact_minecart", "minecart", false, "a rideable minecart: handled"));
+        out.add(interactCase("interact_minecart_sneaking", "minecart", true, "sneaking: passes"));
+        out.add(interactCase("interact_minecart_chest", "chest_minecart", false, "a chest minecart: handled"));
+        out.add(interactCase("interact_minecart_tnt", "tnt_minecart", false, "a TNT minecart: not handled"));
+        out.add(interactCase("interact_minecart_command", "command_block_minecart", false, "a command block minecart: not handled"));
+        out.add(interactCase("interact_armor_stand", "armor_stand", false, "an armor stand handles interact-at"));
+        out.add(interactCase("interact_item_frame", "item_frame", false, "an item frame with beef in the hand: SUCCESS"));
+        out.add(interactCase("interact_leash_knot", "leash_knot", false, "a leash knot: SUCCESS"));
+        out.add(interactCase("interact_zombie", "zombie", false, "a zombie: not handled, the beef is eaten"));
+        out.add(interactCase("interact_player", "player", false, "another player: not handled"));
+        return out;
+    }
+
+    static List<Scenario> attackGolden() {
+        List<Scenario> out = attackCases();
+        out.addAll(interactCases());
+        out.addAll(mobCases());
+        out.add(eyeCase("eye_gliding_flag_chicken", true, false,
+                "the server's fall-flying flag with an elytra worn: FALL_FLYING, eyes at 0.4"));
+        out.add(eyeCase("eye_crawl_chicken", false, true, "under a one-block gap: the swimming pose, eyes at 0.4"));
+        out.add(eyeCase("eye_standing_chicken", false, false, "standing: the eyes at 1.62 miss the chicken"));
+        for (int i = 0; i < ATTACK_FUZZ; i++) {
+            out.add(attackFuzz(1, i, 60));
+        }
+        return out;
+    }
+
+    private static Scenario useCase(String name, ItemStack held, int food, int finish, String desc, int... useTicks) {
+        Scenario sc = flat(name, 0.0F).desc(desc);
+        sc.pitch = 10.0F;
+        Setup s = setupOf(sc, "use");
+        hold(s, held, stack("diamond_sword", 1));
+        s.setup.add(slot(9, stack("arrow", 16)));
+        s.setup.add(health(20.0F, food, 0.0F));
+        Live live = new Live(name.hashCode());
+        live.finishMin = finish;
+        live.finishMax = finish;
+        s.live = live;
+        for (int i = 0; i < 50; i++) {
+            int keys = FORWARD | SPRINT;
+            for (int k = 0; k + 1 < useTicks.length; k += 2) {
+                if (i >= useTicks[k] && i < useTicks[k + 1]) {
+                    keys |= USE;
+                }
+            }
+            sc.ticks.add(new Scenario.Tick(keys, 0.0F, 10.0F, List.of()));
+        }
+        return sc;
+    }
+
+    static List<Scenario> useCases() {
+        List<Scenario> out = new ArrayList<>();
+        out.add(useCase("use_beef_finish", stack("cooked_beef", 5), 10, 32, "eat while sprinting: the slow-down, the server finishes", 3, 45));
+        Scenario split = useCase("use_apple_food_split", stack("apple", 4), 16, 32,
+                "the server's health update a tick after its finish: the client's own eating filled the bar", 3, 45);
+        ((Setup) split.versionSetup).live.healthDelay = 1;
+        out.add(split);
+        out.add(useCase("use_beef_full", stack("cooked_beef", 5), 20, 32, "not hungry: no use (the packet only)", 3, 20));
+        out.add(useCase("use_apple_full", stack("golden_apple", 3), 20, 32, "a golden apple at full food", 3, 45));
+        out.add(useCase("use_beef_released", stack("cooked_beef", 5), 10, -1, "released before the end", 3, 15, 20, 30));
+        out.add(useCase("use_potion", stack("potion", 1), 20, 32, "a potion", 2, 44));
+        out.add(useCase("use_shield", stack("shield", 1), 20, -1, "shield raised and lowered", 2, 20, 25, 27));
+        out.add(useCase("use_bow", stack("bow", 1), 20, -1, "bow drawn and released", 2, 25, 30, 33));
+        out.add(useCase("use_snowball", stack("snowball", 16), 20, -1, "a snowball is thrown (no use)", 2, 14));
+        out.add(useCase("use_sword", stack("diamond_sword", 1), 20, -1, "a sword has no use", 2, 14));
+        Scenario sw = useCase("use_beef_switched", stack("cooked_beef", 5), 10, -1, "the hotbar key ends the use", 3, 30);
+        sw.ticks.set(12, new Scenario.Tick(sw.ticks.get(12).keys(), 0.0F, 10.0F, List.of(new Hotbar(1))));
+        out.add(sw);
+        for (Object[] f : new Object[][] {
+                {"use_potion_split_finish", stack("potion", 1), 20, "a potion drunk: the client's bottle before the server's set_slot"},
+                {"use_milk_split_finish", stack("milk_bucket", 1), 20, "a milk bucket: the client's empty bucket first"},
+                {"use_stew_split_finish", stack("mushroom_stew", 1), 10, "mushroom stew: the client's bowl first"}}) {
+            Scenario sf = useCase((String) f[0], (ItemStack) f[1], (Integer) f[2], 32, (String) f[3], 3, 60);
+            ((Setup) sf.versionSetup).live.splitFinish = true;
+            out.add(sf);
+        }
+        // Golden apples in the off hand, nothing in the main hand: the off hand's use and finish.
+        Scenario off = useCase("use_apple_offhand_split_finish", null, 20, 32,
+                "a golden apple eaten from the off hand, the button held through a split finish", 3, 60);
+        ((Setup) off.versionSetup).setup.add(slot(45, stack("golden_apple", 64)));
+        ((Setup) off.versionSetup).live.splitFinish = true;
+        out.add(off);
+        Scenario held = useCase("use_apple_held_split_finish", stack("golden_apple", 64), 20, 32,
+                "a golden apple eaten with the button held through the finish; the server's set_slot and"
+                        + " the restarted use's flags come a tick after its finish (Paper)", 3, 60);
+        ((Setup) held.versionSetup).live.splitFinish = true;
+        out.add(held);
+        Scenario rs = useCase("use_beef_resync", stack("cooked_beef", 5), 10, -1, "the server resends the held slot mid-use", 3, 30);
+        rs.ticks.set(10, new Scenario.Tick(rs.ticks.get(10).keys(), 0.0F, 10.0F, List.of(slot(36, stack("cooked_beef", 5)))));
+        out.add(rs);
+        // The server sets the held slot (a join restoring the last slot): the next sync echoes it.
+        // A hotbar key back to the old slot in the same tick: the click's sync sends it.
+        Scenario sk = useCase("slot_server_then_key", stack("cooked_beef", 5), 10, -1, "the server's held slot, then a hotbar key back", 5, 20);
+        sk.ticks.set(5, new Scenario.Tick(sk.ticks.get(5).keys(), 0.0F, 10.0F, List.of(heldSlot(1), new Hotbar(0, true))));
+        out.add(sk);
+        Scenario se = useCase("slot_server_echo", stack("cooked_beef", 5), 10, -1, "the server's held slot mid-use, echoed", 3, 20);
+        se.ticks.set(8, new Scenario.Tick(se.ticks.get(8).keys(), 0.0F, 10.0F, List.of(heldSlot(1))));
+        out.add(se);
+        Scenario ss = useCase("slot_server_same_key", stack("cooked_beef", 5), 10, -1, "the server's held slot and a hotbar key to it", 3, 20);
+        ss.ticks.set(8, new Scenario.Tick(ss.ticks.get(8).keys(), 0.0F, 10.0F, List.of(heldSlot(1), new Hotbar(1, true))));
+        out.add(ss);
+        Scenario stop = useCase("use_beef_server_stop", stack("cooked_beef", 5), 10, -1, "the server's living flags end the use", 3, 40);
+        stop.ticks.set(10, new Scenario.Tick(stop.ticks.get(10).keys(), 0.0F, 10.0F, List.of(selfByte(7, 1))));
+        stop.ticks.set(14, new Scenario.Tick(stop.ticks.get(14).keys(), 0.0F, 10.0F, List.of(selfByte(7, 0))));
+        out.add(stop);
+        Scenario start = useCase("use_beef_server_start", stack("cooked_beef", 5), 10, -1,
+                "the server's living flags start a use on the client (no key)");
+        start.ticks.set(6, new Scenario.Tick(start.ticks.get(6).keys(), 0.0F, 10.0F, List.of(selfByte(7, 1))));
+        start.ticks.set(20, new Scenario.Tick(start.ticks.get(20).keys(), 0.0F, 10.0F, List.of(selfByte(7, 0))));
+        out.add(start);
+        Scenario same = useCase("use_beef_same_item_slot", stack("cooked_beef", 5), 10, -1,
+                "a hotbar change to another stack of the same item keeps the use", 3, 30);
+        ((Setup) same.versionSetup).setup.add(slot(38, stack("cooked_beef", 3)));
+        same.ticks.set(12, new Scenario.Tick(same.ticks.get(12).keys(), 0.0F, 10.0F, List.of(new Hotbar(2))));
+        out.add(same);
+        return out;
+    }
+
+    static List<Scenario> useGolden() {
+        List<Scenario> out = useCases();
+        for (int i = 0; i < USE_FUZZ; i++) {
+            out.add(useFuzz(1, i, 80));
+        }
+        return out;
+    }
+}

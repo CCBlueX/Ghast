@@ -90,6 +90,8 @@ final class Recorder {
         j.field("soul_speed", sc.soulSpeed);
         j.field("depth_strider", sc.depthStrider);
         Ents.header(j, sc);
+        Combat.header(j, sc);
+        Pistons.header(j, sc);
         j.endObject();
         j.field("ticks", sc.ticks.size());
         return j.endObject().toString();
@@ -104,6 +106,10 @@ final class Recorder {
             j.field("keys", Scenario.keyNames(input.keys()));
             j.fieldF32("yaw", input.yaw());
             j.fieldF32("pitch", input.pitch());
+            // The use key's click went to an entity that handled it (no item use this tick).
+            if (run.useEntity) {
+                j.field("use_entity", true);
+            }
             if (!input.events().isEmpty()) {
                 j.key("events").beginArray();
                 for (Scenario.Event e : input.events()) {
@@ -118,11 +124,13 @@ final class Recorder {
         Ents.tickRecord(j, run);
         Ext.tickRecord(j, run);
         Ext.vehicleRecord(j, run);
+        Pistons.tickRecord(j, run);
         j.key("packets").beginArray();
         for (Packet<?> p : Harness.connection.sent) {
             packet(j, p);
         }
         j.endArray();
+        Combat.tickRecord(j, run, Harness.connection.sent);
         Harness.connection.sent.clear();
         return j.endObject().toString();
     }
@@ -157,7 +165,7 @@ final class Recorder {
                     .field("allow_flying", a.allowFlying()).field("creative", a.creative())
                     .fieldF32("fly_speed", a.flySpeed()).fieldF32("walk_speed", a.walkSpeed());
         } else if (e instanceof Scenario.VersionEvent ve) {
-            if (!Ext.event(j, ve)) {
+            if (!Pistons.event(j, ve) && !Ext.event(j, ve) && !Combat.event(j, ve)) {
                 Ents.event(j, ve);
             }
         }

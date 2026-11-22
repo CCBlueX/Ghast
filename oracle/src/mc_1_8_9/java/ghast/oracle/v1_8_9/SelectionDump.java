@@ -17,7 +17,9 @@ import static ghast.oracle.v1_8_9.Blocks.*;
 
 /**
  * 1.8.9 crosshair data: the bounds a block's ray test uses ({@code Block.rayTrace} first calls
- * {@code setBoundingBox(world, pos)}), whether rays consider the block at all ({@code canCollide}),
+ * {@code setBoundingBox(world, pos)}; for a block that does not recompute them, what the last
+ * collision query left in the shared Block: a playing client's steady state, with the constructor's
+ * bounds as {@code fresh_bounds} where they differ), whether rays consider the block at all ({@code canCollide}),
  * and raytrace vectors through the real {@code Entity.rayTrace} / {@code World.rayTrace}.
  * Schema: oracle/README.md, "selection_boxes.jsonl.gz" and "raytrace.jsonl.gz".
  */
@@ -101,12 +103,18 @@ final class SelectionDump {
         BlockState state = run.world.getBlockState(pos);
         BlockState decoded = Block.BLOCK_STATES.fromId(id << 4 | meta);
         Block block = state.getBlock();
+        // A fresh block (its constructor's bounds; only a client before any collision query
+        // touched a block of this kind).
         Harness.restoreBlockBounds();
         block.setBoundingBox(run.world, pos);
-        double[] b = {
-                Reflect.getDouble(Block.class, block, "boundingBoxMinX"), Reflect.getDouble(Block.class, block, "boundingBoxMinY"),
-                Reflect.getDouble(Block.class, block, "boundingBoxMinZ"), Reflect.getDouble(Block.class, block, "boundingBoxMaxX"),
-                Reflect.getDouble(Block.class, block, "boundingBoxMaxY"), Reflect.getDouble(Block.class, block, "boundingBoxMaxZ")};
+        double[] fresh = bounds(block);
+        // A playing client: the player's collision query touched the block (its
+        // appendCollisionBoxes leaves its last bounds in the shared Block), then the ray test.
+        Harness.restoreBlockBounds();
+        block.appendCollisionBoxes(run.world, pos, state, new net.minecraft.util.math.Box(RX - 1, RY - 1, RZ - 1, RX + 2, RY + 2, RZ + 2),
+                new ArrayList<>(), null);
+        block.setBoundingBox(run.world, pos);
+        double[] b = bounds(block);
         Json j = new Json().beginObject().field("type", "selection").field("id", id).field("meta", meta);
         j.field("config", config);
         j.key("neighbours").beginArray();
@@ -120,6 +128,14 @@ final class SelectionDump {
             j.f64(d);
         }
         j.endArray();
+        if (!java.util.Arrays.equals(fresh, b)) {
+            // The bounds a fresh block would use (before any collision query touched one).
+            j.key("fresh_bounds").beginArray();
+            for (double d : fresh) {
+                j.f64(d);
+            }
+            j.endArray();
+        }
         j.field("can_collide", block.canCollide(state, false));
         j.field("can_collide_liquid", block.canCollide(state, true));
         j.field("has_collision_box", block.getCollisionBox(run.world, pos, state) != null);
@@ -129,6 +145,13 @@ final class SelectionDump {
             run.setRaw(RX + n[0], RY + n[1], RZ + n[2], 0);
         }
         return j.endObject().toString();
+    }
+
+    private static double[] bounds(Block block) {
+        return new double[] {
+                Reflect.getDouble(Block.class, block, "boundingBoxMinX"), Reflect.getDouble(Block.class, block, "boundingBoxMinY"),
+                Reflect.getDouble(Block.class, block, "boundingBoxMinZ"), Reflect.getDouble(Block.class, block, "boundingBoxMaxX"),
+                Reflect.getDouble(Block.class, block, "boundingBoxMaxY"), Reflect.getDouble(Block.class, block, "boundingBoxMaxZ")};
     }
 
     /**
@@ -146,6 +169,10 @@ final class SelectionDump {
             world.fills.addAll(sc.fills);
             world.spawn(sc.x, sc.y, sc.z, 0, 0);
             Harness.Run r = new Harness.Run(world);
+            // A playing client's blocks: the player's collision query has touched the blocks
+            // around it (a brewing stand / end portal frame then keeps its item bounds, which its
+            // ray test uses; see selection_boxes' fresh_bounds).
+            r.world.doesBoxCollide(r.player, new net.minecraft.util.math.Box(sc.x - 8, 56, sc.z - 8, sc.x + 8, 72, sc.z + 8));
             sink.accept(Recorder.header(world, r, Main.VERSION));
             Rng rng = new Rng(seed * 31 + w ^ 0x7261797472616365L);
             for (int k = 0; k < raysPerWorld; k++) {

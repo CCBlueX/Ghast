@@ -13,10 +13,13 @@ public final class Scenario {
     /** Key bits (what a human holds down on that tick). */
     /**
      * Key bits (what a human holds down on that tick). {@code USE} is the use key (right mouse button)
-     * held while looking at nothing; the harness puts a sword in the hand for it.
+     * held while looking at nothing; the harness puts a sword in the hand for it. {@code ATTACK} is the
+     * attack key (left mouse button); only the combat cases of the legacy harnesses read it (and their
+     * use key goes through the client's own key handling and crosshair instead).
      */
-    public static final int FORWARD = 1, BACK = 2, LEFT = 4, RIGHT = 8, JUMP = 16, SNEAK = 32, SPRINT = 64, USE = 128;
-    public static final String[] KEY_NAMES = {"forward", "back", "left", "right", "jump", "sneak", "sprint", "use"};
+    public static final int FORWARD = 1, BACK = 2, LEFT = 4, RIGHT = 8, JUMP = 16, SNEAK = 32, SPRINT = 64, USE = 128,
+            ATTACK = 256;
+    public static final String[] KEY_NAMES = {"forward", "back", "left", "right", "jump", "sneak", "sprint", "use", "attack"};
 
     /** What the world contains outside explicitly loaded chunks. */
     public enum Outside {

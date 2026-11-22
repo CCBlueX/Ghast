@@ -38,11 +38,13 @@ import java.util.function.Supplier;
  */
 final class InterpDump {
     static final int CASES = 40, TICKS = 60;
+    /** Cases with boats, minecarts and their passengers (after the plain ones, own random streams). */
+    static final int VEHICLE_CASES = 40;
 
     private InterpDump() {}
 
     private static final int SPAWN_PLAYER = 0x05, SPAWN_OBJECT = 0x00, SPAWN_MOB = 0x03, ENTITY = 0x25,
-            REL_MOVE = 0x26, MOVE_LOOK = 0x27, LOOK = 0x28, TELEPORT = 0x4C;
+            REL_MOVE = 0x26, MOVE_LOOK = 0x27, LOOK = 0x28, TELEPORT = 0x4C, PASSENGERS = 0x43;
 
     /** One packet: its id, the body as written, and the vanilla packet that reads it. */
     private record Sent(int id, byte[] body, Supplier<Packet<?>> packet) {}
@@ -50,6 +52,7 @@ final class InterpDump {
     static void lines(long seed, int cases, Consumer<String> sink) {
         try {
             run(seed, cases, sink);
+            vehicles(seed, cases, VEHICLE_CASES, sink);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -144,6 +147,136 @@ final class InterpDump {
 
     private static MinecraftClient client() {
         return MinecraftClient.getInstance();
+    }
+
+    /**
+     * Boats and a minecart of other entities with players and zombies as passengers: the boat's
+     * 10-step interpolation, the minecart's packet steps + 2, set-passengers packets seating and
+     * unseating them (a boat takes two: 0.2 ahead and 0.6 behind along its yaw), the boat keeping
+     * its passengers' yaw within 105 degrees of its own.
+     */
+    private static void vehicles(long seed, int first, int cases, Consumer<String> sink) throws Exception {
+        for (int c = first; c < first + cases; c++) {
+            Rng rng = new Rng(seed * 1_000_003L + c ^ 0x7665686963L);
+            Scenario sc = new Scenario("interp").spawn(0.5, 65, 0.5, 0, 0);
+            Harness.Run run = new Harness.Run(sc);
+            run.player.setEntityId(1);
+            client().interactionManager.setGameMode(GameMode.SURVIVAL);
+            @SuppressWarnings("unchecked")
+            Map<UUID, PlayerListEntry> tab =
+                    (Map<UUID, PlayerListEntry>) Reflect.get(ClientPlayNetworkHandler.class, run.net, "playerListEntries");
+            Json j = new Json().beginObject().field("type", "interp_case").field("case", c);
+            j.key("ticks").beginArray();
+            List<Integer> riders = new ArrayList<>(), vehicles = new ArrayList<>(), ids = new ArrayList<>();
+            Map<Integer, List<Integer>> seats = new java.util.HashMap<>();
+            for (int t = 0; t < TICKS; t++) {
+                List<Sent> packets = new ArrayList<>();
+                if (t == 0) {
+                    int n = 0;
+                    for (int p = 0; p < 2; p++) {
+                        int id = 100 + n++;
+                        UUID uuid = new UUID(0x696e74L, id);
+                        PlayerListS2CPacket list = new PlayerListS2CPacket();
+                        tab.put(uuid, new PlayerListEntry(list.new Entry(new GameProfile(uuid, "P" + id), 0,
+                                GameMode.SURVIVAL, null)));
+                        PacketByteBuf b = buf();
+                        b.writeVarInt(id);
+                        b.writeUuid(uuid);
+                        pos(b, rng);
+                        b.writeByte(rng.range(-128, 127)).writeByte(0);
+                        b.writeByte(0).writeByte(0).writeByte(0).writeByte(0xff);
+                        packets.add(new Sent(SPAWN_PLAYER, bytes(b), PlayerSpawnS2CPacket::new));
+                        riders.add(id);
+                    }
+                    for (int m = 0; m < 2; m++) {
+                        int id = 100 + n++;
+                        PacketByteBuf b = buf();
+                        b.writeVarInt(id);
+                        b.writeUuid(new UUID(0x6d6f62L, id));
+                        b.writeVarInt(54);
+                        pos(b, rng);
+                        b.writeByte(rng.range(-128, 127)).writeByte(0).writeByte(0);
+                        b.writeShort(0).writeShort(0).writeShort(0);
+                        b.writeByte(0).writeByte(0).writeByte(0).writeByte(0xff);
+                        packets.add(new Sent(SPAWN_MOB, bytes(b), MobSpawnS2CPacket::new));
+                        riders.add(id);
+                    }
+                    for (int v = 0; v < 3; v++) {
+                        int id = 100 + n++;
+                        PacketByteBuf b = buf();
+                        b.writeVarInt(id);
+                        b.writeUuid(new UUID(0x6f626aL, id));
+                        b.writeByte(v < 2 ? 1 : 10);
+                        pos(b, rng);
+                        b.writeByte(0).writeByte(rng.range(-128, 127));
+                        b.writeInt(0);
+                        b.writeShort(0).writeShort(0).writeShort(0);
+                        packets.add(new Sent(SPAWN_OBJECT, bytes(b), EntitySpawnS2CPacket::new));
+                        vehicles.add(id);
+                        seats.put(id, new ArrayList<>());
+                    }
+                    ids.addAll(riders);
+                    ids.addAll(vehicles);
+                } else {
+                    for (int id : vehicles) {
+                        int events = rng.chance(0.1) ? 2 : rng.chance(0.4) ? 1 : 0;
+                        for (int k = 0; k < events; k++) {
+                            packets.add(event(run, rng, id));
+                        }
+                    }
+                    for (int id : riders) {
+                        Integer v = null;
+                        for (Map.Entry<Integer, List<Integer>> e : seats.entrySet()) {
+                            if (e.getValue().contains(id)) {
+                                v = e.getKey();
+                            }
+                        }
+                        if (v == null && rng.chance(0.08)) {
+                            int vid = vehicles.get(rng.nextInt(vehicles.size()));
+                            List<Integer> on = seats.get(vid);
+                            if (on.size() < (vid == vehicles.get(2) ? 1 : 2)) {
+                                on.add(id);
+                                packets.add(passengers(vid, on));
+                            }
+                        } else if (v != null && rng.chance(0.05)) {
+                            List<Integer> on = seats.get(v);
+                            on.remove(Integer.valueOf(id));
+                            packets.add(passengers(v, on));
+                        } else if (rng.chance(0.2)) {
+                            packets.add(event(run, rng, id));
+                        }
+                    }
+                }
+                j.beginObject();
+                j.key("packets").beginArray();
+                for (Sent s : packets) {
+                    j.beginArray().value(s.id()).value(hex(s.body())).endArray();
+                    PacketByteBuf b = new PacketByteBuf(Unpooled.wrappedBuffer(s.body()));
+                    handle(run, s.packet().get(), b);
+                }
+                j.endArray();
+                run.world.tickEntities();
+                j.key("entities").beginArray();
+                for (int id : ids) {
+                    Entity e = run.world.getEntityById(id);
+                    j.beginArray().value(id).f64(e.x).f64(e.y).f64(e.z).f32(e.yaw).f32(e.pitch).endArray();
+                }
+                j.endArray().endObject();
+            }
+            j.endArray();
+            sink.accept(j.endObject().toString());
+        }
+    }
+
+    /** A set-passengers packet: the vehicle and its passengers in order. */
+    private static Sent passengers(int vehicle, List<Integer> on) {
+        PacketByteBuf b = buf();
+        b.writeVarInt(vehicle);
+        b.writeVarInt(on.size());
+        for (int id : on) {
+            b.writeVarInt(id);
+        }
+        return new Sent(PASSENGERS, bytes(b), net.minecraft.network.packet.s2c.play.SetPassengersS2CPacket::new);
     }
 
     /** A spawn position around the player (whole 1/4096 steps, as a server's tracker sends). */

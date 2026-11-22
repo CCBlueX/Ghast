@@ -41,7 +41,7 @@ final class Ext {
     static final int GOLDEN_FUZZ = 100;
 
     /** Version setup of a case (header key {@code ext} inside {@code setup}). */
-    static final class Setup extends Ents.Setup {
+    static class Setup extends Ents.Setup {
         /** Dimension type of the level ({@code the_nether}); null: the overworld. */
         String dimension;
         /** Item in the selected hotbar slot for the use key instead of the shield ({@code trident}). */

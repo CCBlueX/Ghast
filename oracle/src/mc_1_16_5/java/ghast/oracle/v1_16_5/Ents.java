@@ -387,6 +387,7 @@ final class Ents {
             spawnJson(j.beginObject(), sp).endObject();
         }
         j.endArray();
+        Pistons.extFields(j, sc);
         Ext.header(j, s);
         j.endObject();
     }

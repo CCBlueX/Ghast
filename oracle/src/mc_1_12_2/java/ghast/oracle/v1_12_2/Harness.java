@@ -179,7 +179,7 @@ final class Harness {
             }
             sc.effects.forEach((id, amp) -> player.addStatusEffect(new StatusEffectInstance(StatusEffect.byIndex(id), 1_000_000, amp)));
             player.getHungerManager().setFoodLevel(sc.foodLevel);
-            if (sc.usesItem()) {
+            if (sc.usesItem() && Combat.of(sc) == null) {
                 // Held in the selected hotbar slot (0). A shield: using it starts at once, lasts 72000
                 // ticks, needs no ammunition or hunger (1.9+ swords no longer block).
                 // Elytra cases may hold rockets instead.
@@ -212,6 +212,8 @@ final class Harness {
             world.checkChunk(player, false);
             // Cases with other entities: the join's entity id, then the setup's entity packets.
             Ent.setupAfterJoin(this);
+            Pistons.setup(this);
+            Combat.setup(this);
             net.sent.clear();
         }
 
@@ -298,15 +300,26 @@ final class Harness {
             for (Scenario.Event e : t.events()) {
                 applyEvent(e);
             }
-            setKeys(t.keys());
-            useKey((t.keys() & Scenario.USE) != 0);
-            // Mouse look is applied by the renderer between ticks.
+            // Mouse look is applied by the renderer between ticks (the frame before this tick):
+            // the key handling and the movement packet see this tick's look.
             player.yaw = t.yaw();
             player.pitch = t.pitch();
             Boats.afterTurn(this);
+            boolean combat = Combat.of(sc) != null;
+            if (combat) {
+                // The client's own key handling and crosshair for the mouse buttons.
+                Combat.keys(this, t);
+            }
+            setKeys(t.keys());
+            if (!combat) {
+                useKey((t.keys() & Scenario.USE) != 0);
+            }
             Ent.beforeTick(this);
+            Pistons.beforeTick(this);
             world.tickEntities();
+            Pistons.afterTick(this);
             tick++;
+            Combat.afterTick(this);
         }
 
         private boolean useHeld;
@@ -394,7 +407,7 @@ final class Harness {
                 player.abilities.allowFlying = a.allowFlying();
                 player.abilities.setFlySpeed(a.flySpeed());
                 player.abilities.setWalkSpeed(a.walkSpeed());
-            } else {
+            } else if (!Pistons.apply(this, e) && !Combat.apply(this, e)) {
                 Ent.apply(this, e);
             }
         }

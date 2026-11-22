@@ -90,6 +90,10 @@ final class PickDump {
                 }
             }
             world.endArray();
+            // A playing client's blocks: the player's collision query has touched them (a brewing
+            // stand / end portal frame keeps its item bounds in the shared Block, which its ray test
+            // uses; selection_boxes' fresh_bounds has the untouched ones).
+            run.world.doesBoxCollide(run.player, new Box(X0, Y0, Z0, X1 + 1, Y1 + 1, Z1 + 1));
             List<Entity> spawned = spawn(run.world, rng, 1000 + 100 * w);
             world.key("entities").beginArray();
             // The world's iteration order. Entities of earlier worlds stay in the chunk lists after

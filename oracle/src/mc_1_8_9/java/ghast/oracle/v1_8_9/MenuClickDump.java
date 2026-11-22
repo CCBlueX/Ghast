@@ -697,7 +697,8 @@ final class MenuClickDump {
                 b.append(',');
             }
             b.append("{\"slot\":").append(slot).append(",\"button\":").append(button).append(",\"mode\":").append(mode)
-                    .append(",\"packet\":\"").append(ClickDump.packetHex(p)).append('"');
+                    .append(",\"packet\":\"").append(ClickDump.packetHex(p)).append('"')
+                    .append(",\"sent\":").append(ClickDump.sentNames(net.sent, p));
             ClickDump.state(b, player, w0, h);
             if (merchant) {
                 uses(b);

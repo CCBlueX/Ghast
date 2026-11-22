@@ -192,7 +192,7 @@ final class Harness {
             }
             sc.effects.forEach((id, amp) -> player.addStatusEffect(new StatusEffectInstance(id, 1_000_000, amp)));
             player.getHungerManager().setFoodLevel(sc.foodLevel);
-            if (sc.usesItem()) {
+            if (sc.usesItem() && Combat.of(sc) == null) {
                 // Held in the selected hotbar slot (0); swords block for 72000 ticks when used.
                 player.inventory.main[player.inventory.selectedSlot] = new ItemStack(Items.DIAMOND_SWORD);
             }
@@ -221,6 +221,8 @@ final class Harness {
             // done, without ticking, so tick 1 of the scenario is a normal tick.
             world.checkChunk(player, false);
             Boats.setup(this);
+            Pistons.setup(this);
+            Combat.setup(this);
             net.sent.clear();
         }
 
@@ -304,14 +306,24 @@ final class Harness {
             for (Scenario.Event e : t.events()) {
                 applyEvent(e);
             }
-            setKeys(t.keys());
-            useKey((t.keys() & Scenario.USE) != 0);
-            // Mouse look is applied by the renderer between ticks.
+            // Mouse look is applied by the renderer between ticks (the frame before this tick):
+            // the key handling and the movement packet see this tick's look.
             player.yaw = t.yaw();
             player.pitch = t.pitch();
+            boolean combat = Combat.of(sc) != null;
+            if (combat) {
+                // The client's own key handling and crosshair for the mouse buttons.
+                Combat.keys(this, t);
+            }
+            setKeys(t.keys());
+            if (!combat) {
+                useKey((t.keys() & Scenario.USE) != 0);
+            }
             Boats.beforeTick(this);
+            Pistons.beforeTick(this);
             world.tickEntities();
             tick++;
+            Combat.afterTick(this);
         }
 
         private boolean useHeld;
@@ -398,8 +410,8 @@ final class Harness {
                 player.abilities.allowFlying = a.allowFlying();
                 player.abilities.setFlySpeed(a.flySpeed());
                 player.abilities.setWalkSpeed(a.walkSpeed());
-            } else {
-                Boats.apply(this, e);
+            } else if (!Boats.apply(this, e) && !Pistons.apply(this, e)) {
+                Combat.apply(this, e);
             }
         }
     }

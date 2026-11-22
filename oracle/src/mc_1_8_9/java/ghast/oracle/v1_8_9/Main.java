@@ -53,17 +53,25 @@ public final class Main {
                 boolean extras = Boolean.parseBoolean(a.str("--extras", "false"));
                 boolean boats = Boolean.parseBoolean(a.str("--boats", "false"));
                 boolean minecarts = Boolean.parseBoolean(a.str("--minecarts", "false"));
+                boolean pistons = Boolean.parseBoolean(a.str("--pistons", "false"));
+                boolean attacks = Boolean.parseBoolean(a.str("--attacks", "false"));
+                boolean uses = Boolean.parseBoolean(a.str("--uses", "false"));
                 Path out = a.path("--out", Path.of("cache", VERSION, "fuzz", "fuzz-seed" + seed + "-n" + count + ".jsonl.gz"));
                 // Streamed: cases are generated and written one at a time (millions of ticks fit).
                 write(out, sink -> {
                     for (int i = 0; i < count; i++) {
-                        run(minecarts ? Boats.cartFuzz(seed, i, ticks) : boats ? Boats.fuzz(seed, i, ticks) : edges ? Fuzz.edge(seed, i, ticks)
+                        run(attacks ? Combat.attackFuzz(seed, i, ticks) : uses ? Combat.useFuzz(seed, i, ticks)
+                                : pistons ? Pistons.fuzz(seed, i, ticks) : minecarts ? Boats.cartFuzz(seed, i, ticks) : boats ? Boats.fuzz(seed, i, ticks) : edges ? Fuzz.edge(seed, i, ticks)
                                 : extras ? Fuzz.withExtras(seed, i, ticks, useItem) : Fuzz.one(seed, i, ticks, useItem), sink);
                     }
                 });
             }
             case "boats" -> write(a.path("--out", golden.resolve("boats.jsonl.gz")), sink -> runAll(Boats.golden(), sink));
             case "minecarts" -> write(a.path("--out", golden.resolve("minecarts.jsonl.gz")), sink -> runAll(Boats.cartsGolden(), sink));
+            case "attacks" -> write(a.path("--out", golden.resolve("attacks.jsonl.gz")), sink -> runAll(Combat.attackGolden(), sink));
+            case "item-use" -> write(a.path("--out", golden.resolve("item_use.jsonl.gz")), sink -> runAll(Combat.useGolden(), sink));
+            case "pistons" -> write(a.path("--out", golden.resolve("pistons.jsonl.gz")), sink -> runAll(Pistons.golden(), sink));
+            case "piston-facts" -> write(a.path("--out", golden.resolve("piston_facts.jsonl.gz")), Pistons::facts);
             case "boxes" -> {
                 Path out = a.path("--out", golden.resolve("collision_boxes.jsonl.gz"));
                 write(out, sink -> CollisionDump.lines().forEach(sink));
@@ -129,6 +137,17 @@ public final class Main {
                 write(out, sink -> ClickDump.cases(seed, count, craft, sink));
             }
             case "entity-sizes" -> write(a.path("--out", golden.resolve("entity_sizes.jsonl.gz")), EntitySizeDump::lines);
+            case "item-attacks" -> write(a.path("--out", golden.resolve("item_attacks.jsonl.gz")), ItemAttackDump::lines);
+            case "place" -> {
+                long seed = a.lng("--seed", 1);
+                int count = (int) a.lng("--count", PlaceDump.CASES);
+                write(a.path("--out", golden.resolve("place.jsonl.gz")), sink -> PlaceDump.cases(seed, count, sink));
+            }
+            case "creative-clicks" -> {
+                long seed = a.lng("--seed", GOLDEN_CLICK_SEED);
+                int count = (int) a.lng("--count", CreativeDump.CASES);
+                write(a.path("--out", golden.resolve("clicks_creative_seed" + seed + ".jsonl.gz")), sink -> CreativeDump.cases(seed, count, sink));
+            }
             case "list" -> {
                 for (Scenario sc : Scenarios.all()) {
                     System.out.println(sc.name + "\t" + sc.ticks.size() + "\t" + sc.description);
@@ -149,6 +168,13 @@ public final class Main {
                                                        randomized cases (default into cache/%s/fuzz/)
                                                        --boats true: riding a boat (Boats.fuzz)
                   boats [--out FILE]                   riding a boat (cases + golden fuzz)
+                  attacks [--out FILE]                 attack key, crosshair and the hit's slow-down (cases + golden fuzz);
+                                                       fuzz --attacks true: Combat.attackFuzz
+                  item-use [--out FILE]                use key: start, slow-down, finish, release, stops (cases + golden fuzz);
+                                                       fuzz --uses true: Combat.useFuzz
+                  pistons [--out FILE]                 pistons moving blocks and the player (cases + golden fuzz);
+                                                       fuzz --pistons true: Pistons.fuzz
+                  piston-facts [--out FILE]            what the piston handler reads of every block id
                   boxes [--out FILE]                   collision box dump for every block id/meta
                   boxes-far [--out FILE]               the same (alone/settled) at far positions, absolute
                   replay --in FILE [--out FILE]        rerun scenarios read from golden-format JSON lines
@@ -160,6 +186,9 @@ public final class Main {
                                                        --craft: crafting grids from recipes, clicks on result/grid
                                                        --menu M: special menu M (brewing, enchanting, anvil, beacon, merchant, horse, furnace, all)
                   entity-sizes [--out FILE]            width/height/eye height of every entity type + variants
+                  item-attacks [--out FILE]            attack attribute modifiers of every item (held in the main hand)
+                  place [--seed N] [--count N] [--out FILE]  right clicks on blocks through the real use key
+                  creative-clicks [--seed N] [--count N] [--out FILE]  creative inventory screen, pick block, creative window clicks
                   list                                 list hand-written scenarios
                   selftest                             generate everything twice and compare content
                   compare DIR_A DIR_B                  compare the content of golden files (exit 1 on diff)
@@ -210,8 +239,14 @@ public final class Main {
             }
         });
         write(dir.resolve("entity_sizes.jsonl.gz"), EntitySizeDump::lines);
+        write(dir.resolve("item_attacks.jsonl.gz"), ItemAttackDump::lines);
+        write(dir.resolve("place.jsonl.gz"), sink -> PlaceDump.cases(1, PlaceDump.CASES, sink));
         write(dir.resolve("boats.jsonl.gz"), sink -> runAll(Boats.golden(), sink));
         write(dir.resolve("minecarts.jsonl.gz"), sink -> runAll(Boats.cartsGolden(), sink));
+        write(dir.resolve("pistons.jsonl.gz"), sink -> runAll(Pistons.golden(), sink));
+        write(dir.resolve("attacks.jsonl.gz"), sink -> runAll(Combat.attackGolden(), sink));
+        write(dir.resolve("item_use.jsonl.gz"), sink -> runAll(Combat.useGolden(), sink));
+        write(dir.resolve("piston_facts.jsonl.gz"), Pistons::facts);
         write(dir.resolve("selection_boxes.jsonl.gz"), sink -> SelectionDump.lines().forEach(sink));
         write(dir.resolve("raytrace.jsonl.gz"), sink -> SelectionDump.rays(GOLDEN_RAY_SEED, GOLDEN_RAY_WORLDS, GOLDEN_RAYS, sink));
         write(dir.resolve("recipes.jsonl.gz"), RecipeDump::lines);
@@ -222,6 +257,7 @@ public final class Main {
         write(dir.resolve("clicks_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> ClickDump.cases(GOLDEN_CLICK_SEED, GOLDEN_CLICK_CASES, sink));
         write(dir.resolve("clicks_craft_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> ClickDump.cases(GOLDEN_CLICK_SEED, GOLDEN_CLICK_CASES, true, sink));
         write(dir.resolve("clicks_menus_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> MenuClickDump.all(GOLDEN_CLICK_SEED, GOLDEN_MENU_CASES, sink));
+        write(dir.resolve("clicks_creative_seed" + GOLDEN_CLICK_SEED + ".jsonl.gz"), sink -> CreativeDump.cases(GOLDEN_CLICK_SEED, CreativeDump.CASES, sink));
         bestCompression = false;
     }
 
@@ -236,7 +272,8 @@ public final class Main {
         Harness.Run run = new Harness.Run(sc);
         sink.accept(Recorder.header(sc, run, VERSION));
         sink.accept(Recorder.tick(run, null));
-        for (Scenario.Tick t : sc.ticks) {
+        for (int i = 0; i < sc.ticks.size(); i++) {
+            Scenario.Tick t = Pistons.drive(run, i, sc.ticks.get(i));
             run.step(t);
             sink.accept(Recorder.tick(run, t));
         }
@@ -320,6 +357,9 @@ public final class Main {
         }
         all.addAll(Boats.golden());
         all.addAll(Boats.cartsGolden());
+        all.addAll(Pistons.golden());
+        all.addAll(Combat.attackGolden());
+        all.addAll(Combat.useGolden());
         List<List<String>> forward = new ArrayList<>();
         for (Scenario sc : all) {
             forward.add(run(sc));

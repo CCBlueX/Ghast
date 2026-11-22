@@ -128,7 +128,12 @@ final class ScenarioReader {
         sc.autoJump = s.has("auto_jump") && s.get("auto_jump").getAsBoolean();
         sc.soulSpeed = s.has("soul_speed") ? s.get("soul_speed").getAsInt() : 0;
         sc.depthStrider = s.has("depth_strider") ? s.get("depth_strider").getAsInt() : 0;
-        Ents.readSetup(s, sc);
+        if (s.has("ext") && s.getAsJsonObject("ext").has("pistons")) {
+            Pistons.readHeader(sc, s.getAsJsonObject("ext"));
+            Ents.readSetup(s, sc);
+        } else {
+            Ents.readSetup(s, sc);
+        }
         return sc;
     }
 
@@ -176,7 +181,10 @@ final class ScenarioReader {
                         events.add(new Scenario.Effects(List.copyOf(fx)));
                     }
                     default -> {
-                        Scenario.VersionEvent ve = Ext.readEvent(ev);
+                        Scenario.VersionEvent ve = (Scenario.VersionEvent) Pistons.read(ev);
+                        if (ve == null) {
+                            ve = Ext.readEvent(ev);
+                        }
                         if (ve == null) {
                             ve = Ents.readEvent(ev);
                         }

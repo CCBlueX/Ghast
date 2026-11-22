@@ -210,6 +210,8 @@ final class Harness {
         int tick;
         int teleportId;
         private boolean useHeld;
+        /** This tick's use key ended at an entity that handled the click (no item use). */
+        boolean useEntity;
         /** {@code MinecraftClient.itemUseCooldown}. */
         private int itemUseCooldown;
 
@@ -305,7 +307,7 @@ final class Harness {
                 net.onEquipmentUpdate(new EntityEquipmentUpdateS2CPacket(PLAYER_ENTITY_ID,
                         List.of(Pair.of(EquipmentSlot.FEET, boots))));
             }
-            if (sc.usesItem()) {
+            if (sc.usesItem() && Combat.of(sc) == null) {
                 // A shield in the selected hotbar slot: using it holds the item use (blocking) for 72000 ticks.
                 // Cases with an Ext hand item (a riptide trident) hold that instead.
                 ItemStack hand = Ext.handStack(sc);
@@ -333,6 +335,8 @@ final class Harness {
             // Other entities (cases with an entity setup only).
             Ents.finishSetup(this);
             Ext.finishSetup(this);
+            Pistons.setup(this);
+            Combat.setup(this);
             connection.sent.clear();
         }
 
@@ -433,6 +437,7 @@ final class Harness {
 
         /** One client tick: inbound packets, mouse look, keys, use key, then the world tick. */
         void step(Scenario.Tick t) {
+            useEntity = false;
             for (Scenario.Event e : t.events()) {
                 applyEvent(e);
             }
@@ -442,15 +447,26 @@ final class Harness {
             player.pitch = t.pitch();
             // Entity.changeLookDirection: a vehicle clamps its passenger's turn (boats: 105 degrees).
             Ext.afterTurn(this);
+            boolean combat = Combat.of(sc) != null;
+            if (combat) {
+                // The client's own key handling and crosshair for the mouse buttons.
+                Combat.keys(this, t);
+            }
             setKeys(t.keys());
-            useKey((t.keys() & Scenario.USE) != 0);
+            if (!combat) {
+                useKey((t.keys() & Scenario.USE) != 0);
+            }
             Ents.beforeTick(this);
+            Pistons.beforeTick(this);
             world.tickEntities();
+            Pistons.afterTick(this);
             tick++;
+            Combat.afterTick(this);
         }
 
         /**
-         * The use key in {@code MinecraftClient.tick} with the crosshair on nothing: the item use
+         * The use key in {@code MinecraftClient.tick} with the crosshair on an entity (the real pick)
+         * or else on nothing (blocks under the crosshair are not clicked): the item use
          * cooldown counts down, then {@code handleInputEvents}: while using, a released key stops the
          * use; otherwise a press uses the item ({@code doItemUse}), and a held key retries once the
          * cooldown has run out (a trident refused on dry land is tried again every 4 ticks).
@@ -473,10 +489,24 @@ final class Harness {
             useHeld = held;
         }
 
-        /** {@code MinecraftClient.doItemUse} with a miss hit result. */
+        /** {@code MinecraftClient.doItemUse}: the entity branch on an entity hit, blocks as a miss. */
         private void doItemUse() {
             itemUseCooldown = 4;
+            net.minecraft.util.hit.EntityHitResult hit = Combat.entityPick(this);
             for (Hand hand : Hand.values()) {
+                if (hit != null) {
+                    net.minecraft.util.ActionResult r = client.interactionManager.interactEntityAtLocation(player, hit.getEntity(), hit, hand);
+                    if (!r.isAccepted()) {
+                        r = client.interactionManager.interactEntity(player, hit.getEntity(), hand);
+                    }
+                    if (r.isAccepted()) {
+                        if (r.shouldSwingHand()) {
+                            player.swingHand(hand);
+                        }
+                        useEntity = true;
+                        return;
+                    }
+                }
                 if (!player.getStackInHand(hand).isEmpty()
                         && client.interactionManager.interactItem(player, world, hand).isAccepted()) {
                     return;
@@ -537,7 +567,7 @@ final class Harness {
                 b.writeFloat(a.walkSpeed());
                 net.onPlayerAbilities(read(new PlayerAbilitiesS2CPacket(), b));
             } else if (e instanceof Scenario.VersionEvent ve) {
-                if (!Ext.apply(this, ve)) {
+                if (!Pistons.apply(this, ve) && !Ext.apply(this, ve) && !Combat.apply(this, ve)) {
                     Ents.apply(this, ve);
                 }
             }

@@ -13,6 +13,7 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.listener.ClientPlayPacketListener;
 import net.minecraft.network.packet.s2c.play.EntityPositionS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntityS2CPacket;
+import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
 import net.minecraft.network.packet.s2c.play.EntitySpawnS2CPacket;
 import net.minecraft.network.packet.s2c.play.MobSpawnS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerListS2CPacket;
@@ -38,11 +39,13 @@ import java.util.function.Supplier;
  */
 final class InterpDump {
     static final int CASES = 40, TICKS = 60;
+    /** Cases with boats, minecarts and riders (after the plain ones; their own random streams). */
+    static final int VEHICLE_CASES = 40;
 
     private InterpDump() {}
 
     private static final int SPAWN_PLAYER = 0x0C, SPAWN_OBJECT = 0x0E, SPAWN_MOB = 0x0F, ENTITY = 0x14,
-            REL_MOVE = 0x15, LOOK = 0x16, MOVE_LOOK = 0x17, TELEPORT = 0x18;
+            REL_MOVE = 0x15, LOOK = 0x16, MOVE_LOOK = 0x17, TELEPORT = 0x18, VELOCITY = 0x12, ATTACH = 0x1B;
 
     /** One packet: its id, the body as written, and the vanilla packet that reads it. */
     private record Sent(int id, byte[] body, Supplier<Packet<?>> packet) {}
@@ -50,9 +53,138 @@ final class InterpDump {
     static void lines(long seed, int cases, Consumer<String> sink) {
         try {
             run(seed, cases, sink);
+            vehicles(seed, cases, VEHICLE_CASES, sink);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * Boats and minecarts of other entities with players and zombies riding them: the boat's client
+     * interpolation (3 + 5 steps, the server's velocity restored) and its drift by velocity packets,
+     * the minecart's 3 + 2 steps, attach packets seating and unseating riders
+     * ({@code updatePassengerPosition} after the vehicle's tick, the dismount on top of it). A rider
+     * is only seated on an empty vehicle (1.8 replacing a rider leaves both unseated in the next world
+     * tick, a case servers do not send).
+     */
+    private static void vehicles(long seed, int first, int cases, Consumer<String> sink) throws Exception {
+        for (int c = first; c < first + cases; c++) {
+            Rng rng = new Rng(seed * 1_000_003L + c ^ 0x7665686963L);
+            Scenario sc = new Scenario("interp").spawn(0.5, 65, 0.5, 0, 0);
+            Harness.Run run = new Harness.Run(sc);
+            run.player.setEntityId(1);
+            client().interactionManager.setGameMode(LevelInfo.GameMode.SURVIVAL);
+            @SuppressWarnings("unchecked")
+            Map<UUID, PlayerListEntry> tab =
+                    (Map<UUID, PlayerListEntry>) Reflect.get(ClientPlayNetworkHandler.class, run.net, "playerListEntries");
+            Json j = new Json().beginObject().field("type", "interp_case").field("case", c);
+            j.key("ticks").beginArray();
+            List<Integer> riders = new ArrayList<>(), vehicles = new ArrayList<>(), ids = new ArrayList<>();
+            Map<Integer, Integer> seat = new java.util.HashMap<>();
+            for (int t = 0; t < TICKS; t++) {
+                List<Sent> packets = new ArrayList<>();
+                if (t == 0) {
+                    int n = 0;
+                    for (int p = 0; p < 2; p++) {
+                        int id = 100 + n++;
+                        UUID uuid = new UUID(0x696e74L, id);
+                        PlayerListS2CPacket list = new PlayerListS2CPacket();
+                        tab.put(uuid, new PlayerListEntry(list.new Entry(new GameProfile(uuid, "P" + id), 0,
+                                LevelInfo.GameMode.SURVIVAL, null)));
+                        PacketByteBuf b = buf();
+                        b.writeVarInt(id);
+                        b.writeUUID(uuid);
+                        fixed(b, rng);
+                        b.writeByte(rng.range(-128, 127)).writeByte(0);
+                        b.writeShort(0);
+                        b.writeByte(0).writeByte(0).writeByte(0x7f);
+                        packets.add(new Sent(SPAWN_PLAYER, bytes(b), PlayerSpawnS2CPacket::new));
+                        riders.add(id);
+                    }
+                    int zid = 100 + n++;
+                    PacketByteBuf zb = buf();
+                    zb.writeVarInt(zid);
+                    zb.writeByte(54);
+                    fixed(zb, rng);
+                    zb.writeByte(rng.range(-128, 127)).writeByte(0).writeByte(0);
+                    zb.writeShort(0).writeShort(0).writeShort(0);
+                    zb.writeByte(0).writeByte(0).writeByte(0x7f);
+                    packets.add(new Sent(SPAWN_MOB, bytes(zb), MobSpawnS2CPacket::new));
+                    riders.add(zid);
+                    for (int v = 0; v < 3; v++) {
+                        int id = 100 + n++;
+                        PacketByteBuf b = buf();
+                        b.writeVarInt(id);
+                        b.writeByte(v < 2 ? 1 : 10); // boats, a minecart
+                        fixed(b, rng);
+                        b.writeByte(0).writeByte(rng.range(-128, 127));
+                        b.writeInt(0);
+                        packets.add(new Sent(SPAWN_OBJECT, bytes(b), EntitySpawnS2CPacket::new));
+                        vehicles.add(id);
+                    }
+                    ids.addAll(riders);
+                    ids.addAll(vehicles);
+                } else {
+                    for (int id : vehicles) {
+                        int events = rng.chance(0.1) ? 2 : rng.chance(0.4) ? 1 : 0;
+                        for (int k = 0; k < events; k++) {
+                            packets.add(event(run, rng, id));
+                        }
+                        if (rng.chance(0.08)) {
+                            PacketByteBuf b = buf();
+                            b.writeVarInt(id);
+                            b.writeShort(rng.range(-2000, 2000)).writeShort(rng.range(-400, 800)).writeShort(rng.range(-2000, 2000));
+                            packets.add(new Sent(VELOCITY, bytes(b), EntityVelocityUpdateS2CPacket::new));
+                        }
+                    }
+                    for (int id : riders) {
+                        Integer v = seat.get(id);
+                        if (v == null && rng.chance(0.08)) {
+                            List<Integer> free = new ArrayList<>();
+                            for (int vid : vehicles) {
+                                if (!seat.containsValue(vid)) {
+                                    free.add(vid);
+                                }
+                            }
+                            if (!free.isEmpty()) {
+                                int vid = free.get(rng.nextInt(free.size()));
+                                seat.put(id, vid);
+                                packets.add(attach(id, vid));
+                            }
+                        } else if (v != null && rng.chance(0.05)) {
+                            seat.remove(id);
+                            packets.add(attach(id, -1));
+                        } else if (rng.chance(0.2)) {
+                            packets.add(event(run, rng, id));
+                        }
+                    }
+                }
+                j.beginObject();
+                j.key("packets").beginArray();
+                for (Sent s : packets) {
+                    j.beginArray().value(s.id()).value(hex(s.body())).endArray();
+                    PacketByteBuf b = new PacketByteBuf(Unpooled.wrappedBuffer(s.body()));
+                    handle(run, s.packet().get(), b);
+                }
+                j.endArray();
+                run.world.tickEntities();
+                j.key("entities").beginArray();
+                for (int id : ids) {
+                    Entity e = run.world.getEntityById(id);
+                    j.beginArray().value(id).f64(e.x).f64(e.y).f64(e.z).f32(e.yaw).f32(e.pitch).endArray();
+                }
+                j.endArray().endObject();
+            }
+            j.endArray();
+            sink.accept(j.endObject().toString());
+        }
+    }
+
+    /** An attach-entity packet: {@code id} rides {@code vehicle} (-1: gets off). */
+    private static Sent attach(int id, int vehicle) {
+        PacketByteBuf b = buf();
+        b.writeInt(id).writeInt(vehicle).writeByte(0);
+        return new Sent(ATTACH, bytes(b), net.minecraft.network.packet.s2c.play.EntityAttachS2CPacket::new);
     }
 
     private static void run(long seed, int cases, Consumer<String> sink) throws Exception {

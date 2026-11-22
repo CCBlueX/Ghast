@@ -85,6 +85,8 @@ final class Recorder {
         sc.effects.forEach((id, amp) -> j.beginArray().value(id).value(amp).endArray());
         j.endArray();
         Ent.header(j, sc);
+        Pistons.header(j, sc);
+        Combat.header(j, sc);
         j.endObject();
         j.field("ticks", sc.ticks.size());
         return j.endObject().toString();
@@ -116,10 +118,12 @@ final class Recorder {
             packet(j, p);
         }
         j.endArray();
+        Combat.tickRecord(j, run, run.net.sent);
         run.net.sent.clear();
         Ent.tickRecord(j, run);
         Elytra.tickRecord(j, run);
         Boats.tickRecord(j, run);
+        Pistons.tickRecord(j, run);
         return j.endObject().toString();
     }
 
@@ -152,7 +156,7 @@ final class Recorder {
             j.field("type", "abilities").field("invulnerable", a.invulnerable()).field("flying", a.flying())
                     .field("allow_flying", a.allowFlying()).field("creative", a.creative())
                     .fieldF32("fly_speed", a.flySpeed()).fieldF32("walk_speed", a.walkSpeed());
-        } else {
+        } else if (!Pistons.event(j, e) && !Combat.event(j, e)) {
             Ent.event(j, e);
         }
         j.endObject();
