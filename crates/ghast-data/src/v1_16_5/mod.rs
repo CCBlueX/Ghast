@@ -15,6 +15,21 @@ use crate::common::{
 use crate::generated::v1_16_5 as g;
 
 pub mod dig;
+pub mod place;
+
+/// The attack attributes item `item` gives when held in the main hand (the jar's modifiers, from
+/// the oracle; unknown ids and items without modifiers give the bare-hand values).
+#[must_use]
+pub fn item_attack(item: u16) -> crate::ItemAttack {
+    let t = &g::attack::ITEM_ATTACK;
+    let (damage_modifier, speed_modifier) = crate::attack::find3(t, item);
+    crate::ItemAttack {
+        damage_modifier,
+        speed_modifier: Some(speed_modifier),
+        base_damage: g::attack::BASE_ATTACK_DAMAGE,
+        base_speed: Some(g::attack::BASE_ATTACK_SPEED),
+    }
+}
 use core::fmt;
 
 pub use g::blocks::{Material, Property};

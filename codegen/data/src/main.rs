@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+mod attack_tables;
 mod dig_tables;
 mod emit;
 mod facts;

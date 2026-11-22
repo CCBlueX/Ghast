@@ -19,6 +19,23 @@ use crate::common::{
 use crate::generated::v1_8 as g;
 
 pub mod dig;
+pub mod place;
+
+/// The attack attributes item `item` gives when held in the main hand (the jar's modifiers, from
+/// the oracle; unknown ids and items without modifiers give the bare-hand values).
+#[must_use]
+pub fn item_attack(item: u16) -> crate::ItemAttack {
+    let t = &g::attack::ITEM_ATTACK;
+    let damage_modifier = t
+        .binary_search_by_key(&item, |r| r.0)
+        .map_or(0.0, |i| t[i].1);
+    crate::ItemAttack {
+        damage_modifier,
+        speed_modifier: None,
+        base_damage: g::attack::BASE_ATTACK_DAMAGE,
+        base_speed: None,
+    }
+}
 
 /// Number of blocks (ids `0..BLOCK_COUNT`).
 pub const BLOCK_COUNT: usize = g::blocks::BLOCKS.len();

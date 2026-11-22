@@ -30,6 +30,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs, unnameable_types)]
 
+#[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+mod attack;
 pub mod common;
 mod generated;
 #[cfg_attr(
@@ -37,6 +39,8 @@ mod generated;
     allow(unused_macros, unused_imports)
 )]
 mod macros;
+#[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+mod place;
 
 #[cfg(any(feature = "v26_1", feature = "v26_2"))]
 pub mod modern;
@@ -51,6 +55,8 @@ pub mod v26_1;
 #[cfg(feature = "v26_2")]
 pub mod v26_2;
 
+#[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+pub use attack::ItemAttack;
 pub use common::{
     Aabb, BiomeInfo, BlockInfo, BlockPhysics, BoundingBox, BreakTime, Collision, DigMaterial, Drop,
     EffectInfo, EnchantCost, EnchantmentInfo, EntityDimensions, EntityInfo, EntityKind, Fluid,

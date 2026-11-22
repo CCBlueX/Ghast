@@ -408,8 +408,19 @@ pub fn generate(
             "no_tool_needed",
         )?,
     ));
+    files.push((
+        "attack.rs".to_string(),
+        crate::attack_tables::generate(
+            "Minecraft 1.12.2 attack attribute tables (oracle).",
+            &oracle_selection.with_file_name("item_attacks.jsonl.gz"),
+            "tests/golden/1.12.2/item_attacks.jsonl.gz",
+            "generic.attackDamage",
+            Some("generic.attackSpeed"),
+        )?,
+    ));
     let mut mods = generate::MODS.to_vec();
     mods.push("dig");
+    mods.push("attack");
     mods.sort_unstable();
     files.push((
         "mod.rs".to_string(),

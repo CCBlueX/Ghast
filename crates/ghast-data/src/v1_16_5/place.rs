@@ -1,0 +1,583 @@
+//! What the 1.16.5 client does with one hand's right click on a block
+//! (`ClientPlayerInteractionManager.interactBlock`: the clicked block's `onUse`, then the stack's
+//! `useOnBlock`). In 1.16.5 the `block_place` packet is always written (inside the world border);
+//! the answer is the click's [`Use`] result: accepted with a swing, accepted without one, a
+//! failure that ends the click, or a pass (the hand's item use in the air follows, then the off
+//! hand). `None` where these rules do not decide it. Proven against the real client (oracle
+//! `place.jsonl.gz`, `tests/oracle_place_1_16.rs`). Only a part of the rules is ported: the
+//! clicked blocks' `onUse`, the items without their own use, plain full-cube block items.
+//!
+//! Directions are vanilla's ids (0 down, 1 up, 2 north, 3 south, 4 west, 5 east); states are
+//! 1.16.5 state ids.
+
+use super::{BlockState, Item};
+
+/// The game mode of the clicking player.
+pub use crate::place::Mode;
+
+/// A stack in the clicking hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Held {
+    /// The item id.
+    pub id: u16,
+    /// The count.
+    pub count: i32,
+    /// The stack has NBT.
+    pub nbt: bool,
+}
+
+/// One hand's click.
+#[derive(Clone, Copy, Debug)]
+pub struct Click {
+    /// The clicked block.
+    pub pos: [i32; 3],
+    /// The clicked face.
+    pub face: u8,
+    /// The hit point relative to `pos`.
+    pub cursor: [f32; 3],
+    /// The clicking hand's stack.
+    pub held: Option<Held>,
+    /// Either hand holds something.
+    pub any_item: bool,
+    /// Sneaking.
+    pub sneaking: bool,
+    /// The game mode.
+    pub mode: Mode,
+    /// The player's box.
+    pub player: crate::Aabb,
+}
+
+/// An `ActionResult` of the click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Use {
+    /// `SUCCESS`: accepted, the client swings.
+    Success,
+    /// `CONSUME`: accepted, no swing.
+    Consume,
+    /// `FAIL`: the click ends (no item use, no off hand).
+    Fail,
+    /// `PASS`: the hand's item use follows.
+    Pass,
+}
+
+/// What the client does.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+    /// The click's result.
+    pub result: Option<Use>,
+    /// The blocks the client sets (empty: none), when known.
+    pub placed: Option<Vec<([i32; 3], u16)>>,
+    /// The hand's count after, when known.
+    pub count_after: Option<i32>,
+}
+
+fn offset(p: [i32; 3], face: u8) -> [i32; 3] {
+    let [x, y, z] = p;
+    match face {
+        0 => [x, y - 1, z],
+        1 => [x, y + 1, z],
+        2 => [x, y, z - 1],
+        3 => [x, y, z + 1],
+        4 => [x - 1, y, z],
+        _ => [x + 1, y, z],
+    }
+}
+
+fn name(s: BlockState) -> &'static str {
+    s.block().name()
+}
+
+/// The clicked block's client-side `onUse` with the hand's stack (`None`: not modelled).
+fn on_use(s: BlockState, held: Option<Held>, mode: Mode) -> Option<Use> {
+    let n = name(s);
+    let modify = matches!(mode, Mode::Survival | Mode::Creative);
+    let item = held
+        .and_then(|h| Item::from_id(h.id))
+        .map(|i| i.info().name);
+    Some(match n {
+        // screens and containers answer at once, levers and the dragon egg too
+        "anvil" | "chipped_anvil" | "damaged_anvil" | "beacon" | "chest" | "trapped_chest"
+        | "hopper" | "lever" | "brewing_stand" | "cartography_table" | "crafting_table"
+        | "enchanting_table" | "grindstone" | "loom" | "note_block" | "smithing_table"
+        | "stonecutter" | "barrel" | "dispenser" | "dropper" | "furnace" | "blast_furnace"
+        | "smoker" | "dragon_egg" | "ender_chest" => Use::Success,
+        n if n.ends_with("shulker_box") => Use::Success,
+        // wooden doors and trapdoors toggle; iron ones pass
+        "iron_door" | "iron_trapdoor" => Use::Pass,
+        n if n.ends_with("_door") || n.ends_with("_trapdoor") || n.ends_with("_fence_gate") => {
+            Use::Success
+        }
+        // a pressed button consumes the click, an unpressed one is pressed
+        n if n.ends_with("_button") => {
+            if s.get(super::Property::from_name("powered")?) == Some("true") {
+                Use::Consume
+            } else {
+                Use::Success
+            }
+        }
+        // beds; signs (a dye from a player who may modify: success)
+        n if n.ends_with("_bed") => Use::Consume,
+        n if n.ends_with("_sign") => {
+            if modify && item.is_some_and(|i| i.ends_with("_dye")) {
+                Use::Success
+            } else {
+                Use::Consume
+            }
+        }
+        // fences take a lead
+        n if n.ends_with("_fence") => {
+            if item == Some("lead") {
+                Use::Success
+            } else {
+                Use::Pass
+            }
+        }
+        // a jukebox with a record ejects it
+        "jukebox" => {
+            if s.get(super::Property::from_name("has_record")?) == Some("true") {
+                Use::Success
+            } else {
+                Use::Pass
+            }
+        }
+        // repeaters, comparators, daylight detectors: a player who may modify the world
+        "repeater" | "comparator" | "daylight_detector" => {
+            if modify {
+                Use::Success
+            } else {
+                Use::Pass
+            }
+        }
+        // cauldrons pass an empty hand; cake: a creative player eats, an empty hand consumes,
+        // else the hunger decides (not modelled)
+        "cauldron" if held.is_none() => Use::Pass,
+        "cake" if mode == Mode::Creative => Use::Success,
+        "cake" | "cauldron" | "redstone_wire" | "redstone_ore" | "campfire" | "soul_campfire"
+        | "composter" | "beehive" | "bee_nest" | "respawn_anchor" | "lectern" | "bell"
+        | "sweet_berry_bush" | "flower_pot" => return None,
+        n if n.starts_with("potted_") => return None,
+        // command, structure and jigsaw blocks: a creative op (not modelled); else they pass
+        "command_block"
+        | "chain_command_block"
+        | "repeating_command_block"
+        | "structure_block"
+        | "jigsaw" => {
+            if mode == Mode::Creative {
+                return None;
+            }
+            Use::Pass
+        }
+        // TNT lit by flint and steel or a fire charge (the stack changes before the packet?);
+        // pumpkins carved by shears
+        "tnt" if matches!(item, Some("flint_and_steel" | "fire_charge")) => return None,
+        "pumpkin" if item == Some("shears") => return None,
+        _ => Use::Pass,
+    })
+}
+
+/// The client side of the `useOnBlock` of items with their own, where modelled.
+fn item_use(
+    c: &Click,
+    iname: &str,
+    clicked: BlockState,
+    state: &dyn Fn([i32; 3]) -> Option<BlockState>,
+    h: Held,
+    mut out: Outcome,
+) -> Outcome {
+    let n = name(clicked);
+    let up = state(offset(c.pos, 1));
+    let done = |mut o: Outcome, r: Use, placed: Vec<([i32; 3], u16)>| {
+        o.result = Some(r);
+        o.placed = Some(placed);
+        o.count_after = Some(h.count);
+        o
+    };
+    let prop = |s: BlockState, p: &str| super::Property::from_name(p).and_then(|p| s.get(p));
+    match iname {
+        // spawn eggs and fireworks: success on the client (the server spawns)
+        i if i.ends_with("_spawn_egg") => done(out, Use::Success, Vec::new()),
+        "firework_rocket" => done(out, Use::Success, Vec::new()),
+        // records into an empty jukebox, the ender eye into a frame without one
+        i if i.starts_with("music_disc_") => {
+            if n == "jukebox" && prop(clicked, "has_record") == Some("false") {
+                done(out, Use::Success, Vec::new())
+            } else {
+                done(out, Use::Pass, Vec::new())
+            }
+        }
+        "ender_eye" => {
+            if n == "end_portal_frame" && prop(clicked, "eye") == Some("false") {
+                // the eye is set on the client too
+                out.result = Some(Use::Success);
+                out
+            } else {
+                done(out, Use::Pass, Vec::new())
+            }
+        }
+        // minecarts on rails (else fail)
+        "minecart"
+        | "chest_minecart"
+        | "furnace_minecart"
+        | "tnt_minecart"
+        | "hopper_minecart"
+        | "command_block_minecart" => {
+            if n.ends_with("rail") {
+                out.result = Some(Use::Success);
+                out
+            } else {
+                done(out, Use::Fail, Vec::new())
+            }
+        }
+        // shovels make paths of grass blocks, hoes till, axes strip logs (the block changes on
+        // the server only)
+        i if i.ends_with("_shovel") => {
+            if c.face != 0 && n == "grass_block" && up.is_some_and(BlockState::is_air) {
+                done(out, Use::Success, Vec::new())
+            } else if n.ends_with("campfire") {
+                out
+            } else {
+                done(out, Use::Pass, Vec::new())
+            }
+        }
+        i if i.ends_with("_hoe") => {
+            let to = match n {
+                "grass_block" | "grass_path" | "dirt" => Some("farmland"),
+                "coarse_dirt" => Some("dirt"),
+                _ => None,
+            };
+            match to {
+                Some(_) if c.face != 0 && up.is_some_and(BlockState::is_air) => {
+                    done(out, Use::Success, Vec::new())
+                }
+                _ => done(out, Use::Pass, Vec::new()),
+            }
+        }
+        i if i.ends_with("_axe") => {
+            let strippable = !n.starts_with("stripped_")
+                && (n.ends_with("_log")
+                    || n.ends_with("_wood")
+                    || n.ends_with("_stem")
+                    || n.ends_with("_hyphae"));
+            if !strippable {
+                return done(out, Use::Pass, Vec::new());
+            }
+            done(out, Use::Success, Vec::new())
+        }
+        _ => out,
+    }
+}
+
+/// `AbstractBlock.canReplace(state, context)` of the state `s` for a stack of a plain block
+/// item (`item`: the block's name); `None` when not modelled.
+fn can_replace(s: BlockState, item: &str) -> Option<bool> {
+    let n = name(s);
+    Some(match n {
+        "snow" => s.get(super::Property::from_name("layers")?) == Some("1"),
+        "scaffolding" => false,
+        n if n.ends_with("_slab") => false,
+        "sunflower" | "lilac" | "rose_bush" | "peony" => false,
+        "vine" => return None,
+        _ => s.material_replaceable() && n != item,
+    })
+}
+
+/// Plain full-cube block items: no block-state properties, no own placement rules.
+fn plain(block: super::Block) -> bool {
+    let s = block.default_state();
+    let n = block.name();
+    block.states().len() == 1
+        && s.full_cube()
+        // corals die out of water, concrete powder hardens beside it (`getPlacementState`)
+        && !n.ends_with("_coral_block")
+        && !n.ends_with("_concrete_powder")
+        && !matches!(
+            block.name(),
+            "tnt"
+                | "spawner"
+                | "cactus"
+                | "slime_block"
+                | "honey_block"
+                | "soul_sand"
+                | "farmland"
+                | "grass_path"
+                | "sponge"
+                | "wet_sponge"
+                | "dragon_egg"
+                | "beacon"
+                | "barrier"
+        )
+}
+
+/// What the 1.16.5 client does with one hand's click `c`.
+#[must_use]
+pub fn right_click(c: &Click, at: &dyn Fn([i32; 3]) -> u16) -> Outcome {
+    let state = |p: [i32; 3]| BlockState::from_id(at(p));
+    let mut out = Outcome::default();
+    if c.mode == Mode::Spectator {
+        out.result = Some(Use::Success);
+        out.placed = Some(Vec::new());
+        out.count_after = c.held.map(|h| h.count);
+        return out;
+    }
+    let Some(clicked) = state(c.pos) else {
+        return out;
+    };
+    if !(c.sneaking && c.any_item) {
+        match on_use(clicked, c.held, c.mode) {
+            None => return out,
+            Some(Use::Pass) => {}
+            Some(r) => {
+                out.result = Some(r);
+                return out;
+            }
+        }
+    }
+    let Some(h) = c.held else {
+        out.result = Some(Use::Pass);
+        out.placed = Some(Vec::new());
+        return out;
+    };
+    let Some(item) = Item::from_id(h.id) else {
+        return out;
+    };
+    // `ItemStack.useOnBlock`: a player who may not modify the world passes unless the stack's
+    // CanPlaceOn names the block (NBT: not modelled)
+    if c.mode == Mode::Adventure {
+        if !h.nbt {
+            out.result = Some(Use::Pass);
+            out.placed = Some(Vec::new());
+            out.count_after = Some(h.count);
+        }
+        return out;
+    }
+    let iname = item.info().name;
+    let Some(block) = super::Block::from_name(iname) else {
+        // no block item: the items without their own use on a block pass
+        if !own_use(h.id) {
+            out.result = Some(Use::Pass);
+            return out;
+        }
+        return item_use(c, iname, clicked, &state, h, out);
+    };
+    let facts = block_item(h.id);
+    // command, structure and jigsaw blocks: no placement for a player who is no op (creative:
+    // the op rights decide, not modelled)
+    if facts & OPERATOR_ITEM != 0 {
+        if c.mode != Mode::Creative && !h.nbt {
+            out.result = Some(Use::Fail);
+            out.placed = Some(Vec::new());
+            out.count_after = Some(h.count);
+        }
+        return out;
+    }
+    // the plain full cubes, else a block item whose block keeps the default `canPlaceAt` and
+    // always has a placement state, with one collision shape for all its states
+    let is_plain = plain(block);
+    // `canPlaceAt` of the classes modelled here (`None`: another one)
+    let place_at = |p: [i32; 3]| -> Option<bool> {
+        if facts & PLACE_AT_DEFAULT != 0 {
+            return Some(true);
+        }
+        let below = state(offset(p, 0))?;
+        let b = name(below);
+        let n = block.name();
+        Some(match n {
+            // `PlantBlock.canPlantOnTop`: grass, dirt, coarse dirt, podzol, farmland
+            n if n.ends_with("_sapling")
+                || matches!(
+                    n,
+                    "grass"
+                        | "fern"
+                        | "dandelion"
+                        | "poppy"
+                        | "blue_orchid"
+                        | "allium"
+                        | "azure_bluet"
+                        | "red_tulip"
+                        | "orange_tulip"
+                        | "white_tulip"
+                        | "pink_tulip"
+                        | "oxeye_daisy"
+                        | "cornflower"
+                        | "lily_of_the_valley"
+                ) =>
+            {
+                matches!(
+                    b,
+                    "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "farmland"
+                )
+            }
+            // dead bushes: sand, terracotta, dirt
+            "dead_bush" => {
+                b == "sand"
+                    || b == "red_sand"
+                    || b == "terracotta"
+                    || b.ends_with("_terracotta") && !b.ends_with("glazed_terracotta")
+                    || matches!(b, "dirt" | "coarse_dirt" | "podzol")
+            }
+            // carpet: anything but air below; cake: a solid material below
+            n if n.ends_with("_carpet") => !below.is_air(),
+            "cake" => below.material_solid(),
+            _ => return None,
+        })
+    };
+    let state_known = facts & STATE_NON_NULL != 0 && facts & PLAIN_ITEM != 0;
+    if !(is_plain || state_known) || h.nbt {
+        return out;
+    }
+    if h.count <= 0 {
+        return out;
+    }
+    // the clicked block or the target of the same item has its own merge rules (slabs, snow,
+    // pickles, eggs, vines, scaffolding): not modelled
+    if name(clicked) == iname || state(offset(c.pos, c.face)).is_some_and(|t| name(t) == iname) {
+        return out;
+    }
+    // `ItemPlacementContext`: the clicked block replaced, else the spot beside the face
+    let Some(existing) = can_replace(clicked, iname) else {
+        return out;
+    };
+    let p = if existing {
+        c.pos
+    } else {
+        offset(c.pos, c.face)
+    };
+    if !(0..256).contains(&p[1]) {
+        return out;
+    }
+    let fits = if existing {
+        true
+    } else {
+        let Some(t) = state(p) else { return out };
+        let Some(r) = can_replace(t, iname) else {
+            return out;
+        };
+        r
+    };
+    if !fits {
+        out.result = Some(Use::Fail);
+        out.placed = Some(Vec::new());
+        out.count_after = Some(h.count);
+        return out;
+    }
+    let Some(at) = place_at(p) else {
+        return out;
+    };
+    if !at {
+        out.result = Some(Use::Fail);
+        out.placed = Some(Vec::new());
+        out.count_after = Some(h.count);
+        return out;
+    }
+    // `World.canPlace`: the placement state's collision shape against the player's box (a
+    // block's own placement state: decided when every state or none overlaps it)
+    let (x, y, z) = (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+    let pl = &c.player;
+    let hits = |st: BlockState| {
+        st.shape().iter().any(|b| {
+            pl.max_x > x + b.min_x
+                && pl.min_x < x + b.max_x
+                && pl.max_y > y + b.min_y
+                && pl.min_y < y + b.max_y
+                && pl.max_z > z + b.min_z
+                && pl.min_z < z + b.max_z
+        })
+    };
+    let overlap = if is_plain || facts & STATE_DEFAULT != 0 {
+        hits(block.default_state())
+    } else {
+        let any = block.states().any(hits);
+        let all = block.states().all(hits);
+        if any != all {
+            return out;
+        }
+        any
+    };
+    if overlap {
+        out.result = Some(Use::Fail);
+        out.placed = Some(Vec::new());
+        out.count_after = Some(h.count);
+        return out;
+    }
+    out.result = Some(Use::Success);
+    if !is_plain && facts & STATE_DEFAULT == 0 {
+        // the state is the block's own `getPlacementState`: not modelled
+        return out;
+    }
+    // the neighbours' shape updates (fences, panes, walls, stairs, wire, snowy grass...) are
+    // not modelled: the blocks are known only beside blocks without states
+    let quiet = (0..6).all(|d| state(offset(p, d)).is_some_and(|n| n.block().states().len() == 1));
+    if !quiet {
+        return out;
+    }
+    out.placed = Some(vec![(p, block.default_state().id())]);
+    out.count_after = Some(if c.mode == Mode::Creative {
+        h.count
+    } else {
+        h.count - 1
+    });
+    out
+}
+
+/// Items whose use in the air (after a click that passed) depends on what these rules do not
+/// model (a ray with fluids, a boat's room, a stronghold, ammunition, hunger): buckets, boats,
+/// lily pads, bottles, ender eyes, bows and crossbows, food. Nothing after such a use is
+/// predicted.
+#[must_use]
+pub fn air_use_unknown(item: u16) -> bool {
+    let Some(i) = Item::from_id(item) else {
+        return true;
+    };
+    let n = i.info().name;
+    n.ends_with("bucket")
+        || n.ends_with("_boat")
+        || n.ends_with("_spawn_egg")
+        || matches!(
+            n,
+            "lily_pad"
+                | "glass_bottle"
+                | "ender_eye"
+                | "bow"
+                | "crossbow"
+                | "firework_rocket"
+                | "trident"
+                | "fishing_rod"
+                | "map"
+                | "written_book"
+                | "writable_book"
+        )
+        || crate::v1_16_5::food(item).is_some()
+}
+
+/// The items whose class has its own `useOnBlock` (the oracle's `use` facts) other than block
+/// items; every other item passes.
+#[must_use]
+pub fn own_use(item: u16) -> bool {
+    OWN_USE.binary_search(&item).is_ok()
+}
+
+include!("place_own_use.rs");
+
+/// A plain `BlockItem` (no subclass).
+const PLAIN_ITEM: u8 = 1;
+/// An `OperatorBlockItem` (command, structure, jigsaw blocks).
+const OPERATOR_ITEM: u8 = 2;
+/// The block keeps `AbstractBlock.canPlaceAt` (always true).
+const PLACE_AT_DEFAULT: u8 = 4;
+/// The block keeps `Block.getPlacementState` (its default state).
+const STATE_DEFAULT: u8 = 8;
+/// The block's `getPlacementState` never answers null.
+const STATE_NON_NULL: u8 = 16;
+
+include!("place_block_items.rs");
+
+/// The placement facts of block item `item` (bits: plain `BlockItem` 1, `OperatorBlockItem` 2,
+/// default `canPlaceAt` 4, default `getPlacementState` 8, a placement state never null 16; 0:
+/// no block item), from the oracle (`tests/oracle_place_1_16.rs` checks them).
+#[doc(hidden)]
+#[must_use]
+pub fn block_item(item: u16) -> u8 {
+    BLOCK_ITEMS
+        .binary_search_by_key(&item, |&(i, _)| i)
+        .map_or(0, |k| BLOCK_ITEMS[k].1)
+}

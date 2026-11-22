@@ -1,0 +1,68 @@
+//! The input and answer types of the legacy right-click-on-block rules
+//! (`v1_8::place`, `v1_12::place`).
+
+/// The game mode of the clicking player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Mode {
+    /// Survival.
+    Survival,
+    /// Creative (the stack's count and damage are restored after the use).
+    Creative,
+    /// Adventure (no world changes without `CanPlaceOn`).
+    Adventure,
+    /// Spectator (the packet only).
+    Spectator,
+}
+
+#[cfg(any(feature = "v1_8", feature = "v1_12"))]
+/// The held stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Held {
+    /// Item id.
+    pub id: u16,
+    /// Damage / data value.
+    pub damage: i16,
+    /// Count (a zero-count stack places nothing).
+    pub count: i32,
+    /// The stack has NBT (`CanPlaceOn`, block entity data: not modelled).
+    pub nbt: bool,
+}
+
+#[cfg(any(feature = "v1_8", feature = "v1_12"))]
+/// One right click on a block face.
+#[derive(Clone, Copy, Debug)]
+pub struct Click {
+    /// The clicked block.
+    pub pos: [i32; 3],
+    /// The clicked face (vanilla direction id).
+    pub face: u8,
+    /// The hit point relative to `pos`, as the client computes it (`(float) (hit - pos)`).
+    pub cursor: [f32; 3],
+    /// The held stack.
+    pub held: Option<Held>,
+    /// `isSneaking`.
+    pub sneaking: bool,
+    /// The game mode.
+    pub mode: Mode,
+    /// The player's box (blocks with a collision box may not overlap it).
+    pub player: crate::Aabb,
+    /// The player's yaw (`getHorizontalDirection`: the facing of stairs, furnaces, ...).
+    pub yaw: f32,
+}
+
+#[cfg(any(feature = "v1_8", feature = "v1_12"))]
+/// What the client does.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Outcome {
+    /// The `block_place` packet for the clicked block is written.
+    pub block_packet: Option<bool>,
+    /// `onRightClick` returned true (the client swings; otherwise it uses the held item in the
+    /// air, a second `block_place` with position -1, when it holds something).
+    pub used: Option<bool>,
+    /// Every block the click set, with its new state (`Some(empty)`: none). Not given when the
+    /// click falls back to a non-block item's use in the air (that use is not covered here).
+    pub placed: Option<Vec<([i32; 3], u16)>>,
+    /// The held stack's count afterwards (0: the slot empties).
+    pub count_after: Option<i32>,
+}

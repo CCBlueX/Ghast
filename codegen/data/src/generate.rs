@@ -814,10 +814,20 @@ pub fn v1_8(
             "no_tool_needed",
         )?,
     ));
+    files.push((
+        "attack.rs".to_string(),
+        crate::attack_tables::generate(
+            "Minecraft 1.8.9 attack attribute tables (oracle).",
+            &oracle_recipes.with_file_name("item_attacks.jsonl.gz"),
+            "tests/golden/1.8.9/item_attacks.jsonl.gz",
+            "generic.attackDamage",
+            None,
+        )?,
+    ));
     let mods: Vec<&str> = MODS
         .iter()
         .copied()
-        .chain(["recipes", "dig"])
+        .chain(["recipes", "dig", "attack"])
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -1056,6 +1066,16 @@ pub fn v1_16_5(
         )?,
     ));
     files.push((
+        "attack.rs".to_string(),
+        crate::attack_tables::generate(
+            "Minecraft 1.16.5 attack attribute tables (oracle).",
+            &oracle_voxels.with_file_name("item_attacks.jsonl.gz"),
+            "tests/golden/1.16.5/item_attacks.jsonl.gz",
+            "minecraft:generic.attack_damage",
+            Some("minecraft:generic.attack_speed"),
+        )?,
+    ));
+    files.push((
         "selection.rs".to_string(),
         crate::selection::generate(
             "Minecraft 1.16.5 crosshair (outline / raycast) shape tables.",
@@ -1068,6 +1088,7 @@ pub fn v1_16_5(
     let mut mods = MODS.to_vec();
     mods.push("selection");
     mods.push("dig");
+    mods.push("attack");
     mods.sort_unstable();
     files.push((
         "mod.rs".to_string(),
