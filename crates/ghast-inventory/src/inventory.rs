@@ -321,6 +321,10 @@ pub struct ClickPacket {
     pub action: i16,
     /// What vanilla's `onSlotClick` returned (the server compares it with its own result).
     pub item: Option<Stack>,
+    /// 1.16.5: arm swings (main hand) to send before the click: the client's
+    /// `PlayerEntity.dropItem` swings for each stack the click drops (a throw, a click
+    /// outside with a carried stack); 0 on the other versions.
+    pub swings: u8,
 }
 
 /// A packet the inventory wants sent. Write it right away, in call order (before the tick's
@@ -359,6 +363,9 @@ pub enum Outgoing {
     },
     /// 26.1 `select_trade` ([`Inventory::select_trade_modern`]).
     SelectTrade(i32),
+    /// 1.16.5 `arm_animation` (main hand) outside a click: the client dropped a carried stack
+    /// (`PlayerEntity.dropItem` swings), e.g. when a server window replaced the open screen.
+    Swing,
 }
 
 /// One packet the 26.1 creative inventory screen sends (`Outgoing::Creative`): the server
@@ -548,6 +555,9 @@ pub struct Inventory {
     timeout: u32,
     settle: u32,
     events: Events,
+    /// Server writes of each hotbar slot and (last) the off hand (`set_slot`,
+    /// `window_items`), changed or not.
+    hotbar_writes: [u16; 10],
     book: RecipeBook,
     /// 1.16.5: the server's item tags (they belong to the connection, like the recipes).
     tags16: Option<std::sync::Arc<crate::tags16::ItemTags16>>,
@@ -584,6 +594,22 @@ pub struct Inventory {
     /// 26.1 tags and enchantment definitions (raw until a menu needs them).
     #[cfg(modern)]
     d26: crate::data26::Data26,
+    /// 1.8 – 1.16.5: the creative inventory screen, allocated at its first open.
+    creative16: Option<Box<creative_legacy::CreativeLegacy>>,
+}
+
+#[path = "creative_legacy.rs"]
+mod creative_legacy;
+pub use creative_legacy::CreativeTab;
+
+/// The write counter of a hotbar slot (0 … 8) or the off hand (9) for a slot location.
+#[inline]
+fn hand_writes_index(l: Loc) -> Option<usize> {
+    match l {
+        Loc::Player(k @ 0..9) => Some(k),
+        Loc::Player(40) => Some(9),
+        _ => None,
+    }
 }
 
 impl Inventory {
@@ -612,6 +638,7 @@ impl Inventory {
             timeout: DEFAULT_CLICK_TIMEOUT_TICKS,
             settle: DEFAULT_CLICK_SETTLE_TICKS,
             events: Events::default(),
+            hotbar_writes: [0; 10],
             book: RecipeBook::default(),
             tags16: None,
             state_player: 0,
@@ -634,6 +661,7 @@ impl Inventory {
             recipes_raw: None,
             #[cfg(modern)]
             d26: Default::default(),
+            creative16: None,
         }
     }
 
@@ -702,6 +730,7 @@ impl Inventory {
             timeout: self.timeout,
             settle: self.settle,
             book: std::mem::take(&mut self.book),
+            hotbar_writes: self.hotbar_writes,
             tags16: self.tags16.take(),
             #[cfg(modern)]
             reg26,
@@ -711,6 +740,10 @@ impl Inventory {
             recipes_raw,
             #[cfg(modern)]
             d26,
+            creative16: self
+                .creative16
+                .take()
+                .map(creative_legacy::CreativeLegacy::respawned),
             ..Inventory::empty(self.version)
         };
         self.events.player_changed = true;
@@ -780,6 +813,20 @@ impl Inventory {
     #[must_use]
     pub fn selected(&self) -> u8 {
         self.m.selected
+    }
+
+    /// How many times the server wrote the selected hotbar slot (`set_slot`, `window_items`;
+    /// 1.8 – 1.16.5), whether the stack changed or not, wrapping. A 1.8 client's item use ends
+    /// when the held stack is replaced, even by an equal one.
+    #[must_use]
+    pub fn held_writes(&self) -> u16 {
+        self.hotbar_writes[usize::from(self.m.selected.min(8))]
+    }
+
+    /// [`Inventory::held_writes`] for the off-hand slot (1.12 / 1.16.5).
+    #[must_use]
+    pub fn offhand_writes(&self) -> u16 {
+        self.hotbar_writes[9]
     }
 
     /// The stack in the selected hotbar slot.
@@ -980,6 +1027,9 @@ impl Inventory {
         self.can_click()?;
         let lay = self.layout();
         let (slot, button, mode) = click.wire();
+        if self.creative_screen_legacy().is_some() {
+            return self.creative_click_legacy(slot, button, mode);
+        }
         let in_range = usize::try_from(slot).is_ok_and(|i| i < lay.len);
         let slot_ok = match click {
             Click::Pickup { .. } | Click::Drop { .. } => in_range || slot == OUTSIDE,
@@ -995,10 +1045,11 @@ impl Inventory {
         if !slot_ok {
             return Err(ClickError::InvalidSlot);
         }
-        if matches!(click, Click::Clone { .. } | Click::QuickCraft { .. })
-            && !self.version.is_modern()
+        if !self.version.is_modern()
+            && (matches!(click, Click::QuickCraft { .. })
+                || matches!(click, Click::Clone { .. }) && !self.m.creative)
         {
-            // the older versions' drags and creative clicks are not modelled
+            // the older versions' drags are not modelled; the clone is a creative click
             return Err(ClickError::Unpredictable);
         }
         if let Click::Swap { hotbar, .. } = click {
@@ -1032,6 +1083,7 @@ impl Inventory {
             sim.click(slot, button, mode)
         };
         let item = simulated.map_err(|_| ClickError::Unpredictable)?;
+        let swings = self.drop_swings_1_16(&m, lay, slot, button, mode);
         self.commit(m, lay);
         let (window_id, action) = match &mut self.screen {
             ScreenState::Window(w) => {
@@ -1056,6 +1108,7 @@ impl Inventory {
             mode,
             action,
             item,
+            swings,
         }))
     }
 
@@ -2163,6 +2216,9 @@ impl Inventory {
         if self.flags.clicked || self.flags.closed {
             return Err(ClickError::SameTick);
         }
+        if !self.version.is_modern() && self.m.creative {
+            return Ok(self.open_creative_legacy());
+        }
         self.screen = ScreenState::Inventory;
         self.flags.opened = true;
         #[cfg(modern)]
@@ -2208,7 +2264,13 @@ impl Inventory {
         if !keep_cursor && self.m.cursor.take().is_some() {
             self.events.cursor_changed = true;
         }
+        let creative = self
+            .creative16
+            .as_mut()
+            .is_some_and(|c| std::mem::take(&mut c.open));
         match std::mem::replace(&mut self.screen, ScreenState::None) {
+            // the creative screen's handler only drops the cursor
+            ScreenState::Inventory if creative => {}
             ScreenState::Inventory => {
                 if self.version == Version::V1_8 {
                     // PlayerScreenHandler.close: grid dropped, result cleared (also on the client)
@@ -2254,10 +2316,72 @@ impl Inventory {
         self.consume(usize::from(self.m.selected.min(8)), n)
     }
 
+    /// Client-side durability loss of the held stack (no packet; 1.8 / 1.12 `ItemStack.damage`
+    /// without Unbreaking, which rolls a random number): the damage goes up by `amount`; past
+    /// the durability the stack breaks (one item less, damage 0). Vanilla does this when a hit
+    /// lands on a living entity (a sword 1, a tool 2), before the server's `set_slot`. Returns
+    /// whether the stack took the damage (1.16.5 / 26.x keep the damage in NBT / components:
+    /// `false`, nothing changes).
+    pub fn damage_held(&mut self, amount: u16) -> bool {
+        if !matches!(self.version, Version::V1_8 | Version::V1_12) {
+            return false;
+        }
+        let v = self.version;
+        let k = usize::from(self.m.selected.min(8));
+        let slot = &mut self.m.player[k];
+        let Some(s) = slot.as_mut() else {
+            return false;
+        };
+        let Some(max) = s.max_damage(v).filter(|&m| m > 0) else {
+            return false;
+        };
+        if !s.is_damageable(v) {
+            return false;
+        }
+        let d = i32::from(s.damage) + i32::from(amount);
+        if d > max {
+            s.count -= 1;
+            s.damage = 0;
+            if s.count <= 0 {
+                *slot = None;
+            }
+        } else {
+            s.damage = d as i16;
+        }
+        self.events.player_changed = true;
+        true
+    }
+
     /// [`consume_held`](Inventory::consume_held) for the offhand stack (1.12 / 1.16.5; no-op on
     /// 1.8).
     pub fn consume_offhand(&mut self, n: u8) -> bool {
         self.version != Version::V1_8 && self.consume(40, n)
+    }
+
+    /// Client-side end of a drink or a stew (`onItemUseFinish`, no packet): the last item of
+    /// the stack in the main hand (or the off hand, 1.12+) becomes `container` (a glass bottle,
+    /// a bucket, a bowl; one of it); a stack of more loses one item. Returns whether there
+    /// was a stack.
+    pub fn finish_into(&mut self, off_hand: bool, container: i32) -> bool {
+        if off_hand && self.version == Version::V1_8 {
+            return false;
+        }
+        let k = if off_hand {
+            40
+        } else {
+            usize::from(self.m.selected.min(8))
+        };
+        let slot = &mut self.m.player[k];
+        let Some(s) = slot.as_mut() else {
+            return false;
+        };
+        if s.count > 1 {
+            s.count -= 1;
+        } else {
+            *slot = Some(Stack::new(container, 1, 0));
+        }
+        self.events.player_changed = true;
+        true
     }
 
     fn consume(&mut self, k: usize, n: u8) -> bool {
@@ -2496,6 +2620,9 @@ impl Inventory {
             .then(|| self.m.container.clone());
         for (i, s) in items.enumerate() {
             let Some(l) = lay.loc(i) else { break };
+            if let Some(k) = hand_writes_index(l) {
+                self.hotbar_writes[k] = self.hotbar_writes[k].wrapping_add(1);
+            }
             touched_grid |= is_grid(lay, l);
             let clamps = if V == V261 || V == V262 {
                 lay.clamps_26(l)
@@ -2550,6 +2677,9 @@ impl Inventory {
     /// `PlayerInventory` index, window 0 slots 36..45 always reach window 0, others only the
     /// current screen.
     pub fn on_set_slot(&mut self, window_id: i32, slot: i16, item: Option<Stack>) {
+        if self.creative_items_ignore_legacy(window_id, slot) {
+            return;
+        }
         let item = self.normalize(item);
         if window_id == -1 {
             if self.m.cursor != item {
@@ -2573,6 +2703,9 @@ impl Inventory {
             None
         };
         let Some(l) = loc else { return };
+        if let Some(k) = hand_writes_index(l) {
+            self.hotbar_writes[k] = self.hotbar_writes[k].wrapping_add(1);
+        }
         let mut item = item;
         if self.layout().clamps(l) {
             crate::sim::clamp_v(self.version, &mut item);

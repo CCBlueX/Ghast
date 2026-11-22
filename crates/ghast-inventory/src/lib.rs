@@ -59,6 +59,8 @@
 
 mod anvil12;
 mod anvil16;
+#[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+mod attack;
 mod crafting;
 #[cfg(modern)]
 mod data26;
@@ -89,11 +91,13 @@ mod tags16;
 pub mod v26_1;
 mod window;
 
+#[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+pub use attack::ItemAttack;
 pub use crafting::RecipeBook;
 pub use inventory::{
     Click, ClickError, ClickOutcome, ClickPacket, ClickResult, ContainerClick, CreativePacket,
-    DEFAULT_CLICK_SETTLE_TICKS, DEFAULT_CLICK_TIMEOUT_TICKS, DragKind, DragStage, Events,
-    Inventory, Outgoing, Window,
+    CreativeTab, DEFAULT_CLICK_SETTLE_TICKS, DEFAULT_CLICK_TIMEOUT_TICKS, DragKind, DragStage,
+    Events, Inventory, Outgoing, Window,
 };
 pub use item::{Enchantment, EnchantmentId, ItemKind, ItemText};
 pub use merchant::TradeOffer;

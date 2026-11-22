@@ -139,6 +139,8 @@ struct Stats {
     result_clicks: usize,
     selects: usize,
     unpredictable: usize,
+    /// Clicks whose full packet list (`sent`) was compared.
+    sent_checked: usize,
     unpredictable_by: std::collections::BTreeMap<String, usize>,
     by_mode: [usize; 7],
     diffs: Vec<String>,
@@ -435,6 +437,18 @@ fn replay_case(v: Version, c: &Value, s: &mut Stats, book: &RecipeBook, tags: Op
                         p.item
                     ));
                 }
+                // every packet the client sent for the click (newer vectors): the drops' arm
+                // swings first (1.16.5), then the click
+                if let Some(sent) = k["sent"].as_array() {
+                    let want: Vec<&str> = sent.iter().map(|x| x.as_str().unwrap()).collect();
+                    let mut got = vec!["HandSwingC2SPacket"; usize::from(p.swings)];
+                    got.push("click");
+                    if got != want {
+                        s.diffs
+                            .push(format!("{at}: sent ghast {got:?}, vanilla {want:?}"));
+                    }
+                    s.sent_checked += 1;
+                }
                 let mut d = Vec::new();
                 compare(&inv, v, k, &mut d);
                 check_anvil(&mut inv, k, &mut d, Vec::new());
@@ -522,13 +536,14 @@ fn check(v: Version, path: PathBuf) {
     }
     let s = replay(v, &path);
     eprintln!(
-        "{v:?} {}: {} cases, {} clicks, {} predicted ({} byte-identical packets; by mode {:?}), {} unpredictable, {} diffs",
+        "{v:?} {}: {} cases, {} clicks, {} predicted ({} byte-identical packets; by mode {:?}; {} full packet lists), {} unpredictable, {} diffs",
         path.display(),
         s.cases,
         s.clicks,
         s.predicted,
         s.byte_exact,
         s.by_mode,
+        s.sent_checked,
         s.unpredictable,
         s.diffs.len()
     );

@@ -632,8 +632,9 @@ impl Sim<'_> {
                 Err(Unpredictable)
             }
             SlotKind::CraftResult if !self.result_known(i) => Err(Unpredictable),
-            SlotKind::Armor(_) if self.v == Version::V1_16_5 => {
-                // binding curse keeps armor on (survival; ghast bots are never creative here)
+            // creative mode takes it off anyway (`!player.isCreative()`)
+            SlotKind::Armor(_) if self.v == Version::V1_16_5 && !self.m.creative => {
+                // binding curse keeps armor on (survival)
                 Ok(!self.get(i).is_some_and(Stack::has_binding_curse))
             }
             // 26.1: an enchantment with the `prevent_armor_change` effect (vanilla: the binding
@@ -642,7 +643,7 @@ impl Sim<'_> {
                 None => Ok(true),
                 Some(s) => binding_curse_26(self.v, s, self.binding_curse).map(|b| !b),
             },
-            SlotKind::Armor(_) if self.v == Version::V1_12 => {
+            SlotKind::Armor(_) if self.v == Version::V1_12 && !self.m.creative => {
                 Ok(!self.get(i).is_some_and(Stack::has_binding_curse_1_12))
             }
             _ => Ok(true),
@@ -890,6 +891,11 @@ impl Sim<'_> {
                 }
                 Ok(None)
             }
+            // creative mode: a full stack of the slot's item onto the empty cursor
+            3 if self.m.creative && self.m.cursor.is_none() && !self.v.is_modern() => {
+                self.clone_legacy(slot);
+                Ok(None)
+            }
             6 => {
                 if let Ok(i) = usize::try_from(slot) {
                     self.pickup_all(i, button)?;
@@ -940,6 +946,11 @@ impl Sim<'_> {
                 }
                 Ok(None)
             }
+            // creative mode: a full stack of the slot's item onto the empty cursor
+            3 if self.m.creative && self.m.cursor.is_none() && !self.v.is_modern() => {
+                self.clone_legacy(slot);
+                Ok(None)
+            }
             6 => {
                 if let Ok(i) = usize::try_from(slot) {
                     self.pickup_all(i, button)?;
@@ -948,6 +959,19 @@ impl Sim<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Mode 3 in creative mode (1.8 – 1.16.5): a copy of the slot's stack at its maximum
+    /// count onto the empty cursor.
+    fn clone_legacy(&mut self, slot: i16) {
+        let Some(s) = usize::try_from(slot).ok().and_then(|i| self.get(i)) else {
+            return;
+        };
+        if self.v != Version::V1_8 && s.count <= 0 {
+            return; // `hasStack` is `!isEmpty` since 1.11
+        }
+        let c = s.with_count(self.v.max_count(s));
+        self.m.cursor = Some(c);
     }
 
     // ---------------------------------------------------------------- PICKUP

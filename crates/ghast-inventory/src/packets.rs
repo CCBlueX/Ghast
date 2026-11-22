@@ -113,7 +113,10 @@ impl Outgoing {
                     data: mc_string(n),
                 })
             }
-            Outgoing::ContainerClick(_) | Outgoing::Creative(_) | Outgoing::ButtonClick { .. } => {
+            Outgoing::ContainerClick(_)
+            | Outgoing::Creative(_)
+            | Outgoing::ButtonClick { .. }
+            | Outgoing::Swing => {
                 return None;
             }
         })
@@ -152,7 +155,8 @@ impl Outgoing {
             Outgoing::OpenInventory
             | Outgoing::ContainerClick(_)
             | Outgoing::Creative(_)
-            | Outgoing::ButtonClick { .. } => {
+            | Outgoing::ButtonClick { .. }
+            | Outgoing::Swing => {
                 return None;
             }
         })
@@ -189,6 +193,9 @@ impl Outgoing {
             Outgoing::RenameItem(n) => sb16::ServerboundPlayPacket::NameItem(sb16::NameItem {
                 name: n.as_str().into(),
             }),
+            Outgoing::Swing => {
+                sb16::ServerboundPlayPacket::ArmAnimation(sb16::ArmAnimation { hand: 0 })
+            }
             Outgoing::OpenInventory | Outgoing::ContainerClick(_) | Outgoing::Creative(_) => {
                 return None;
             }
@@ -277,16 +284,26 @@ impl Inventory {
         match p {
             P::Login(_) | P::Respawn(_) => self.reset(),
             P::OpenWindow(w) => {
+                let swing = self.carried_drop_swing();
                 self.on_open_window_v1_16_5(w.window_id, w.inventory_type, w.window_title.clone());
+                if swing {
+                    return Some(Outgoing::Swing);
+                }
             }
-            P::OpenHorseWindow(w) => self.on_open_window(
-                i32::from(w.window_id),
-                // the slot count is a VarInt; vanilla horse inventories have at most 17
-                u8::try_from(w.nb_slots)
-                    .ok()
-                    .map(|slots| WindowKind::Horse { slots }),
-                bytestring::ByteString::new(),
-            ),
+            P::OpenHorseWindow(w) => {
+                let swing = self.carried_drop_swing();
+                self.on_open_window(
+                    i32::from(w.window_id),
+                    // the slot count is a VarInt; vanilla horse inventories have at most 17
+                    u8::try_from(w.nb_slots)
+                        .ok()
+                        .map(|slots| WindowKind::Horse { slots }),
+                    bytestring::ByteString::new(),
+                );
+                if swing {
+                    return Some(Outgoing::Swing);
+                }
+            }
             P::CloseWindow(_) => self.on_close_window(),
             P::WindowItems(w) => self.on_window_items(
                 i32::from(w.window_id),
