@@ -94,3 +94,13 @@ fn boats_1_8_9() {
 fn minecarts_1_8_9() {
     check("minecarts.jsonl.gz");
 }
+
+/// Pistons moving blocks and the player: extend / retract in all six directions, the player on
+/// top, in front, beside and squeezed against a wall, walking / jumping / sneaking, slime
+/// launches, sticky pulls, fast retracts, the server's block updates over moving blocks, push
+/// limits, plus the driven golden piston fuzz. Block-entity state and every block change of the
+/// watched region are compared too.
+#[test]
+fn pistons_1_8_9() {
+    check("pistons.jsonl.gz");
+}

@@ -457,7 +457,7 @@ impl UseKey {
 /// Replays one 1.16.5 case.
 pub fn replay(case: &Case) -> Result<usize, Mismatch> {
     let name = case.header["name"].as_str().unwrap_or("?").to_string();
-    let world = world_of(&case.header);
+    let mut world = world_of(&case.header);
     let t0 = &case.ticks[0];
     let mut p = player_of(&case.header, t0);
     let mm = |tick: i64, (field, expected, actual): (String, String, String)| Mismatch {
@@ -481,6 +481,17 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
     let mut glide_case = false;
     // A firework rocket in the hand: `FireworkItem.use` never starts an item use.
     let mut rocket_hand = false;
+    // Piston cases (`setup.ext.pistons`): moving blocks, the watched region's blocks.
+    let watch: Option<Vec<i32>> = case.header["setup"]
+        .get("ext")
+        .and_then(|x| x.get("pistons"))
+        .map(|x| x["watch"].as_array().unwrap().iter().map(i).collect());
+    let mut pistons = v1_16_5::Pistons::new();
+    let mut piston_ext = v1_16_5::PlayerExt::new();
+    let mut edits = v1_16_5::Edits::new();
+    let mut snapshot = watch.as_ref().map(|w| watch_snapshot(&world, w));
+    // The client world's time (advanced after each tick, set by time packets).
+    let mut world_time: i64 = 0;
     if let Some(x) = case.header["setup"].get("ext") {
         for t in x["teams"].as_array().unwrap() {
             teams.apply(t);
@@ -564,6 +575,38 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
     let mut filed = p.pos;
     for rec in &case.ticks[1..] {
         let t = rec["t"].as_i64().unwrap();
+        // Piston cases record the other entities as they were when their own ticks ended
+        // (before the moving blocks pushed them): what their pushes on the player used.
+        let mid_rec;
+        let rec = match rec.get("pistons").and_then(|x| x.get("entities_mid")) {
+            Some(mid) => {
+                let mut r = rec.clone();
+                let mut moved_solid = false;
+                if let Some(list) = r.get_mut("entities").and_then(Value::as_array_mut) {
+                    for e in list.iter_mut() {
+                        if let Some(m) = mid.as_array().unwrap().iter().find(|m| m["id"] == e["id"])
+                        {
+                            if e["post"] != m["post"]
+                                && v1_16_5::collides(e["type"].as_str().unwrap())
+                            {
+                                moved_solid = true;
+                            }
+                            e["post"] = m["post"].clone();
+                            e["pos"] = m["pos"].clone();
+                        }
+                    }
+                }
+                // Not modelled: a piston moving a solid entity (boat, shulker) in this tick,
+                // which the player's own piston move may then hit at its new place.
+                if moved_solid {
+                    eprintln!("{name}: ends at tick {t} (a piston moved a solid entity)");
+                    return Ok((t - 1) as usize);
+                }
+                mid_rec = r;
+                &mid_rec
+            }
+            None => rec,
+        };
         let input = &rec["input"];
         out.clear();
         let mut sent: Vec<Value> = Vec::new();
@@ -675,25 +718,57 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                         let next = (cur & !(i(&e["clear"]) as u8)) | i(&e["set"]) as u8;
                         x.apply_living_flags(next);
                     }
+                    "block_action" => {
+                        let q = &e["pos"];
+                        edits.clear();
+                        pistons.block_event(
+                            &world,
+                            [i(&q[0]), i(&q[1]), i(&q[2])],
+                            i(&e["action"]) as u8,
+                            i(&e["data"]) as u8,
+                            &mut edits,
+                        );
+                        if v1_16_5::edits_need_shape_updates(&world, &edits) {
+                            eprintln!("{name}: ends at tick {t} (shape updates not modelled)");
+                            return Ok((t - 1) as usize);
+                        }
+                        for &([x, y, z], st) in &edits {
+                            world.set_raw(x, y, z, st.id());
+                        }
+                    }
+                    "world_time" => world_time = e["time"].as_i64().unwrap(),
+                    "block_change" => {
+                        let q = &e["pos"];
+                        let (x, y, z) = (i(&q[0]), i(&q[1]), i(&q[2]));
+                        let old = ghast_physics::BlockView::block(&world, x, y, z);
+                        let new = v1_16_5::BlockState::from_id(i(&e["raw"]) as u16).unwrap();
+                        world.set_raw(x, y, z, new.id());
+                        pistons.block_changed([x, y, z], old, new);
+                    }
                     other => panic!("unknown event {other}"),
                 }
             }
         }
         let (keys, use_down) = keys_of(input["keys"].as_str().unwrap());
+        // The harness's use key clicks the entity under the crosshair first; one that handles
+        // the click (an armor stand, a boat) leaves the item unused this tick (`use_entity`,
+        // recorded by the oracle).
+        let use_entity = input["use_entity"].as_bool() == Some(true);
         // Spectators cannot use items (`interactItem` passes in spectator mode), so the shield
         // is never raised; the physics only sees whether an item is in use.
-        let mut using_item = use_down && !p.spectator && !rocket_hand;
         // The trident: `TridentItem.use` refuses a riptide trident out of water and rain; the
         // release launches (before the tick, along the tick's rotation).
         let mut launch = false;
         if trident {
             let wet = v1_16_5::in_water_or_rain(&p, &world, raining);
-            let can_use = !p.spectator && (riptide == 0 || wet);
+            let can_use = !p.spectator && !use_entity && (riptide == 0 || wet);
             if let Some(held) = use_key.tick(use_down, can_use) {
                 launch = riptide > 0 && held >= 10 && wet;
             }
-            using_item = use_key.using;
+        } else {
+            use_key.tick(use_down, !p.spectator && !use_entity && !rocket_hand);
         }
+        let using_item = use_key.using;
         let ti = TickInput {
             keys,
             yaw: f32_of(&input["yaw"]),
@@ -901,6 +976,21 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                 }
             }
             Some(x) => v1_16_5::tick_ext(&mut p, x, &around, &ti, &world, &mut out),
+            None if watch.is_some() => {
+                if pistons.untracked_near(&p.bb) {
+                    eprintln!("{name}: ends at tick {t} (moving stairs or trapdoor nearby)");
+                    return Ok((t - 1) as usize);
+                }
+                v1_16_5::tick_player_among_pistons(
+                    &mut p,
+                    &mut piston_ext,
+                    &around,
+                    &ti,
+                    &world,
+                    &pistons,
+                    &mut out,
+                );
+            }
             None => v1_16_5::tick_in(&mut p, &around, &ti, &world, &mut out),
         }
         if trident && use_key.using {
@@ -919,13 +1009,111 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                 }
             }
         }
+        // The moving blocks tick after every entity; the player's piston moves collide with
+        // the solid entities as they are then.
+        if watch.is_some() {
+            let mut solid: Vec<(i64, ghast_physics::math::Aabb)> = Vec::new();
+            for e in rec
+                .get("entities")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                if e.get("player").is_none()
+                    && v1_16_5::collides(e["type"].as_str().unwrap())
+                    && b(&e["alive"])
+                    && b(&e["in_section_post"])
+                {
+                    let q = e
+                        .get("query_order")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(i64::MAX);
+                    solid.push((q, aabb_of(&e["post"])));
+                }
+            }
+            solid.sort_by_key(|c| c.0);
+            let solid: Vec<ghast_physics::math::Aabb> = solid.into_iter().map(|c| c.1).collect();
+            let around = v1_16_5::Surroundings::new().with_entities(&solid);
+            edits.clear();
+            pistons.tick_after_entities(
+                &mut p,
+                &mut piston_ext,
+                &around,
+                &world,
+                world_time,
+                &mut edits,
+            );
+            if v1_16_5::edits_need_shape_updates(&world, &edits) {
+                eprintln!("{name}: ends at tick {t} (shape updates not modelled)");
+                return Ok((t - 1) as usize);
+            }
+            for &([x, y, z], st) in &edits {
+                world.set_raw(x, y, z, st.id());
+            }
+        }
+        world_time += 1;
         sent.extend(out.as_slice().iter().map(packet_json));
+        if std::env::var_os("GHAST_DEBUG_PISTONS").is_some() {
+            eprintln!(
+                "t{t} ours pos {:?} vel {:?} og {} sent {:?} {}\n    want {} {} {}",
+                p.pos,
+                p.vel,
+                p.on_ground,
+                p.sent.pos,
+                p.sent.on_ground,
+                rec["state"]["pos"],
+                rec["state"]["vel"],
+                rec["state"]["sent"]
+            );
+        }
         if let Some(d) = diff(
             "state",
             &rec["state"],
             &state_json_ext(&p, ext.as_ref(), &world, using_item),
         ) {
             return Err(mm(t, d));
+        }
+        if let (Some(want), Some(w)) = (rec.get("pistons"), watch.as_ref()) {
+            let moving: Vec<Value> = pistons
+                .iter()
+                .map(|m| {
+                    json!({
+                        "pos": m.pos,
+                        "pushed": m.pushed.id(),
+                        "facing": m.facing,
+                        "extending": m.extending,
+                        "source": m.source,
+                        "progress": jf32(m.progress),
+                        "last_progress": jf32(m.last_progress),
+                        "hold": m.hold,
+                    })
+                })
+                .collect();
+            let now = watch_snapshot(&world, w);
+            let prev = snapshot.replace(now.clone()).unwrap();
+            let mut changes = Vec::new();
+            let mut k = 0;
+            for x in w[0]..=w[3] {
+                for y in w[1]..=w[4] {
+                    for z in w[2]..=w[5] {
+                        if now[k] != prev[k] {
+                            changes.push(json!([x, y, z, now[k]]));
+                        }
+                        k += 1;
+                    }
+                }
+            }
+            let mut got = json!({"moving": moving, "changes": changes});
+            // The entity snapshot is replay input, not a result.
+            if let Some(m) = want.get("entities_mid") {
+                got["entities_mid"] = m.clone();
+            }
+            if let Some(d) = diff("pistons", want, &got) {
+                if std::env::var_os("GHAST_DEBUG_PISTONS").is_some() {
+                    eprintln!("ours {got}\nwant {want}");
+                }
+                return Err(mm(t, d));
+            }
         }
         if let (true, Some(want), Some(c)) = (riding, rec.get("vehicle"), &cart) {
             let got = json!({
@@ -993,6 +1181,19 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
         }
     }
     Ok(case.ticks.len() - 1)
+}
+
+/// Raw states of the watched region in the oracle's order (x, then y, then z).
+fn watch_snapshot(world: &v1_16_5::MemoryWorld, w: &[i32]) -> Vec<u16> {
+    let mut v = Vec::new();
+    for x in w[0]..=w[3] {
+        for y in w[1]..=w[4] {
+            for z in w[2]..=w[5] {
+                v.push(ghast_physics::BlockView::block(world, x, y, z).id());
+            }
+        }
+    }
+    v
 }
 
 /// Replays every case of a 1.16.5 file.

@@ -12,6 +12,10 @@ use super::blocks::{
     is_tall_support, is_valid_pos, slipperiness, state_at,
 };
 use super::fluid::{contains_lava, contains_liquid, water_contact};
+use super::piston::{MOVING_PISTON, Pistons};
+
+/// Block id of the piston head.
+const PISTON_HEAD_ID: u8 = 34;
 use crate::attribute::Modifiers;
 use crate::input::{Abilities, Keys, Packet, Packets, TickInput};
 use crate::math::{self, Aabb, BoxOps, floor, sorted_box, sqrt_f32};
@@ -350,6 +354,49 @@ pub fn tick_with<W: BlockView<State = BlockState>>(
     options: &Options,
     out: &mut Packets,
 ) {
+    tick_in_mode(p, input, world, options, Walking, out);
+}
+
+/// [`tick_with`] while blocks move: moving-piston blocks collide with their current box.
+pub(super) fn tick_with_moving<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    input: &TickInput,
+    world: &W,
+    options: &Options,
+    pistons: &Pistons,
+    out: &mut Packets,
+) {
+    tick_in_mode(p, input, world, options, Moving(pistons), out);
+}
+
+/// A moving block pushes the player (`Entity.move` by the push distance, in the world as it is
+/// in the block-entity loop).
+pub(super) fn push_move<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    world: &W,
+    options: &Options,
+    pistons: &Pistons,
+    d: [f64; 3],
+) {
+    let mut cx = Ctx {
+        p,
+        w: world,
+        border: world.world_border(),
+        boxes: BoxList::new(),
+        history: options.history_shapes,
+        riding: Moving(pistons),
+    };
+    cx.move_by(d[0], d[1], d[2]);
+}
+
+fn tick_in_mode<W: BlockView<State = BlockState>, M: Mode>(
+    p: &mut PlayerState,
+    input: &TickInput,
+    world: &W,
+    options: &Options,
+    mode: M,
+    out: &mut Packets,
+) {
     p.yaw = input.yaw;
     p.pitch = input.pitch;
     if p.removed {
@@ -371,7 +418,7 @@ pub fn tick_with<W: BlockView<State = BlockState>>(
         border: world.world_border(),
         boxes: BoxList::new(),
         history: options.history_shapes,
-        riding: Walking,
+        riding: mode,
     };
     cx.base_tick();
     cx.movement(&input.keys, input.using_item, out);
@@ -433,6 +480,38 @@ trait Mode {
     const RIDE: bool;
     /// The entity boxes the rider's queries collide with.
     fn entities(&self) -> &[Aabb];
+    /// Moving-piston blocks collide with their block entity's box ([`Moving`]).
+    const MOVING: bool = false;
+    /// The box of the moving block at a moving-piston block position.
+    #[inline(always)]
+    fn moving_box(&self, _x: i32, _y: i32, _z: i32) -> Option<Aabb> {
+        None
+    }
+    /// A collision query met a piston head.
+    #[inline(always)]
+    fn head_queried(&self) {}
+}
+
+/// The tick while blocks move (pistons).
+struct Moving<'a>(&'a Pistons);
+
+impl Mode for Moving<'_> {
+    const RIDE: bool = false;
+    const MOVING: bool = true;
+    #[inline(always)]
+    fn entities(&self) -> &[Aabb] {
+        &[]
+    }
+    #[inline]
+    fn moving_box(&self, x: i32, y: i32, z: i32) -> Option<Aabb> {
+        self.0
+            .at([x, y, z])
+            .and_then(|m| m.collision_box_with(self.0.head_bounds()))
+    }
+    #[inline]
+    fn head_queried(&self) {
+        self.0.head_queried();
+    }
 }
 
 /// The plain tick.
@@ -827,6 +906,16 @@ impl<W: BlockView<State = BlockState>, M: Mode> Ctx<'_, W, M> {
                         state_at(w, x, y, z)
                     };
                     add_collision_boxes(w, x, y, z, s, &mut sink);
+                    if M::MOVING {
+                        let id = s.block().id();
+                        if id == MOVING_PISTON
+                            && let Some(b) = self.riding.moving_box(x, y, z)
+                        {
+                            sink.add(b);
+                        } else if id == PISTON_HEAD_ID {
+                            self.riding.head_queried();
+                        }
+                    }
                     if first_only && !sink.out.is_empty() {
                         break 'scan;
                     }

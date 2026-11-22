@@ -13,12 +13,15 @@ use super::blocks::{
     ShapeCtx, bamboo_box, collision_boxes, flags, is_bed, is_climbable_at, jump_multiplier,
     should_suffocate, slipperiness, state_at, velocity_multiplier,
 };
-use super::collide::{BorderShape, Collider, EntityBoxes, NoEntities, bx, contract, offset};
+use super::collide::{
+    BorderShape, Collider, EntityBoxes, NoEntities, WithMoving, bx, contract, offset,
+};
 use super::entity::{OtherEntity, Surroundings};
 use super::ext::PlayerExt;
 use super::fluid::{
     FluidContact, V3, ceil, fluid_at_point, height, region_loaded, update_in_fluid,
 };
+use super::piston::MovingShapes;
 use crate::attribute::Modifiers;
 use crate::input::{Abilities, Keys, Packet, Packets, TickInput};
 use crate::math::{self, Aabb, floor};
@@ -533,6 +536,79 @@ pub(super) trait Extra {
     fn others(&self) -> &[OtherEntity];
     /// The vehicle of a passenger tick (only read when [`Extra::ON`]).
     fn ride(&self) -> Option<RideCtx>;
+}
+
+/// The extension state of the tick while blocks move (pistons).
+pub(super) struct PlayerStepCtx<'a, 'b> {
+    pub x: &'a mut PlayerExt,
+    pub around: &'a Surroundings<'b>,
+    pub shapes: &'a MovingShapes,
+}
+
+impl Extra for PlayerStepCtx<'_, '_> {
+    const ON: bool = true;
+
+    #[inline(always)]
+    fn ext(&mut self) -> &mut PlayerExt {
+        self.x
+    }
+
+    #[inline(always)]
+    fn ext_ref(&self) -> &PlayerExt {
+        self.x
+    }
+
+    #[inline(always)]
+    fn others(&self) -> &[OtherEntity] {
+        self.around.others
+    }
+
+    #[inline(always)]
+    fn ride(&self) -> Option<RideCtx> {
+        None
+    }
+}
+
+/// [`tick_ext`] while blocks move (see [`super::piston`]).
+pub(super) fn tick_with_moving<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    x: &mut PlayerExt,
+    around: &Surroundings<'_>,
+    input: &TickInput,
+    world: &W,
+    shapes: &MovingShapes,
+    out: &mut Packets,
+) {
+    let cx = PlayerStepCtx { x, around, shapes };
+    let ents = WithMoving {
+        ents: around.entities,
+        shapes,
+    };
+    tick_among(p, ents, cx, input, world, out);
+}
+
+/// A piston moves the player (`ClientPlayerEntity.move(PISTON, d)`: the entity move without
+/// the sneak edge guard, then the auto-jump check; the caller applied the per-tick limit).
+pub(super) fn piston_move<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    cx: PlayerStepCtx<'_, '_>,
+    world: &W,
+    d: [f64; 3],
+) {
+    let mut t = Ctx {
+        p,
+        w: world,
+        border: BorderShape::new(&world.world_border()),
+        entities: WithMoving {
+            ents: cx.around.entities,
+            shapes: cx.shapes,
+        },
+        x: cx,
+    };
+    let (x, z) = (t.p.pos[0], t.p.pos[2]);
+    t.entity_move_kind::<true>(V3::new(d[0], d[1], d[2]));
+    let (dx, dz) = ((t.p.pos[0] - x) as f32, (t.p.pos[2] - z) as f32);
+    t.auto_jump(dx, dz);
 }
 
 /// No extension state.
@@ -1632,7 +1708,13 @@ impl<W: BlockView<State = BlockState>, E: EntityBoxes, X: Extra> Ctx<'_, W, E, X
     }
 
     /// Vanilla `Entity.move(SELF, movement)`.
+    #[inline(always)]
     fn entity_move(&mut self, movement: V3) {
+        self.entity_move_kind::<false>(movement);
+    }
+
+    /// `Entity.move`; `PISTON`: the piston move type (no sneak edge guard).
+    fn entity_move_kind<const PISTON: bool>(&mut self, movement: V3) {
         if self.p.no_clip {
             let p = &mut *self.p;
             p.bb = offset(&p.bb, movement.x, movement.y, movement.z);
@@ -1650,7 +1732,9 @@ impl<W: BlockView<State = BlockState>, E: EntityBoxes, X: Extra> Ctx<'_, W, E, X
             self.p.movement_multiplier = [0.0; 3];
             self.p.vel = [0.0; 3];
         }
-        m = self.adjust_for_ledge(m);
+        if !PISTON {
+            m = self.adjust_for_ledge(m);
+        }
         let entity_box = self.p.bb;
         let v = self
             .collider()

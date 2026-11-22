@@ -140,7 +140,7 @@ impl BorderShape {
 /// A shape placed in the world.
 #[derive(Clone, Copy)]
 enum Placed<'b> {
-    Block(VoxelShape<'static>, [f64; 3]),
+    Block(VoxelShape<'b>, [f64; 3]),
     Border(&'b BorderShape),
 }
 
@@ -161,6 +161,35 @@ pub(crate) trait EntityBoxes: Copy {
     const NONE: bool;
     /// The boxes.
     fn boxes(&self) -> &[Aabb];
+    /// Moving-piston blocks have shapes ([`WithMoving`]); known at compile time.
+    const MOVING: bool = false;
+    /// The moving blocks' shapes (only read when [`EntityBoxes::MOVING`]).
+    #[inline(always)]
+    fn moving(&self) -> Option<&super::piston::MovingShapes> {
+        None
+    }
+}
+
+/// Entity boxes plus the moving blocks' shapes (the tick while pistons move).
+#[derive(Clone, Copy)]
+pub(crate) struct WithMoving<'a> {
+    pub ents: &'a [Aabb],
+    pub shapes: &'a super::piston::MovingShapes,
+}
+
+impl EntityBoxes for WithMoving<'_> {
+    const NONE: bool = false;
+    const MOVING: bool = true;
+
+    #[inline(always)]
+    fn boxes(&self) -> &[Aabb] {
+        self.ents
+    }
+
+    #[inline(always)]
+    fn moving(&self) -> Option<&super::piston::MovingShapes> {
+        Some(self.shapes)
+    }
 }
 
 /// No entity boxes.
@@ -190,7 +219,8 @@ pub(crate) struct Collider<'w, W, E> {
     pub w: &'w W,
     pub border: &'w BorderShape,
     pub ctx: ShapeCtx,
-    /// Boxes of the entities the player collides with (`getEntityCollisions` candidates).
+    /// Boxes of the entities the player collides with (`getEntityCollisions` candidates), and
+    /// the shapes of moving-piston blocks when pistons move ([`EntityBoxes::MOVING`]).
     pub entities: E,
 }
 
@@ -198,12 +228,12 @@ impl<'w, W: BlockView<State = BlockState>, E: EntityBoxes> Collider<'w, W, E> {
     /// Vanilla `BlockCollisionSpliterator` for the player whose box is `entity_box`: the border
     /// shape (when the player is near it) and every block shape overlapping `query`, in order.
     /// `pred` filters blocks (`isBlockSpaceEmpty`); `f` returns `false` to stop.
-    fn each_collision(
-        &self,
+    fn each_collision<'s>(
+        &'s self,
         entity_box: &Aabb,
         query: &Aabb,
         pred: impl Fn(BlockState) -> bool,
-        mut f: impl FnMut(Placed<'w>) -> bool,
+        mut f: impl FnMut(Placed<'s>) -> bool,
     ) {
         if !self.border.contains(entity_box) {
             let s = self.border.shape();
@@ -248,6 +278,35 @@ impl<'w, W: BlockView<State = BlockState>, E: EntityBoxes> Collider<'w, W, E> {
                     }
                     let s = state_at(self.w, x, y, z);
                     let c = collision_class(s);
+                    if E::MOVING
+                        && c & class::MOVING_PISTON != 0
+                        && let Some(m) = self.entities.moving()
+                    {
+                        // `PistonBlockEntity.getCollisionShape` (moving pistons pass the edge
+                        // filters: their shape is dynamic, so it "exceeds" the cube).
+                        if pred(s) {
+                            let o = [f64::from(x), f64::from(y), f64::from(z)];
+                            for (shape, full) in m.at([x, y, z]) {
+                                let hit = if full {
+                                    intersects(
+                                        query,
+                                        o[0],
+                                        o[1],
+                                        o[2],
+                                        o[0] + 1.0,
+                                        o[1] + 1.0,
+                                        o[2] + 1.0,
+                                    )
+                                } else {
+                                    shape.intersects(query, Some(o))
+                                };
+                                if hit && !f(Placed::Block(shape, o)) {
+                                    return;
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     // An empty shape never collides whatever the other filters say.
                     if c & class::NONEMPTY == 0
                         || (edges == 1 && c & class::EXCEEDS == 0)
@@ -445,7 +504,7 @@ impl<'w, W: BlockView<State = BlockState>, E: EntityBoxes> Collider<'w, W, E> {
     ) -> V3 {
         let query = stretch(b, m);
         // Vanilla collects the shapes once (a reusable stream) and reuses them for every axis.
-        let mut shapes: Vec<Placed<'w>> = Vec::with_capacity(16);
+        let mut shapes: Vec<Placed<'_>> = Vec::with_capacity(16);
         if border_extra {
             shapes.push(Placed::Border(self.border));
         }
@@ -588,6 +647,20 @@ impl<'w, W: BlockView<State = BlockState>, E: EntityBoxes> Collider<'w, W, E> {
                     if (edges == 1 && !exceeds_cube(s))
                         || (edges == 2 && s.block() != ghast_data::v1_16_5::Block::MOVING_PISTON)
                     {
+                        continue;
+                    }
+                    if E::MOVING
+                        && s.block() == ghast_data::v1_16_5::Block::MOVING_PISTON
+                        && let Some(mv) = self.entities.moving()
+                    {
+                        let local = offset(b, -f64::from(c[0]), -f64::from(c[1]), -f64::from(c[2]));
+                        for (shape, _) in mv.at(c) {
+                            initial = shape.max_distance(axis, &local, initial, None);
+                            if initial.abs() < EPSILON {
+                                return 0.0;
+                            }
+                            n = clamp(initial);
+                        }
                         continue;
                     }
                     let shape = match collision_shape(s, c[0], c[1], c[2], Some(&self.ctx)) {

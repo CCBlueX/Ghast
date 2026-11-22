@@ -14,6 +14,7 @@ use super::blocks::{
 };
 use super::ext::PlayerExt;
 use super::fluid::{contains_lava, contains_liquid, water_contact};
+use super::piston::{Facing, MOVING_PISTON, Pistons};
 use crate::attribute::Modifiers;
 use crate::input::{Abilities, Keys, Packet, Packets, TickInput};
 use crate::math::{self, Aabb, BoxOps, floor, sorted_box, sqrt_f32};
@@ -488,6 +489,95 @@ trait Extra {
     const RIDE_BOAT: bool = false;
     /// The extension state (only called when [`Extra::ON`]).
     fn ext(&mut self) -> &mut PlayerExt;
+    /// Moving-piston blocks collide with their block entity's boxes ([`PistonCtx`]).
+    const MOVING: bool = false;
+    /// Adds the boxes of the moving block at a moving-piston block position.
+    #[inline(always)]
+    fn moving_boxes<V: BlockView<State = BlockState>>(
+        &self,
+        _w: &V,
+        _pos: [i32; 3],
+        _query: &Aabb,
+        _out: &mut BoxList,
+    ) {
+    }
+}
+
+/// The extension state of the tick while blocks move (pistons): the moving blocks and the
+/// direction the player is being pushed in, if a piston moves it right now.
+pub(super) struct PistonCtx<'a> {
+    x: &'a mut PlayerExt,
+    pistons: &'a Pistons,
+    pushing: Option<Facing>,
+}
+
+impl Extra for PistonCtx<'_> {
+    const ON: bool = true;
+    const MOVING: bool = true;
+
+    #[inline(always)]
+    fn ext(&mut self) -> &mut PlayerExt {
+        self.x
+    }
+
+    #[inline]
+    fn moving_boxes<V: BlockView<State = BlockState>>(
+        &self,
+        w: &V,
+        pos: [i32; 3],
+        query: &Aabb,
+        out: &mut BoxList,
+    ) {
+        self.pistons
+            .collision_into(w, pos, query, self.pushing, out);
+    }
+}
+
+/// [`tick_ext`] while blocks move (see [`super::piston`]).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn tick_with_moving<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    x: &mut PlayerExt,
+    input: &TickInput,
+    world: &W,
+    options: &Options,
+    entities: &[Aabb],
+    pistons: &Pistons,
+    out: &mut Packets,
+) {
+    let cx = PistonCtx {
+        x,
+        pistons,
+        pushing: None,
+    };
+    tick_solid(p, input, world, options, entities, cx, out);
+}
+
+/// A piston moves the player (`Entity.move` with the piston move type: no sneak edge guard;
+/// the caller applied the per-tick limit). `pushing`: the push direction the collision query
+/// leaves out.
+pub(super) fn piston_move<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    x: &mut PlayerExt,
+    entities: &[Aabb],
+    world: &W,
+    pistons: &Pistons,
+    pushing: Facing,
+    d: [f64; 3],
+) {
+    let mut cx = Ctx {
+        p,
+        w: world,
+        border: world.world_border(),
+        boxes: BoxList::new(),
+        solids: entities,
+        x: PistonCtx {
+            x,
+            pistons,
+            pushing: Some(pushing),
+        },
+    };
+    cx.move_kind::<true>(d[0], d[1], d[2]);
 }
 
 /// No extension state.
@@ -1152,6 +1242,9 @@ impl<W: BlockView<State = BlockState>, E: Solids, X: Extra> Ctx<'_, W, E, X> {
                         state_at(w, x, y, z)
                     };
                     add_collision_boxes(w, x, y, z, s, &mut sink);
+                    if X::MOVING && s.block().id() == MOVING_PISTON {
+                        self.x.moving_boxes(w, [x, y, z], &query, sink.out);
+                    }
                     if first_only && !sink.out.is_empty() {
                         break 'scan;
                     }
@@ -1205,7 +1298,11 @@ impl<W: BlockView<State = BlockState>, E: Solids, X: Extra> Ctx<'_, W, E, X> {
                     if outside {
                         return true;
                     }
-                    add_collision_boxes(w, x, y, z, state_at(w, x, y, z), &mut sink);
+                    let s = state_at(w, x, y, z);
+                    add_collision_boxes(w, x, y, z, s, &mut sink);
+                    if X::MOVING && s.block().id() == MOVING_PISTON {
+                        self.x.moving_boxes(w, [x, y, z], &query, sink.out);
+                    }
                     if !sink.out.is_empty() {
                         return true;
                     }
@@ -1229,7 +1326,13 @@ impl<W: BlockView<State = BlockState>, E: Solids, X: Extra> Ctx<'_, W, E, X> {
     }
 
     /// Moves the box by the wanted offset with collisions (vanilla `Entity.move`).
-    fn move_by(&mut self, mut dx: f64, mut dy: f64, mut dz: f64) {
+    #[inline(always)]
+    fn move_by(&mut self, dx: f64, dy: f64, dz: f64) {
+        self.move_kind::<false>(dx, dy, dz);
+    }
+
+    /// `Entity.move`; `PISTON`: the piston move type (no sneak edge guard).
+    fn move_kind<const PISTON: bool>(&mut self, mut dx: f64, mut dy: f64, mut dz: f64) {
         if self.p.no_clip {
             let p = &mut *self.p;
             p.bb = p.bb.offset(dx, dy, dz);
@@ -1246,7 +1349,7 @@ impl<W: BlockView<State = BlockState>, E: Solids, X: Extra> Ctx<'_, W, E, X> {
 
         // Sneaking on the ground: shorten horizontal movement in 0.05 steps until the box would
         // still have ground under it one step height down (1.8: one block).
-        if self.p.on_ground && self.p.input.sneak {
+        if !PISTON && self.p.on_ground && self.p.input.sneak {
             let bb = self.p.bb;
             let down = -f64::from(STEP_HEIGHT);
             while dx != 0.0 && !self.collides(bb.offset(dx, down, 0.0)) {

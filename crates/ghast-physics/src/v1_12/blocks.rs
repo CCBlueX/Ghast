@@ -211,6 +211,24 @@ impl BoxList {
         self.len == 0
     }
 
+    /// Number of boxes.
+    #[inline]
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Moves the boxes from index `from` on by `(dx, dy, dz)`.
+    pub(crate) fn offset_from(&mut self, from: usize, dx: f64, dy: f64, dz: f64) {
+        let s = if self.len <= INLINE_BOXES {
+            &mut self.inline[..self.len]
+        } else {
+            &mut self.heap[..]
+        };
+        for b in &mut s[from..] {
+            *b = crate::math::BoxOps::offset(b, dx, dy, dz);
+        }
+    }
+
     #[inline]
     pub(crate) fn as_slice(&self) -> &[Aabb] {
         if self.len <= INLINE_BOXES {
@@ -279,6 +297,73 @@ pub(crate) fn add_collision_boxes<W: BlockView<State = BlockState>>(
         ShapeKind::Door => door_box(w, x, y, z, s, sink),
         ShapeKind::Chest => chest_box(w, x, y, z, s, sink),
         ShapeKind::ChorusPlant => chorus_boxes(w, x, y, z, sink),
+    }
+}
+
+/// The neighbour-dependent part of a block's actual state (`getBlockState(world, pos)`), packed:
+/// fence, pane and wall connections (bits 0-3: north, east, south, west), the stairs shape (0
+/// straight, 1 inner left, 2 inner right, 3 outer left, 4 outer right); 0 for other blocks.
+/// 1.12 pistons move the actual state, so a moving block keeps the shape it had where it stood.
+pub(crate) fn actual_shape<W: BlockView<State = BlockState>>(
+    w: &W,
+    x: i32,
+    y: i32,
+    z: i32,
+    s: BlockState,
+) -> u8 {
+    let pack = |l: [bool; 4]| {
+        l.iter()
+            .enumerate()
+            .fold(0u8, |a, (i, &b)| a | u8::from(b) << i)
+    };
+    match shape_kind(s.block().id()) {
+        ShapeKind::Fence => pack(fence_links(w, x, y, z, s)),
+        ShapeKind::Pane => pack(pane_links(w, x, y, z)),
+        ShapeKind::Wall => pack(wall_links(w, x, y, z)),
+        ShapeKind::Stairs => match stairs_state(w, x, y, z, s).shape {
+            StairsShape::Straight => 0,
+            StairsShape::InnerLeft => 1,
+            StairsShape::InnerRight => 2,
+            StairsShape::OuterLeft => 3,
+            StairsShape::OuterRight => 4,
+        },
+        _ => 0,
+    }
+}
+
+/// `appendCollisionBoxes(..., isActualState = true)` of a moving block: `s` with the
+/// neighbour-dependent part `actual` ([`actual_shape`]) it was moved with, not read from the
+/// world around `(x, y, z)`.
+pub(crate) fn add_actual_collision_boxes<W: BlockView<State = BlockState>>(
+    w: &W,
+    x: i32,
+    y: i32,
+    z: i32,
+    s: BlockState,
+    actual: u8,
+    sink: &mut BoxSink<'_>,
+) {
+    let links = [0, 1, 2, 3].map(|i| actual >> i & 1 != 0);
+    match shape_kind(s.block().id()) {
+        ShapeKind::Fence => fence_boxes_from(links, x, y, z, sink),
+        ShapeKind::Pane => pane_boxes_from(links, x, y, z, sink),
+        ShapeKind::Wall => wall_box_from(links, x, y, z, sink),
+        ShapeKind::Stairs => {
+            let meta = s.meta();
+            let st = Stairs {
+                facing: STAIRS_FACING[(meta & 3) as usize],
+                top: meta & 4 != 0,
+                shape: match actual {
+                    1 => StairsShape::InnerLeft,
+                    2 => StairsShape::InnerRight,
+                    3 => StairsShape::OuterLeft,
+                    4 => StairsShape::OuterRight,
+                    _ => StairsShape::Straight,
+                },
+            };
+            stairs_boxes_of(&st, x, y, z, sink);
+        }
+        _ => add_collision_boxes(w, x, y, z, s, sink),
     }
 }
 
@@ -398,7 +483,11 @@ fn fence_boxes<W: BlockView<State = BlockState>>(
     s: BlockState,
     sink: &mut BoxSink<'_>,
 ) {
-    let [n, e, so, we] = fence_links(w, x, y, z, s);
+    fence_boxes_from(fence_links(w, x, y, z, s), x, y, z, sink);
+}
+
+fn fence_boxes_from(links: [bool; 4], x: i32, y: i32, z: i32, sink: &mut BoxSink<'_>) {
+    let [n, e, so, we] = links;
     // A 1.5 high post, plus one box per connected arm.
     sink.local(x, y, z, [0.375, 0.0, 0.375, 0.625, 1.5, 0.625]);
     if n {
@@ -422,7 +511,11 @@ fn pane_boxes<W: BlockView<State = BlockState>>(
     z: i32,
     sink: &mut BoxSink<'_>,
 ) {
-    let [n, e, s, we] = pane_links(w, x, y, z);
+    pane_boxes_from(pane_links(w, x, y, z), x, y, z, sink);
+}
+
+fn pane_boxes_from(links: [bool; 4], x: i32, y: i32, z: i32, sink: &mut BoxSink<'_>) {
+    let [n, e, s, we] = links;
     // A 2/16 post, plus an arm from the post's far edge to the block edge per connection.
     const LO: f64 = 0.4375;
     const HI: f64 = 0.5625;
@@ -448,7 +541,11 @@ fn wall_box<W: BlockView<State = BlockState>>(
     z: i32,
     sink: &mut BoxSink<'_>,
 ) {
-    let [n, e, s, we] = wall_links(w, x, y, z);
+    wall_box_from(wall_links(w, x, y, z), x, y, z, sink);
+}
+
+fn wall_box_from(links: [bool; 4], x: i32, y: i32, z: i32, sink: &mut BoxSink<'_>) {
+    let [n, e, s, we] = links;
     // One 1.5 high box spanning the post and the connected sides; a straight run is the
     // thinner wall section without the post.
     let mut b = [
@@ -622,7 +719,10 @@ fn stairs_boxes<W: BlockView<State = BlockState>>(
     s: BlockState,
     sink: &mut BoxSink<'_>,
 ) {
-    let st = stairs_state(w, x, y, z, s);
+    stairs_boxes_of(&stairs_state(w, x, y, z, s), x, y, z, sink);
+}
+
+fn stairs_boxes_of(st: &Stairs, x: i32, y: i32, z: i32, sink: &mut BoxSink<'_>) {
     let (slab_y, step_y) = if st.top {
         ((0.5, 1.0), (0.0, 0.5))
     } else {

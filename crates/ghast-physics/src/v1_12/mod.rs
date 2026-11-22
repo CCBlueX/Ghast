@@ -13,6 +13,7 @@ pub mod entity;
 mod ext;
 mod fluid;
 mod minecart;
+mod piston;
 mod player;
 mod ray;
 
@@ -31,6 +32,10 @@ pub use player::{
 
 /// The 1.12 block state the world view returns (re-exported from `ghast-data`).
 pub use ghast_data::v1_12::BlockState;
+pub use piston::{
+    Edits, Facing, MOVING_PISTON, MovingBlock, Pistons, tick_player_among_pistons,
+    tick_with_pistons,
+};
 pub use ray::{RayShape, ray_shape};
 
 use crate::input::{Packets, TickInput};

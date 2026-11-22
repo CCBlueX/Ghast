@@ -261,7 +261,7 @@ impl BoxSink<'_> {
     }
 
     #[inline]
-    fn add(&mut self, b: Aabb) {
+    pub(crate) fn add(&mut self, b: Aabb) {
         if self.query.intersects(&b) {
             self.out.push(b);
         }

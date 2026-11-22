@@ -70,3 +70,11 @@ fn boats_1_12_2() {
 fn minecarts_1_12_2() {
     check("minecarts.jsonl.gz");
 }
+
+/// Pistons moving blocks and the player on 1.12.2 (the 1.11+ block entity: overlap pushes with
+/// the 0.51 per-tick limit, the pushed entity's collision leaves its pusher out, retracting heads
+/// pull back): hand cases + the driven golden fuzz, block-entity state and block changes too.
+#[test]
+fn pistons_1_12_2() {
+    check("pistons.jsonl.gz");
+}

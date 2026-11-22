@@ -506,6 +506,14 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
     let t0 = &case.ticks[0];
     assert_eq!(t0["t"], 0);
     let mut p = player_of(&case.header, t0);
+    // Piston cases (`setup.ext.pistons`): moving blocks, the watched region's blocks.
+    let watch: Option<Vec<i32>> = case.header["setup"]
+        .get("ext")
+        .and_then(|x| x.get("pistons"))
+        .map(|x| x["watch"].as_array().unwrap().iter().map(i).collect());
+    let mut pistons = v1_8::Pistons::new();
+    let mut edits = v1_8::Edits::new();
+    let mut snapshot = watch.as_ref().map(|w| watch_snapshot(&world, w));
     let mm = |tick: i64, (field, expected, actual): (String, String, String)| Mismatch {
         case: name.clone(),
         tick,
@@ -581,6 +589,29 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                         let c = |k: &str| f64::from(i(&e[k])) / 8000.0;
                         bt.server_velocity([c("x"), c("y"), c("z")]);
                     }
+                    "block_action" => {
+                        let q = &e["pos"];
+                        edits.clear();
+                        pistons.block_event(
+                            &world,
+                            [i(&q[0]), i(&q[1]), i(&q[2])],
+                            i(&e["block"]) as u8,
+                            i(&e["action"]) as u8,
+                            i(&e["data"]) as u8,
+                            &mut edits,
+                        );
+                        for &([x, y, z], st) in &edits {
+                            world.set_raw(x, y, z, st.raw());
+                        }
+                    }
+                    "block_change" => {
+                        let q = &e["pos"];
+                        let (x, y, z) = (i(&q[0]), i(&q[1]), i(&q[2]));
+                        let old = ghast_physics::BlockView::block(&world, x, y, z);
+                        let new = v1_8::BlockState::from_raw_vanilla(i(&e["raw"]) as u16);
+                        world.set_raw(x, y, z, new.raw());
+                        pistons.block_changed([x, y, z], old, new);
+                    }
                     other => panic!("unknown event {other}"),
                 }
             }
@@ -609,12 +640,87 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                         world.set_raw(x, y, z, 0);
                     }
                 }
+                _ if watch.is_some() => {
+                    // Not modelled: a moving block whose box comes from untracked bounds near
+                    // the player. The case ends there.
+                    if pistons.untracked_near(&p.bb) {
+                        eprintln!("{name}: ends at tick {t} (an untracked moving box nearby)");
+                        return Ok((t - 1) as usize);
+                    }
+                    // The crosshair ray before the world tick (head yaw = last tick's yaw).
+                    let eye_h = if p.input.sneak {
+                        1.62f32 - 0.08
+                    } else {
+                        1.62f32
+                    };
+                    let eye = [p.pos[0], p.pos[1] + f64::from(eye_h), p.pos[2]];
+                    let look = ghast_physics::pick::legacy::look_vector(p.yaw, ti.pitch);
+                    let reach = if case.header["setup"]["game_mode"] == "creative" {
+                        f64::from(5.0f32)
+                    } else {
+                        f64::from(4.5f32)
+                    };
+                    pistons.crosshair(&world, eye, look, reach);
+                    edits.clear();
+                    v1_8::tick_with_pistons(
+                        &mut p,
+                        &ti,
+                        &world,
+                        &options,
+                        &mut pistons,
+                        &mut out,
+                        &mut edits,
+                    );
+                    for &([x, y, z], st) in &edits {
+                        world.set_raw(x, y, z, st.raw());
+                    }
+                }
                 _ => v1_8::tick_with(&mut p, &ti, &world, &options, &mut out),
             }
         }
         sent.extend(out.as_slice().iter().map(packet_json));
         if let Some(d) = diff("state", &rec["state"], &state_json(&p, &world, using_item)) {
             return Err(mm(t, d));
+        }
+        if let (Some(want), Some(w)) = (rec.get("pistons"), watch.as_ref()) {
+            let moving: Vec<Value> = pistons
+                .iter()
+                .map(|m| {
+                    json!({
+                        "pos": m.pos,
+                        "pushed": m.pushed.raw(),
+                        "facing": m.facing,
+                        "extending": m.extending,
+                        "source": m.source,
+                        "progress": jf32(m.progress),
+                        "last_progress": jf32(m.last_progress),
+                    })
+                })
+                .collect();
+            let now = watch_snapshot(&world, w);
+            let prev = snapshot.replace(now.clone()).unwrap();
+            let mut changes = Vec::new();
+            let mut k = 0;
+            for x in w[0]..=w[3] {
+                for y in w[1]..=w[4] {
+                    for z in w[2]..=w[5] {
+                        if now[k] != prev[k] {
+                            changes.push(json!([x, y, z, now[k]]));
+                        }
+                        k += 1;
+                    }
+                }
+            }
+            let hb = pistons.head_bounds();
+            let got = json!({
+                "moving": moving,
+                "changes": changes,
+                "ray_head_yaw": want["ray_head_yaw"],
+                "head_bounds": hb.map(jf64),
+            });
+            if let Some(d) = diff("pistons", want, &got) {
+                return Err(mm(t, d));
+            }
         }
         if let (Some(want), Some(c), true) = (rec.get("vehicle"), &cart, riding) {
             let got = json!({
@@ -669,6 +775,21 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
         }
     }
     Ok(case.ticks.len() - 1)
+}
+
+#[cfg(feature = "v1_8")]
+/// Raw states of the watched region in the oracle's order (x, then y, then z).
+fn watch_snapshot(world: &v1_8::MemoryWorld, w: &[i32]) -> Vec<u16> {
+    use ghast_physics::BlockView;
+    let mut v = Vec::new();
+    for x in w[0]..=w[3] {
+        for y in w[1]..=w[4] {
+            for z in w[2]..=w[5] {
+                v.push(world.block(x, y, z).raw());
+            }
+        }
+    }
+    v
 }
 
 /// Result of replaying a file.
