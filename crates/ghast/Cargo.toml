@@ -82,6 +82,12 @@ name = "swarm"
 name = "attack"
 
 [[example]]
+name = "combat_probe"
+
+[[example]]
+name = "piston_probe"
+
+[[example]]
 name = "inventory_probe"
 
 [[example]]

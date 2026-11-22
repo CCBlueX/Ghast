@@ -4,6 +4,8 @@ SERVERS="$LAB_ROOT/servers"
 DL="$SERVERS/dl"
 JDKS="${JDKS:-$HOME/.local/jdks}"   # Temurin JDKs/JREs; a missing one is downloaded here
 LAB_HEAP="${LAB_HEAP:-896M}"
+# The example binaries the scripts run (LAB_EXAMPLES: another build, e.g. one of a clean worktree).
+EXAMPLES="${LAB_EXAMPLES:-$LAB_ROOT/../target/release/examples}"
 # Test accounts (offline mode): opped on both servers; the first one gets auto-fly.
 LAB_OPS="${LAB_OPS:-GhastBot GhastBot2 GhastBot3 GhastBot4 GhastBot5 GhastBot6 GhastBot7 GhastBot8 GhastBot9 GhastBot10 GhastBot11 GhastBot13 Baseline Baseline2}"
 LAB_BOT="${LAB_BOT:-GhastBot}"

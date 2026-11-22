@@ -11,7 +11,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"
-ex="$LAB_ROOT/../target/release/examples/block_probe"
+ex="$EXAMPLES/block_probe"
 [ -x "$ex" ] || { echo "build the probe first: cargo build --release -p ghast --example block_probe" >&2; exit 2; }
 OP=GhastBot13      # opped: spawn protection does not apply
 NOOP=GhastProbe    # not opped: refused inside the protected spawn area
