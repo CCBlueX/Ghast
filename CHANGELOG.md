@@ -102,6 +102,71 @@ the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are 
   step and keep to the floor; digs, places, doors, gap jumps, ladders and pillars still aim
   while they last (`Follower::aiming`). `Follower::waypoint` / `current_move` (and
   `Controller::waypoint`) expose the point being walked to.
+- **Pistons move the player on 1.8.9, 1.12.2 and 1.16.5** (`ghast-physics`, `ghast-client`): the
+  client runs the piston itself on the block-action packet (12-block push limit, slime and, on
+  1.16.5, honey; broken blocks), moving blocks collide while they travel and push, launch
+  (slime) or drag (honey) the player in vanilla's order: the player's tick, the other entities
+  (their pushes, rockets), then the moving blocks. 1.12+: the per-tick piston move limit against
+  the client's own world time (`update_time`, advanced per tick); 1.16.5: the client's 5-tick
+  hold and the moving piston's union shapes; a moving block keeps the connections and shape it
+  had where it stood (fences, panes, bars, walls, stairs). 1.8.9: every piston head shares one
+  set of bounds (a crosshair ray through a head leaves its plate, a collision query resets it)
+  and a replaced moving-piston block entity removes its replacement, as vanilla does.
+  New `v1_8` / `v1_12` / `v1_16_5` `Pistons`, `MovingBlock`, `Edits`, `tick_with_pistons`,
+  `tick_player_among_pistons`, `Facing`. A world without moving blocks pays nothing.
+  Oracle-checked through the real client block entity (`pistons`, `fuzz --pistons true`,
+  `piston-facts`, 1.16.5 `piston-shapes`): 1,000,000 fuzz ticks per version with non-full
+  blocks, neighbouring entities and world-time packets, physics and engine at 0 differences.
+- `TickView::piston_uncertain` / `TickContext::piston_uncertain`: true when the last tick hit a
+  piston case the model does not cover (the engine goes on with the model's result and the
+  server corrects the world): 1.8.9 a moving stairs, slab, fence, wall, pane, trapdoor or iron
+  bars next to the player (their box comes from vanilla's shared block bounds); 1.12.2 / 1.16.5
+  a piston next to another tracked entity; 1.16.5 client shape updates after a piston's writes
+  and a moving stairs or trapdoor next to the player. Not flagged: on 1.8 a moving head whose
+  box comes from a plate the crosshair left on an earlier still tick. Also
+  `v1_8::box_is_tracked`, `Pistons::untracked_near`, `Pistons::crosshair` / `head_bounds`,
+  `v1_16_5::edits_need_shape_updates` / `follows_neighbours`, `Pistons::touches`.
+- **Creative inventory on 1.8.9, 1.12.2 and 1.16.5** (`ghast-inventory`, `ghast-client`): the
+  creative screen's inventory and item tabs, delete slot, listener broadcasts, server slots
+  while it is open, saved toolbars (1.12.2 / 1.16.5), the pick block key and creative
+  middle-click clones in containers, packet for packet as the real client (20,000 oracle cases
+  per version, every sent packet byte-identical). `TickContext::set_creative_tab`,
+  `creative_menu_click`, `pick_block`, `creative_load_hotbar` (capability `legacy_pick_block`).
+  Drags inside the creative screen and picking a stack from outside the hotbar in survival
+  (1.12.2 / 1.16.5) are refused.
+- **Attack damage and attack speed of held items** on 1.8.9, 1.12.2 and 1.16.5, dumped from the
+  jar: `ghast_data::<v>::item_attack(id)`, `Stack::attack(version)` (`None` for a stack with its
+  own `AttributeModifiers`; enchantments are not included). Static tables of 320 / 600 / 744
+  bytes.
+- **Right clicks on blocks follow oracle-proven rules on 1.8.9, 1.12.2 and 1.16.5**
+  (`ghast_data::<v>::place`): per hand, whether the block packet is sent,
+  swing or item use, the blocks the client sets and the item it uses, byte-identical to the real
+  client on every click the rules decide (30,000 oracle clicks per version). 1.8.9 covers most
+  block items and items with their own use; 1.12.2 and 1.16.5 cover fewer placements. A click
+  the rules do not decide keeps the previous behaviour and its block waits for the server; the
+  known packet differences there are listed in `oracle/README.md` (blocks whose 1.8 box comes
+  from shared bounds near the player, mushrooms (light level), wall-mounted and multi-block
+  items on 1.16.5, buckets and boats).
+- `Outbound::PlaceInside`: a block placement whose ray starts inside the clicked block's outline
+  (see Fixed); code that handles `Outbound::Place` should handle it too.
+- `TickContext::mob_state_known`: whether right clicks on mobs follow the mob's tracked state
+  (entity data tracked) or read every mob as fresh.
+- `Inventory::held_writes`, `Inventory::damage_held`, `Inventory::finish_into`,
+  `ClickPacket::swings`, `Outgoing::Swing`, `Capabilities::own_inventory_passes_keys`,
+  `living_flags_drive_use`, `pick_head_yaw`, `invulnerable_eating`.
+- Lab: `lab/combat.sh` (`combat_probe`: attacks on mobs and players, a crowd, miss presses,
+  armor equips, eating, bow, blocking, the own inventory), `lab/pistons.sh` (`piston_probe`: 15
+  piston layouts), `lab/dig-place.sh`; `LAB_EXAMPLES` runs them on another build.
+
+### Changed
+
+- **The turn comes before the key handling, on every version**: vanilla turns the player at
+  frame time, so the buttons pick with this tick's look and the movement packet after them
+  carries the same look (1.8 picks with the head yaw: the last movement step's yaw with this
+  tick's pitch). A tick on which the behaviour attacks or interacts with an entity
+  (`TickContext::attack` and friends pick with the sent look) holds the turn; it follows on the
+  next tick. Before, an attack could go out with the old look and the packet after it with the
+  new one, a sequence no vanilla client sends.
 
 ### Fixed
 
@@ -135,6 +200,53 @@ the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are 
   would pick a block (Grim RotationPlace post-flying).
 - The miss delay after an air swing (10 ticks) no longer applies in creative, and on 1.8 a
   block hit on air counts as a miss, like vanilla.
+- **Attacks and item use on 1.8.9, 1.12.2 and 1.16.5 match the real client**, checked packet
+  for packet through the real key handling (`Combat` oracle cases): what stops a use (1.8 /
+  1.12 any replacement of the used hand's stack, in the player tick; 1.16.5 a change of item),
+  1.9+ uses started and stopped by the server's living flags, the 1.9+ attack cooldown reset on
+  an item change in the player tick, creative digging (start breaks at once, then every 5
+  ticks, nothing aborted; a spectator digs nothing), eating while invulnerable (1.8 / 1.12 no,
+  1.16.5 yes), 1.12 throwables, the 1.16.5 abilities packet (only the flying bit).
+- The client's own stack changes: a food eaten to the end loses one item at the server's finish
+  (off hand included), a potion, milk bucket or stew leaves its container, thrown items leave
+  the hand at once, a 1.8 bow shot and a 1.8 / 1.12 hit on a player wear the held item.
+- A hotbar select right after the server set the held slot sends the server's slot back first
+  (the server kept the old slot before).
+- **Right clicks on entities**: a click the client handles (armor stand, boat, minecarts, item
+  frame, leash knot) no longer also uses the held item; 1.16.5 swings on SUCCESS. Right clicks
+  on mobs (leads, saddles, shears, dyes, breeding food, buckets, bones, name tags, villagers)
+  send what the real client sends and change the held stack as it does; with entity data
+  tracked they follow the mob's state (baby, sheared, colour, saddled, tamed), otherwise a mob
+  reads as fresh (`TickContext::mob_state_known`).
+- Paintings, item frames and leash knots on 1.8.9, 1.12.2 and 1.16.5 hang where the client puts
+  them and have their boxes: they can be hit and interacted with (the pick went through them).
+- The pick order of overlapping entities follows the client's chunk-section lists.
+- Every crosshair pick uses the pose's eye height (1.12 gliding; 1.16.5 crouching, swimming,
+  gliding, riptide).
+- 1.8.9: brewing stands and end portal frames are picked with the bounds a playing client has
+  (base plate 0.125 / frame 0.8125 high), as vanilla's shared block bounds leave them.
+- **Client view of other boats, minecarts, armor stands and passengers** on 1.8.9, 1.12.2 and
+  1.16.5 (interpolation steps, seats, the boat's passenger yaw clamp, drawn rotations; 1.16.5
+  also interpolates rotations and decides ticking at the client position), bit for bit against
+  the `interp` dump.
+- 1.16.5: the own inventory screen (survival and creative) passes keys pressed while it is
+  open, like vanilla's `passEvents`; keys held through the opening stay released.
+- 1.16.5: window clicks that throw or drop items swing the arm first, also when a server window
+  replaces a screen with a carried stack; armor with the binding curse comes off in creative
+  mode (1.12.2 too).
+- 1.14+ block placements carry `insideBlock` (it was always false, on 26.x too).
+- 1.8.9: the old seed-planting prediction used the seed twice; right clicks on blocks now come
+  from the oracle-proven rules (see Added).
+
+### Notes
+
+- On 1.8 / 1.12 a use restarted by a held button in the tick of a finish ends at the server's
+  stack update one tick later, as in the real client, while the server keeps using; release the
+  button for one tick on `UseEvent::Finished` (see the client README).
+- Lab runs (Paper 1.8.8 / 1.12.2 / 1.16.5 with Grim 2.3.73): combat, item use, inventory,
+  placement prediction and held-click mining at 0 flags; pistons at 0 flags on 1.12.2 and
+  1.16.5; on 1.8 a piston moving the floor under the player is flagged although the packets
+  equal the real client's (oracle cases `lab_*`, `piston_up_under_player_*`).
 
 ## 0.4.7 — 2026-11-18
 
