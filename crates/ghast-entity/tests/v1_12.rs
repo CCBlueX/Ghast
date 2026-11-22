@@ -223,7 +223,9 @@ fn spawns_objects_and_unknown_types() {
     let pos = ((10i64 & 0x3FF_FFFF) << 38) | ((64i64 & 0xFFF) << 26) | (-5i64 & 0x3FF_FFFF);
     let w = W::new().varint(22).uuid(3).str("Kebab").i64(pos).u8(1);
     t.apply(&w.raw(id::SPAWN_ENTITY_PAINTING)).unwrap();
-    assert_eq!(t.get(22).unwrap().position(), [10.0, 64.0, -5.0]);
+    // Hung on the block facing west: 0.46875 towards its back (oracle attack_painting_* cases).
+    assert_eq!(t.get(22).unwrap().position(), [10.96875, 64.5, -4.5]);
+    assert_eq!(t.get(22).unwrap().data(), 1);
     assert_eq!(t.get(22).unwrap().class(), EntityClass::Painting);
     let w = W::new().varint(23).i8(1).f64(0.0).f64(0.0).f64(0.0);
     assert_eq!(

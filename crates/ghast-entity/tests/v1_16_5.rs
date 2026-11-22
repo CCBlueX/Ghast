@@ -188,7 +188,8 @@ fn spawns_and_unknown_types() {
     let pos = ((10i64 & 0x3FF_FFFF) << 38) | ((-5i64 & 0x3FF_FFFF) << 12) | (64 & 0xFFF);
     let w = W::new().varint(14).uuid(3).varint(4).i64(pos).u8(1);
     t.apply(&w.raw(id::SPAWN_ENTITY_PAINTING)).unwrap();
-    assert_eq!(t.get(14).unwrap().position(), [10.0, 64.0, -5.0]);
+    // Hung on the block facing west (oracle attack_painting_* cases).
+    assert_eq!(t.get(14).unwrap().position(), [10.96875, 64.5, -4.5]);
 }
 
 /// Every metadata serializer 0..=18.
@@ -527,7 +528,8 @@ fn class_item_and_box() {
     )
     .unwrap();
     assert_eq!(t.get(12).unwrap().size(), Some((0.6, 0.6)), "swimming");
-    // Paintings have no box from the size table.
+    // Paintings have no box from the size table: theirs comes from the facing (west, a 1x1
+    // motive: one pixel thick along x).
     let pos = ((10i64 & 0x3FF_FFFF) << 38) | ((-5i64 & 0x3FF_FFFF) << 12) | (64 & 0xFFF);
     t.apply(
         &W::new()
@@ -539,8 +541,11 @@ fn class_item_and_box() {
             .raw(id::SPAWN_ENTITY_PAINTING),
     )
     .unwrap();
-    assert_eq!(t.get(14).unwrap().bounding_box(), None);
-    assert_eq!(t.near([10.0, 64.0, -5.0], 0.5).count(), 1);
+    assert_eq!(
+        t.get(14).unwrap().bounding_box(),
+        Some([10.9375, 64.0, -5.0, 11.0, 65.0, -4.0])
+    );
+    assert_eq!(t.near([10.96875, 64.5, -4.5], 0.5).count(), 1);
 }
 
 /// The death event (`entity_status` 3) sets the health to 0 (dead while the body stays).

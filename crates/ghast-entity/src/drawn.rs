@@ -34,9 +34,30 @@ pub(crate) enum Lerp {
     Living,
     /// 1.12 shulker: the server position's block centre, set by its tick.
     Shulker,
+    /// 1.8 boat (`BoatEntity` of another entity, its "empty" flag set): a position packet
+    /// interpolates over 3 + 5 steps and restores the server's velocity; between packets it
+    /// moves by its own velocity (a hit's knockback, the server's velocity packets), halved on
+    /// the ground, × (0.99, 0.95, 0.99) per tick.
+    Boat,
+    /// 1.8 / 1.12 minecart: interpolates over the packet's steps + 2 (3 + 2; 1.12's near
+    /// teleport 0 + 2; `AbstractMinecartEntity`); its velocity does not move it on the client.
+    Minecart,
+    /// 1.12 boat of another entity: every position packet interpolates over 10 steps
+    /// (`BoatEntity.updateTrackedPositionAndAngles`); its velocity is zeroed each tick.
+    Boat12,
     /// The drawn state is copied from another client view (1.16.5) or is the entity itself
     /// (26.x): only the clocks are kept.
     External,
+    /// 1.8 / 1.12 entities that do not interpolate: drawn at the server position at once
+    /// (`updateTrackedPositionAndAngles` sets the position; 1.8's push out of overlapping
+    /// blocks is not modelled), kept for the clocks and the chunk-section order.
+    Fixed,
+}
+
+/// The chunk section (`MathHelper.floor(c / 16.0)` per axis) of a position.
+#[inline]
+pub(crate) fn section_of(p: [f64; 3]) -> [i32; 3] {
+    p.map(|c| (c / 16.0).floor() as i32)
 }
 
 /// The client-side state of one entity (boxed: only living entities with the client view on
@@ -67,10 +88,23 @@ pub(crate) struct Client {
     pub(crate) to: [f64; 3],
     /// Tick of the last hurt status / damage event.
     pub(crate) hurt: Option<u64>,
+    /// The chunk section whose entity list holds the entity (`chunkX`, `chunkY`, `chunkZ`,
+    /// unclamped): `World.checkChunk` moves it at the entity's tick.
+    pub(crate) section: [i32; 3],
+    /// When it entered that list (a store-wide counter): the list's order.
+    pub(crate) seq: u32,
+    /// When it spawned (the world's entity list order, in which the entities tick).
+    pub(crate) spawn_seq: u32,
+    /// A [`Lerp::Fixed`] entity moved since its last tick: its next tick checks its section.
+    pub(crate) order_pending: bool,
+    /// 1.8 boat: its velocity (`velocityX` …) and the server's last one (restored by every
+    /// position packet).
+    pub(crate) vel: [f64; 3],
+    pub(crate) server_vel: [f64; 3],
 }
 
-/// The legacy (1.8 / 1.12) interpolation kind of `e` (`None`: not interpolated, drawn at the
-/// server position).
+/// The legacy (1.8 / 1.12) interpolation kind of `e` ([`Lerp::Fixed`]: drawn at the server
+/// position).
 pub(crate) fn legacy_lerp(e: &Entity) -> Option<Lerp> {
     match e.ty {
         EntityType::Player => Some(Lerp::Player),
@@ -79,7 +113,10 @@ pub(crate) fn legacy_lerp(e: &Entity) -> Option<Lerp> {
         EntityType::LegacyMob(_) => Some(Lerp::Living),
         // The armor stand is a living entity spawned as object 78.
         EntityType::LegacyObject(78) => Some(Lerp::Living),
-        _ => None,
+        EntityType::LegacyObject(1) if e.era == Era::V1_8 => Some(Lerp::Boat),
+        EntityType::LegacyObject(1) => Some(Lerp::Boat12),
+        EntityType::LegacyObject(10) => Some(Lerp::Minecart),
+        _ => Some(Lerp::Fixed),
     }
 }
 
@@ -87,7 +124,7 @@ impl Client {
     /// A freshly spawned entity: drawn where the server put it. 1.12.2 player and mob spawns
     /// go through `updatePositionAndAngles`, which clamps x / z to ±3e7 and the pitch to ±90
     /// (objects such as the armor stand set their rotation directly).
-    pub(crate) fn new(e: &Entity, lerp: Lerp, now: u64) -> Self {
+    pub(crate) fn new(e: &Entity, lerp: Lerp, now: u64, seq: u32) -> Self {
         let (mut pos, mut pitch) = (e.pos, e.pitch);
         if e.era == Era::V1_12 && !matches!(e.ty, EntityType::LegacyObject(_)) {
             // MathHelper.clamp: NaN passes through, as with `clamp`.
@@ -112,7 +149,62 @@ impl Client {
             from_tick: now,
             to: e.pos,
             hurt: None,
+            section: section_of(pos),
+            seq,
+            spawn_seq: seq,
+            order_pending: false,
+            vel: [0.0; 3],
+            server_vel: [0.0; 3],
         }
+    }
+
+    /// The boat moves by its own velocity while it has one.
+    #[inline]
+    fn drifts(&self) -> bool {
+        self.lerp == Lerp::Boat && self.vel != [0.0; 3]
+    }
+
+    /// `setVelocityClient` (the server's velocity packet): a boat keeps it as its velocity and
+    /// as the server's.
+    pub(crate) fn velocity_packet(&mut self, v: [f64; 3]) -> i32 {
+        if self.lerp != Lerp::Boat {
+            return 0;
+        }
+        let idle = !self.busy();
+        self.vel = v;
+        self.server_vel = v;
+        self.lerp_delta(idle)
+    }
+
+    /// `Entity.addVelocity` (a hit's knockback on the client): only a boat moves by it.
+    pub(crate) fn add_velocity(&mut self, d: [f64; 3]) -> i32 {
+        if self.lerp != Lerp::Boat {
+            return 0;
+        }
+        let idle = !self.busy();
+        for k in 0..3 {
+            self.vel[k] += d[k];
+        }
+        self.lerp_delta(idle)
+    }
+
+    /// The next client tick has work: interpolation steps, or a section check.
+    #[inline]
+    pub(crate) fn busy(&self) -> bool {
+        self.steps > 0 || self.order_pending || self.drifts()
+    }
+
+    /// The pick's order key: chunk x, chunk z, the section list (`chunkY` clamped to 0 … 15)
+    /// and the place in it (`World.getEntitiesIn`: chunks x-major, then z, sections upwards,
+    /// each list in insertion order).
+    #[inline]
+    pub(crate) fn order(&self) -> (i32, i32, i32, u32) {
+        (
+            self.section[0],
+            self.section[2],
+            self.section[1].clamp(0, 15),
+            self.seq,
+        )
     }
 
     /// The server position became `p` at tick `now` (updates the estimated velocity).
@@ -129,10 +221,10 @@ impl Client {
         self.moved = now;
     }
 
-    /// The interpolating-count change after an update that found it `idle` (no steps left).
+    /// The busy-count change after an update that found it `idle` (not [`Client::busy`]).
     #[inline]
     fn lerp_delta(&self, idle: bool) -> i32 {
-        i32::from(self.steps > 0) - i32::from(!idle)
+        i32::from(self.busy()) - i32::from(!idle)
     }
 
     /// Blocks per tick between the last two server positions.
@@ -154,10 +246,33 @@ impl Client {
     }
 
     /// One client tick (`tickMovement`'s interpolation step; a shulker's block snap). Returns
-    /// `true` when the interpolation ended in this step.
+    /// `true` when the entity has no work left ([`Client::busy`]); the caller then checks its
+    /// section.
     #[inline]
-    pub(crate) fn step(&mut self) -> bool {
+    pub(crate) fn step(&mut self, on_ground: bool) -> bool {
+        self.order_pending = false;
+        self.step_motion(on_ground);
+        !self.busy()
+    }
+
+    #[inline]
+    fn step_motion(&mut self, on_ground: bool) -> bool {
         match self.lerp {
+            Lerp::Minecart | Lerp::Boat12 if self.steps > 0 => self.lerp_step(),
+            Lerp::Boat if self.steps > 0 => self.lerp_step(),
+            Lerp::Boat => {
+                // The empty boat's free move: position + velocity, then the drag.
+                for k in 0..3 {
+                    self.pos[k] += self.vel[k];
+                }
+                if on_ground {
+                    self.vel = self.vel.map(|v| v * 0.5);
+                }
+                self.vel[0] *= f64::from(0.99f32);
+                self.vel[1] *= f64::from(0.95f32);
+                self.vel[2] *= f64::from(0.99f32);
+                false
+            }
             Lerp::Player | Lerp::Living if self.steps > 0 => {
                 let n = f64::from(self.steps);
                 let p = [
@@ -197,6 +312,175 @@ impl Client {
     }
 }
 
+impl Client {
+    /// A 1.8 boat's / minecart's `updateTrackedPositionAndAngles(target, rot, 3)`: 3 + 5 / 3 + 2
+    /// steps; the boat takes the server's last velocity back.
+    #[inline]
+    fn vehicle_track(&mut self, target: [f64; 3], rot: [f32; 2], steps: u8) {
+        match self.lerp {
+            Lerp::Boat => {
+                self.track(target, rot, steps + 5);
+                self.vel = self.server_vel;
+            }
+            Lerp::Boat12 => self.track(target, rot, 10),
+            _ => self.track(target, rot, steps + 2),
+        }
+    }
+
+    /// One interpolation step towards the target (`MathHelper.wrapDegrees` for the yaw, as
+    /// `LivingEntity` and the 1.8 vehicles do).
+    #[inline]
+    fn lerp_step(&mut self) -> bool {
+        let n = f64::from(self.steps);
+        let p = [
+            self.pos[0] + (self.target[0] - self.pos[0]) / n,
+            self.pos[1] + (self.target[1] - self.pos[1]) / n,
+            self.pos[2] + (self.target[2] - self.pos[2]) / n,
+        ];
+        let g = wrap_degrees(f64::from(self.target_rot[0]) - f64::from(self.rot[0]));
+        let yaw = (f64::from(self.rot[0]) + g / n) as f32;
+        let pitch = (f64::from(self.rot[1])
+            + (f64::from(self.target_rot[1]) - f64::from(self.rot[1])) / n)
+            as f32;
+        self.steps -= 1;
+        self.pos = p;
+        self.rot = [yaw % 360.0, pitch % 360.0];
+        self.steps == 0
+    }
+
+    /// A [`Lerp::Fixed`] entity's position packet: drawn there at once, its section checked at
+    /// its next tick.
+    #[inline]
+    fn fixed_move(&mut self, pos: [f64; 3], rot: [f32; 2]) {
+        self.pos = pos;
+        self.rot = rot;
+        self.order_pending = true;
+    }
+}
+
+/// 1.8 `updatePassengerPosition` of vehicle `v` (drawn state `vc`) for rider `r`: the seat
+/// (`None`: a vehicle whose seat is not modelled, a horse).
+pub(crate) fn seat_1_8(v: &Entity, vc: &Client, r: &Entity) -> Option<[f64; 3]> {
+    let height = || v.sizer.and_then(|s| s.registered).map(|(_, h)| h);
+    let mounted = match v.ty {
+        // BoatEntity -0.3, AbstractMinecartEntity 0.
+        EntityType::LegacyObject(1) => -0.3,
+        EntityType::LegacyObject(10) => 0.0,
+        // HorseBaseEntity places its rider with its own rotation: not modelled.
+        EntityType::LegacyMob(100) => return None,
+        // SpiderEntity / CaveSpiderEntity: `height * 0.5F`.
+        EntityType::LegacyMob(52 | 59) => f64::from(height()? * 0.5),
+        // Entity: `height * 0.75`.
+        _ => f64::from(height()?) * 0.75,
+    };
+    let baby = || r.meta.byte(12).is_some_and(|b| b == 1);
+    let offset = match r.ty {
+        EntityType::Player => -0.35,
+        // ZombieEntity (and the zombie pigman), SkeletonEntity: adults -0.35.
+        EntityType::LegacyMob(54 | 57) if baby() => 0.0,
+        EntityType::LegacyMob(51 | 54 | 57) => -0.35,
+        // SilverfishEntity.
+        EntityType::LegacyMob(60) => 0.2,
+        _ => 0.0,
+    };
+    let [x, y, z] = vc.pos;
+    if v.ty == EntityType::LegacyObject(1) {
+        // `Math.cos(yaw * PI / 180) * 0.4` (the JVM's cos; the platform's here).
+        let a = f64::from(vc.rot[0]) * std::f64::consts::PI / 180.0;
+        return Some([x + a.cos() * 0.4, y + mounted + offset, z + a.sin() * 0.4]);
+    }
+    Some([x, y + mounted + offset, z])
+}
+
+/// 1.12 `updatePassengerPosition` of vehicle `v` for rider `r`: the seat and, on a boat, the
+/// rider's yaw kept within 105° of the boat's (`copyEntityData`). `None`: not modelled (horses
+/// and other vehicles with their own seats).
+pub(crate) fn seat_1_12(v: &Entity, vc: &Client, r: &Entity) -> Option<([f64; 3], Option<f32>)> {
+    let baby = || matches!(r.meta.get(12), Some(crate::entity::MetaValue::Bool(true)));
+    let offset = match r.ty {
+        EntityType::Player => -0.35,
+        // ZombieEntity and its kinds (zombie pigman, husk, zombie villager): adults -0.45.
+        EntityType::LegacyMob(54 | 57 | 23 | 27) if baby() => 0.0,
+        EntityType::LegacyMob(54 | 57 | 23 | 27) => -0.45,
+        // SilverfishEntity, EndermiteEntity.
+        EntityType::LegacyMob(60 | 67) => 0.1,
+        _ => 0.0,
+    };
+    let [x, y, z] = vc.pos;
+    match v.ty {
+        EntityType::LegacyObject(1) => {
+            // Boat: `(float)(-0.1 + offset)`; a second passenger sits 0.6 behind, the first 0.2
+            // ahead, turned with the boat (MathHelper's table).
+            let g = (-0.1 + offset) as f32;
+            let ps = v.passengers();
+            let f: f32 = if ps.len() > 1 {
+                if ps.first() == Some(&r.id) { 0.2 } else { -0.6 }
+            } else {
+                0.0
+            };
+            let yaw = vc.rot[0];
+            let (dx, dz) = if f == 0.0 {
+                (0.0, 0.0)
+            } else {
+                let a = -yaw * (std::f64::consts::PI / 180.0) as f32
+                    - (std::f64::consts::PI / 2.0) as f32;
+                let (c, s) = (table_cos(a), table_sin(a));
+                let fx = f64::from(f);
+                (fx * f64::from(c), -fx * f64::from(s))
+            };
+            let ry = r.client.as_ref().map_or(r.yaw, |rc| rc.rot[0]);
+            let d = wrap_degrees_f32(ry - yaw);
+            let k = d.clamp(-105.0, 105.0);
+            Some(([x + dx, y + f64::from(g), z + dz], Some(ry + (k - d))))
+        }
+        EntityType::LegacyObject(10) => Some(([x, y + offset, z], None)),
+        EntityType::LegacyMob(100) => None,
+        _ => {
+            let h = v.sizer.and_then(|s| s.registered).map(|(_, h)| h)?;
+            Some(([x, y + f64::from(h) * 0.75 + offset, z], None))
+        }
+    }
+}
+
+/// MathHelper's table `(cos, sin)` of a float angle.
+#[inline]
+pub(crate) fn table_cos_sin(a: f32) -> (f32, f32) {
+    (table_cos(a), table_sin(a))
+}
+
+/// `MathHelper.wrapDegrees(float)`.
+#[inline]
+pub(crate) fn wrap_degrees_f32(d: f32) -> f32 {
+    let mut d = d % 360.0;
+    if d >= 180.0 {
+        d -= 360.0;
+    }
+    if d < -180.0 {
+        d += 360.0;
+    }
+    d
+}
+
+/// MathHelper's table sine of a float angle (65536 entries, `i * 2 PI / 65536`).
+fn table_sin(a: f32) -> f32 {
+    SIN_TABLE[((a * 10430.378) as i32 & 0xFFFF) as usize]
+}
+
+/// MathHelper's table cosine (a quarter turn into the sine table).
+fn table_cos(a: f32) -> f32 {
+    SIN_TABLE[((a * 10430.378 + 16384.0) as i32 & 0xFFFF) as usize]
+}
+
+/// `MathHelper.SIN_TABLE`: `(float) Math.sin(i * PI * 2 / 65536)`, built at first use (only a
+/// two-passenger boat reads it).
+static SIN_TABLE: std::sync::LazyLock<Box<[f32; 65536]>> = std::sync::LazyLock::new(|| {
+    let mut t = Box::new([0.0f32; 65536]);
+    for (i, v) in t.iter_mut().enumerate() {
+        *v = (i as f64 * std::f64::consts::PI * 2.0 / 65536.0).sin() as f32;
+    }
+    t
+});
+
 /// `MathHelper.wrapDegrees(double)` (1.8.9 / 1.12.2).
 #[inline]
 fn wrap_degrees(d: f64) -> f64 {
@@ -224,7 +508,7 @@ pub(crate) fn relative(e: &mut Entity, rotated: bool, now: u64) -> i32 {
     let Some(c) = e.client.as_deref_mut() else {
         return 0;
     };
-    let idle = c.steps == 0;
+    let idle = !c.busy();
     c.server_moved(pos, now);
     match c.lerp {
         Lerp::Player | Lerp::Living => {
@@ -234,6 +518,11 @@ pub(crate) fn relative(e: &mut Entity, rotated: bool, now: u64) -> i32 {
         // The shulker's next tick snaps it onto the new position's block.
         Lerp::Shulker => c.steps = 1,
         Lerp::External => {}
+        Lerp::Fixed => c.fixed_move(pos, rot),
+        Lerp::Boat | Lerp::Minecart | Lerp::Boat12 => {
+            let rot = if rotated { rot } else { c.rot };
+            c.vehicle_track(pos, rot, 3);
+        }
     }
     c.lerp_delta(idle)
 }
@@ -247,10 +536,11 @@ pub(crate) fn relative(e: &mut Entity, rotated: bool, now: u64) -> i32 {
 #[must_use]
 pub(crate) fn teleport(e: &mut Entity, now: u64) -> i32 {
     let (pos, rot, era) = (e.pos, [e.yaw, e.pitch], e.era);
+    let ridden = !e.passengers().is_empty();
     let Some(c) = e.client.as_deref_mut() else {
         return 0;
     };
-    let idle = c.steps == 0;
+    let idle = !c.busy();
     c.server_moved(pos, now);
     match c.lerp {
         Lerp::Player | Lerp::Living => {}
@@ -259,6 +549,11 @@ pub(crate) fn teleport(e: &mut Entity, now: u64) -> i32 {
             return c.lerp_delta(idle);
         }
         Lerp::External => return 0,
+        Lerp::Fixed => {
+            c.fixed_move(pos, rot);
+            return c.lerp_delta(idle);
+        }
+        Lerp::Boat | Lerp::Minecart | Lerp::Boat12 => {}
     }
     let d = c.pos;
     // `!(a >= t)` as vanilla writes it: NaN counts as near.
@@ -266,7 +561,21 @@ pub(crate) fn teleport(e: &mut Entity, now: u64) -> i32 {
     let near = !far((d[0] - pos[0]).abs(), 0.031_25)
         && !far((d[1] - pos[1]).abs(), 0.015_625)
         && !far((d[2] - pos[2]).abs(), 0.031_25);
-    if near {
+    let target = if near { d } else { pos };
+    if c.lerp == Lerp::Boat && ridden {
+        // BoatEntity.updateTrackedPositionAndAngles with `interpolate` (a teleport) and a rider:
+        // there at once, the interpolation and both velocities zeroed.
+        c.pos = target;
+        c.rot = rot;
+        c.steps = 0;
+        c.vel = [0.0; 3];
+        c.server_vel = [0.0; 3];
+        c.order_pending = true;
+    } else if matches!(c.lerp, Lerp::Boat | Lerp::Minecart | Lerp::Boat12) {
+        // 1.12's near teleport passes 0 steps (a minecart then takes 2, a boat always 10).
+        let steps = if near && era == Era::V1_12 { 0 } else { 3 };
+        c.vehicle_track(target, rot, steps);
+    } else if near {
         let steps = if era == Era::V1_8 { 3 } else { 0 };
         c.track(d, rot, steps);
     } else {
@@ -282,7 +591,7 @@ mod tests {
     fn player(pos: [f64; 3]) -> Entity {
         let mut e = Entity::new(7, EntityType::Player);
         e.pos = pos;
-        e.client = Some(Box::new(Client::new(&e, Lerp::Player, 0)));
+        e.client = Some(Box::new(Client::new(&e, Lerp::Player, 0, 0)));
         e
     }
 
@@ -291,7 +600,7 @@ mod tests {
     }
 
     fn tick(e: &mut Entity) {
-        let _ = e.client.as_deref_mut().unwrap().step();
+        let _ = e.client.as_deref_mut().unwrap().step(false);
     }
 
     /// Vanilla's three steps: 1/3, then 1/2 of the rest, then the rest; a second packet restarts

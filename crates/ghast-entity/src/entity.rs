@@ -659,6 +659,12 @@ impl Entity {
     /// 1.0 for fireballs); 0 when the type has no size entry.
     #[must_use]
     pub fn targeting_margin(&self) -> f32 {
+        #[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+        if self.sizer.is_none()
+            && let Some(m) = crate::hanging::margin(self)
+        {
+            return m;
+        }
         self.sizer.map_or(0.0, |s| s.targeting_margin)
     }
 
@@ -673,7 +679,10 @@ impl Entity {
     #[must_use]
     pub fn bounding_box(&self) -> Option<[f64; 6]> {
         let [x, y, z] = self.pos;
-        let b = self.dimensions()?.bounding_box(x, y, z);
+        let Some(d) = self.dimensions() else {
+            return self.hanging_box(self.pos);
+        };
+        let b = d.bounding_box(x, y, z);
         Some([b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
     }
 
@@ -733,8 +742,37 @@ impl Entity {
             Some(c) if c.lerp != crate::drawn::Lerp::External => c.pos,
             Some(_) => self.pos,
         };
-        let b = self.dimensions()?.bounding_box(x, y, z);
+        let Some(d) = self.dimensions() else {
+            return self.hanging_box([x, y, z]);
+        };
+        let b = d.bounding_box(x, y, z);
         Some([b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
+    }
+
+    /// The box of a hanging entity (1.8 paintings, item frames, leash knots: from its facing).
+    #[inline]
+    fn hanging_box(&self, p: [f64; 3]) -> Option<[f64; 6]> {
+        #[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
+        {
+            crate::hanging::hanging_box(self, p)
+        }
+        #[cfg(not(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5")))]
+        {
+            let _ = p;
+            None
+        }
+    }
+
+    /// 1.8.9 / 1.12.2 client view: where vanilla's entity searches (`World.getEntitiesIn`, the
+    /// crosshair pick) meet this entity, as a sort key — chunk x, chunk z, section, then the
+    /// order in which the section's list took it (entities move between lists at their tick).
+    /// Entities overlapping on the pick ray are chosen by this order. `None` without the view.
+    #[must_use]
+    pub fn search_order(&self) -> Option<(i32, i32, i32, u32)> {
+        match &self.client {
+            Some(c) if c.lerp != crate::drawn::Lerp::External => Some(c.order()),
+            _ => None,
+        }
     }
 
     /// The drawn `(yaw, pitch)` (1.8.9 / 1.12.2 interpolated like [`Entity::drawn_position`];
@@ -745,8 +783,12 @@ impl Entity {
             Some(c)
                 if matches!(
                     c.lerp,
-                    crate::drawn::Lerp::Player | crate::drawn::Lerp::Living
-                ) =>
+                    crate::drawn::Lerp::Player
+                        | crate::drawn::Lerp::Living
+                        | crate::drawn::Lerp::Boat
+                        | crate::drawn::Lerp::Minecart
+                        | crate::drawn::Lerp::Boat12
+                ) || (c.lerp == crate::drawn::Lerp::External && c.bb.is_some()) =>
             {
                 (c.rot[0], c.rot[1])
             }
@@ -844,6 +886,13 @@ impl Entity {
     /// painting direction.
     #[must_use]
     pub fn data(&self) -> i32 {
+        // Paintings keep their motive's size above the direction byte.
+        if matches!(
+            self.ty,
+            EntityType::Painting | EntityType::Registry(PAINTING_1_16)
+        ) {
+            return self.data & 0xff;
+        }
         self.data
     }
 

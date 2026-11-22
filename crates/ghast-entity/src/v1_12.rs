@@ -29,7 +29,7 @@ use ghast_protocol::{BlockPos, Decode, DecodeError, RawPacket, Reader};
 
 use crate::Applied;
 use crate::common::{
-    IdMask, R, angle, for_each_varint, legacy_item, own_nbt, own_str, player_info, skip_string,
+    IdMask, R, angle, for_each_varint, legacy_item, own_nbt, own_str, player_info,
 };
 use crate::common::{remove_effect, set_effect};
 use crate::entity::{EQUIPMENT_SLOTS, Effect, Entity, EntityType, Era, Item, MetaValue};
@@ -291,13 +291,19 @@ impl Tracker {
             id::SPAWN_ENTITY_PAINTING => {
                 let eid = r.read_varint()?;
                 let uuid = r.read_uuid()?;
-                skip_string(r)?; // title
+                let n = r.read_len_varint(r.remaining())?;
+                let title = r.take(n)?;
                 let p = BlockPos::read(r, PositionLayout::Xyz)?;
                 let dir = r.read_u8()?;
                 let mut e = Entity::new(eid, EntityType::Painting);
                 e.uuid = uuid;
-                e.pos = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
-                e.data = i32::from(dir);
+                e.data = i32::from(dir) | i32::from(crate::hanging::motive_1_8(title)) << 8;
+                // Where it hangs (on the block, facing `dir`).
+                e.pos = crate::hanging::attach_1_8(&e, [p.x, p.y, p.z], e.data).unwrap_or([
+                    f64::from(p.x),
+                    f64::from(p.y),
+                    f64::from(p.z),
+                ]);
                 s.spawn(e);
                 true
             }
@@ -624,6 +630,15 @@ fn spawn_object(s: &mut Entities, r: &mut Reader<'_>) -> R<bool> {
     let effective = if data_reset(t) { 0 } else { data };
     if effective > 0 || t == ty::LLAMA_SPIT_OBJECT {
         e.velocity = v.map(|c| f64::from(c) / 8000.0);
+    }
+    // Item frames and leash knots hang on the block of the packet's position.
+    if t == 71 || t == 77 {
+        let b = e.pos.map(|c| c.floor() as i32);
+        e.pos = if t == 77 {
+            crate::hanging::knot_1_8(b)
+        } else {
+            crate::hanging::attach_1_8(&e, b, data).unwrap_or(e.pos)
+        };
     }
     s.spawn(e);
     Ok(true)

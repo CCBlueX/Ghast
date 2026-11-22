@@ -368,6 +368,10 @@ pub struct Entities {
     /// Entities whose drawn state still changes on the next client tick (interpolation steps
     /// left): a tick without any visits nothing.
     pub(crate) lerping: u32,
+    /// The client view's chunk-section list counter (spawns and section changes).
+    pub(crate) order_seq: u32,
+    /// Scratch for the entities that changed sections in a tick.
+    pub(crate) order_scratch: Vec<(u32, i32, [i32; 3])>,
 }
 
 impl Entities {
@@ -645,18 +649,25 @@ impl Entities {
 
     /// Attaches the client view's state to a spawning entity (living entities, with the view on).
     #[inline]
-    fn attach_client(&self, e: &mut Entity) {
+    fn attach_client(&mut self, e: &mut Entity) {
         use crate::drawn::{Client, Lerp, legacy_lerp};
         use crate::entity::Era;
         let lerp = match e.era {
             Era::V1_8 | Era::V1_12 => legacy_lerp(e),
             _ if e.living => Some(Lerp::External),
-            // 1.16.5 boats interpolate in the client view (registry id 6).
-            Era::V1_16 if e.ty == EntityType::Registry(6) => Some(Lerp::External),
+            // 1.16.5 boats (registry id 6), armor stands (1, living, spawned as objects) and
+            // minecarts interpolate in the client view.
+            Era::V1_16
+                if matches!(e.ty, EntityType::Registry(6 | 1))
+                    || e.sizer.is_some_and(|s| s.name.ends_with("minecart")) =>
+            {
+                Some(Lerp::External)
+            }
             _ => None,
         };
         if let Some(l) = lerp {
-            e.client = Some(Box::new(Client::new(e, l, self.now)));
+            self.order_seq = self.order_seq.wrapping_add(1);
+            e.client = Some(Box::new(Client::new(e, l, self.now, self.order_seq)));
         }
     }
 
@@ -685,14 +696,98 @@ impl Entities {
             return;
         }
         let mut ended = 0;
+        let mut moved = std::mem::take(&mut self.order_scratch);
         for e in self.map.values_mut() {
+            let on_ground = e.on_ground;
             if let Some(c) = e.client.as_deref_mut()
-                && c.steps > 0
+                && c.busy()
             {
-                ended += u32::from(c.step());
+                ended += u32::from(c.step(on_ground));
+                // World.checkChunk after the entity's tick: another section's list takes it.
+                let sec = crate::drawn::section_of(c.pos);
+                if sec != c.section {
+                    moved.push((c.spawn_seq, e.id, sec));
+                }
             }
         }
         self.lerping -= ended;
+        if matches!(
+            self.era,
+            crate::entity::Era::V1_8 | crate::entity::Era::V1_12
+        ) && self.map.values().any(Entity::rides)
+        {
+            self.seat_riders(&mut moved);
+        }
+        if !moved.is_empty() {
+            self.resection(&mut moved);
+        }
+        self.order_scratch = moved;
+    }
+
+    /// 1.8 `tickRiding`: after its vehicle's tick a rider sits where the vehicle's
+    /// `updatePassengerPosition` puts it, then its own chunk check follows its vehicle's.
+    #[cold]
+    #[inline(never)]
+    fn seat_riders(&mut self, moved: &mut Vec<(u32, i32, [i32; 3])>) {
+        let riders: Vec<(i32, i32)> = self
+            .map
+            .values()
+            .filter_map(|e| e.vehicle().map(|v| (e.id, v)))
+            .collect();
+        for (rid, vid) in riders {
+            let Some(v) = self.map.get(&vid) else {
+                continue;
+            };
+            let Some(vc) = v.client.as_deref() else {
+                continue;
+            };
+            let Some(r) = self.map.get(&rid) else {
+                continue;
+            };
+            let seat = if self.era == crate::entity::Era::V1_8 {
+                crate::drawn::seat_1_8(v, vc, r).map(|p| (p, None))
+            } else {
+                crate::drawn::seat_1_12(v, vc, r)
+            };
+            let Some((seat, yaw)) = seat else {
+                continue;
+            };
+            let vseq = vc.spawn_seq;
+            if let Some(rc) = self.map.get_mut(&rid).and_then(|e| e.client.as_deref_mut()) {
+                rc.pos = seat;
+                if let Some(y) = yaw {
+                    rc.rot[0] = y;
+                }
+                let sec = crate::drawn::section_of(seat);
+                if sec != rc.section {
+                    // The rider's check runs right after its vehicle's.
+                    moved.retain(|m| m.1 != rid);
+                    moved.push((vseq, rid, sec));
+                }
+            }
+        }
+    }
+
+    /// The entities that changed sections in this tick join their new lists in the world's
+    /// tick order (spawn order).
+    #[cold]
+    #[inline(never)]
+    fn resection(&mut self, moved: &mut Vec<(u32, i32, [i32; 3])>) {
+        // Spawn order; a rider (keyed by its vehicle's) after its vehicle.
+        let riders: Vec<i32> = moved
+            .iter()
+            .filter(|m| self.map.get(&m.1).is_some_and(Entity::rides))
+            .map(|m| m.1)
+            .collect();
+        moved.sort_by_key(|m| (m.0, riders.contains(&m.1)));
+        for &(_, id, sec) in moved.iter() {
+            self.order_seq = self.order_seq.wrapping_add(1);
+            if let Some(c) = self.map.get_mut(&id).and_then(|e| e.client.as_deref_mut()) {
+                c.section = sec;
+                c.seq = self.order_seq;
+            }
+        }
+        moved.clear();
     }
 
     /// The count of interpolating entities changed by `d` ([`crate::drawn::relative`] /
@@ -705,8 +800,17 @@ impl Entities {
     /// An entity left the store: it no longer counts as interpolating.
     #[inline]
     fn forget_lerp(&mut self, e: &Entity) {
-        if e.client.as_ref().is_some_and(|c| c.steps > 0) {
+        if e.client.as_ref().is_some_and(|c| c.busy()) {
             self.lerping -= 1;
+        }
+    }
+
+    /// The client's own hit on entity `id` pushed it (`Entity.addVelocity` after an attack the
+    /// client counts as landed): a 1.8 boat drifts by it in the client view.
+    pub(crate) fn knock(&mut self, id: i32, d: [f64; 3]) {
+        if let Some(c) = self.map.get_mut(&id).and_then(|e| e.client.as_deref_mut()) {
+            let x = c.add_velocity(d);
+            self.lerp_changed(x);
         }
     }
 
@@ -785,6 +889,38 @@ impl Entities {
         }
     }
 
+    /// `startRiding` in the client view: a 1.8 dismount puts the rider on top of its old
+    /// vehicle (`refreshPositionAndAngles(x, minY + height, z)`); a mount seats it at the next
+    /// tick (`updatePassengerPosition`).
+    #[cold]
+    #[inline(never)]
+    fn seat_change(&mut self, rider: i32, old: Option<i32>, vehicle: Option<i32>) {
+        let top = match (vehicle, old.and_then(|o| self.map.get(&o))) {
+            // 1.12's client moves nothing at a dismount.
+            (None, Some(o)) if self.era == crate::entity::Era::V1_8 => {
+                o.client.as_deref().and_then(|c| {
+                    let h = o.sizer.and_then(|s| s.registered).map(|(_, h)| h)?;
+                    Some([c.pos[0], c.pos[1] + f64::from(h), c.pos[2]])
+                })
+            }
+            _ => None,
+        };
+        let Some(c) = self
+            .map
+            .get_mut(&rider)
+            .and_then(|e| e.client.as_deref_mut())
+        else {
+            return;
+        };
+        let idle = !c.busy();
+        if let Some(p) = top {
+            c.pos = p;
+        }
+        c.order_pending = true;
+        let d = i32::from(c.busy()) - i32::from(!idle);
+        self.lerp_changed(d);
+    }
+
     /// `true` when `vehicle` is `rider` or (indirectly) rides `rider`.
     fn rides(&self, vehicle: i32, rider: i32) -> bool {
         let mut cur = Some(vehicle);
@@ -819,6 +955,14 @@ impl Entities {
             && let Some(o) = self.map.get_mut(&o)
         {
             o.remove_passenger(rider);
+        }
+        if self.client_motion
+            && matches!(
+                self.era,
+                crate::entity::Era::V1_8 | crate::entity::Era::V1_12
+            )
+        {
+            self.seat_change(rider, old, vehicle);
         }
         if let Some(v) = vehicle {
             let prev: Vec<i32> = if single {

@@ -20,8 +20,7 @@ use ghast_protocol::{BlockPos, Decode, DecodeError, RawPacket, Reader};
 
 use crate::Applied;
 use crate::common::{
-    IdMask, R, angle, for_each_varint, legacy_item, own_str, player_info, remove_effect,
-    set_effect, skip_string,
+    IdMask, R, angle, for_each_varint, legacy_item, own_str, player_info, remove_effect, set_effect,
 };
 use crate::entity::{EQUIPMENT_SLOTS, Effect, Entity, EntityType, Item, MetaValue};
 use crate::store::{Config, Entities, Event};
@@ -138,6 +137,12 @@ impl Tracker {
         self.store.step_drawn();
     }
 
+    /// The client pushed entity `id` itself (`Entity.addVelocity`: our attack's knockback on a
+    /// target the client counts as hurt): the client view moves a boat by it.
+    pub fn add_velocity(&mut self, id: i32, d: [f64; 3]) {
+        self.store.knock(id, d);
+    }
+
     /// The shared store (also reachable through `Deref`), mutable for [`Entities::drain_events`].
     pub fn store_mut(&mut self) -> &mut Entities {
         &mut self.store
@@ -187,6 +192,12 @@ impl Tracker {
                 match s.map.get_mut(&eid) {
                     Some(e) => {
                         e.velocity = v.map(|c| f64::from(c) / 8000.0);
+                        // setVelocityClient: a boat moves by it on the client.
+                        let d = e
+                            .client
+                            .as_deref_mut()
+                            .map_or(0, |c| c.velocity_packet(e.velocity));
+                        s.lerp_changed(d);
                         s.event(Event::Velocity(eid));
                         true
                     }
@@ -247,12 +258,18 @@ impl Tracker {
             }
             id::SPAWN_ENTITY_PAINTING => {
                 let eid = r.read_varint()?;
-                skip_string(r)?; // title
+                let n = r.read_len_varint(r.remaining())?;
+                let title = r.take(n)?;
                 let p = BlockPos::read(r, PositionLayout::Xyz)?;
                 let dir = r.read_u8()?;
                 let mut e = Entity::new(eid, EntityType::Painting);
-                e.pos = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
-                e.data = i32::from(dir);
+                e.data = i32::from(dir) | i32::from(crate::hanging::motive_1_8(title)) << 8;
+                // Where it hangs (the position packets of a painting carry no position).
+                e.pos = crate::hanging::attach_1_8(&e, [p.x, p.y, p.z], e.data).unwrap_or([
+                    f64::from(p.x),
+                    f64::from(p.y),
+                    f64::from(p.z),
+                ]);
                 s.spawn(e);
                 true
             }
@@ -523,6 +540,15 @@ fn spawn_object(s: &mut Entities, r: &mut Reader<'_>) -> R<bool> {
     e.data = data;
     if let Some(v) = v {
         e.velocity = v.map(|c| f64::from(c) / 8000.0);
+    }
+    // Item frames and leash knots hang on the block of the packet's position.
+    if ty == 71 || ty == 77 {
+        let b = e.pos.map(|c| c.floor() as i32);
+        e.pos = if ty == 77 {
+            crate::hanging::knot_1_8(b)
+        } else {
+            crate::hanging::attach_1_8(&e, b, data).unwrap_or(e.pos)
+        };
     }
     s.spawn(e);
     Ok(true)

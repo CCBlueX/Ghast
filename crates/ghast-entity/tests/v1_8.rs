@@ -289,9 +289,15 @@ fn players_orbs_paintings_and_tab_list() {
     let w = W::new().varint(22).str("Kebab").i64(pos).u8(2);
     t.apply(&w.raw(id::SPAWN_ENTITY_PAINTING)).unwrap();
     let e = t.get(22).unwrap();
+    // Where the client hangs it: the block's centre, 0.46875 towards its back (facing north),
+    // and its box from the 16 x 16 motive (oracle: attack_painting_* cases).
     assert_eq!(
         (e.entity_type(), e.position(), e.data()),
-        (EntityType::Painting, [10.0, 64.0, -5.0], 2)
+        (EntityType::Painting, [10.5, 64.5, -4.03125], 2)
+    );
+    assert_eq!(
+        e.bounding_box(),
+        Some([10.0, 64.0, -4.0625, 11.0, 65.0, -4.0])
     );
 
     // Lightning is not tracked by id.

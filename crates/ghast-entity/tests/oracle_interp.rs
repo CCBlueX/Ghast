@@ -114,3 +114,23 @@ fn drawn_positions_1_12_2() {
     );
     assert!(n > 10_000, "{n}");
 }
+
+#[cfg(feature = "v1_16_5")]
+#[test]
+fn drawn_positions_1_16_5() {
+    use ghast_entity::{Config, v1_16_5::Tracker};
+    let n = replay(
+        "../../tests/golden/1.16.5/interp.jsonl.gz",
+        || Tracker::new(Config::default().with_client_motion(true)),
+        |t, id, body| {
+            t.apply_body(id, body).unwrap();
+        },
+        // The oracle's loaded columns (checked below): -2 ..= 2 around the origin.
+        |t| t.tick_client(|x, z| (-2..=2).contains(&x) && (-2..=2).contains(&z)),
+        |t, id| t.get(id).map(|e| (e.drawn_position(), e.drawn_rotation())),
+    );
+    assert!(n > 10_000, "{n}");
+    for case in cases("../../tests/golden/1.16.5/interp.jsonl.gz") {
+        assert_eq!(case["loaded_chunks"], serde_json::json!([[-2, -2, 2, 2]]));
+    }
+}

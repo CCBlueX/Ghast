@@ -183,6 +183,12 @@ impl Tracker {
         self.client.as_ref()?.motion.get(&id).map(|m| m.pos)
     }
 
+    /// The client view's search order of entity `id` (see [`Entity::search_order`]).
+    #[must_use]
+    pub fn search_order(&self, id: i32) -> Option<(i32, i32, i32, u32)> {
+        self.client.as_ref()?.search_order(id)
+    }
+
     /// The bounding box the vanilla client holds for entity `id` (see
     /// [`Tracker::client_position`]), `[min_x, min_y, min_z, max_x, max_y, max_z]`.
     #[must_use]
@@ -230,8 +236,8 @@ impl Tracker {
     /// left alone. Call it once per client tick, where the bot's world ticks its entities.
     pub fn tick_client(&mut self, column_loaded: impl Fn(i32, i32) -> bool) {
         let Some(c) = &mut self.client else { return };
-        c.tick(&mut self.store, |e| {
-            !e.rides() && (e.is_player() || entity_ticks_at(e, &column_loaded))
+        c.tick(&mut self.store, |_, p| {
+            column_loaded(chunk(p[0]), chunk(p[2]))
         });
     }
 
@@ -406,6 +412,15 @@ impl Tracker {
                 e.head_yaw = e.yaw;
                 e.data = data;
                 e.velocity = v.map(|c| f64::from(c) / 8000.0);
+                // Item frames (38) and leash knots (40) hang on the block of the position.
+                if t == 38 || t == 40 {
+                    let b = e.pos.map(|c| c.floor() as i32);
+                    e.pos = if t == 40 {
+                        crate::hanging::knot_1_8(b)
+                    } else {
+                        crate::hanging::frame_1_16(b, data)
+                    };
+                }
                 s.spawn(e);
                 client_spawned(s, client, eid, None);
                 true
@@ -446,13 +461,18 @@ impl Tracker {
             id::SPAWN_ENTITY_PAINTING => {
                 let eid = r.read_varint()?;
                 let uuid = r.read_uuid()?;
-                let _motive = r.read_varint()?;
+                let motive = r.read_varint()?;
                 let p = BlockPos::read(r, PositionLayout::Xzy)?;
                 let dir = r.read_u8()?;
                 let mut e = Entity::new(eid, EntityType::Registry(55));
                 e.uuid = uuid;
-                e.pos = [f64::from(p.x), f64::from(p.y), f64::from(p.z)];
-                e.data = i32::from(dir);
+                e.data = i32::from(dir) | i32::from(crate::hanging::motive_1_16(motive)) << 8;
+                // Where it hangs (on the block, facing `dir`).
+                e.pos = crate::hanging::attach_1_8(&e, [p.x, p.y, p.z], e.data).unwrap_or([
+                    f64::from(p.x),
+                    f64::from(p.y),
+                    f64::from(p.z),
+                ]);
                 s.spawn(e);
                 client_spawned(s, client, eid, None);
                 true
@@ -799,10 +819,11 @@ fn relative(
     // External: never interpolates here (the client view does).
     let _ = crate::drawn::relative(e, look, now);
     if let Some(c) = client {
+        let r = rot.map(|_| [e.yaw, e.pitch]);
         if pos {
-            c.moved(eid, e.pos);
-        } else if look {
-            c.looked(eid);
+            c.moved(eid, e.pos, r);
+        } else if let Some(r) = r {
+            c.looked(eid, r);
         }
     }
     s.event(Event::Moved(eid));
@@ -837,7 +858,7 @@ fn teleport(
         e.pitch = angle(pi);
         e.on_ground = on_ground;
         if let Some(c) = client {
-            c.moved(eid, p);
+            c.moved(eid, p, Some([e.yaw, e.pitch]));
         }
     }
     s.event(Event::Moved(eid));

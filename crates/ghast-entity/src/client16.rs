@@ -12,11 +12,15 @@
 //!   its attached block. Entity data that changes the size (pose, baby, slime size, armor stand
 //!   flags) runs `calculateDimensions`: a box that does not get narrower keeps its minimum corner
 //!   (`maxX = minX + width`, not `x + width / 2`) until the next `setPosition`.
+//! * **Passengers.** A rider does not tick on its own: right after its vehicle's tick it takes
+//!   its own interpolation step and is then seated by the vehicle's `updatePassengerPosition`
+//!   (boats and minecarts; a boat also keeps its passengers' yaw within 105 degrees of its own).
 //!
 //! Not modelled: entities that remove themselves on the client (a dying mob after 20 ticks,
 //! an item without a stack, old experience orbs; the server's destroy comes at about the same
-//! time), a sleeping entity's bed position, pufferfish and phantom sizes, minecart
-//! interpolation, passengers' positions, an open shulker's lid.
+//! time), a sleeping entity's bed position, pufferfish and phantom sizes, the seats of vehicles
+//! other than boats and minecarts (horses, pigs, striders, llamas: their riders keep their own
+//! interpolation), an open shulker's lid.
 
 use crate::entity::{Entity, EntityType, MetaValue};
 use crate::store::{Entities, Fast};
@@ -226,6 +230,8 @@ pub(crate) enum Lerp {
     Boat,
     /// `ShulkerEntity`: position packets do nothing.
     Still,
+    /// `AbstractMinecartEntity`: the packet's 3 steps + 2.
+    Minecart,
 }
 
 /// An entity's client position, interpolation and box.
@@ -233,6 +239,9 @@ pub(crate) enum Lerp {
 pub(crate) struct Motion {
     pub(crate) pos: [f64; 3],
     target: [f64; 3],
+    /// Drawn `(yaw, pitch)` and the interpolation's target rotation.
+    pub(crate) rot: [f32; 2],
+    target_rot: [f32; 2],
     steps: u8,
     lerp: Lerp,
     pub(crate) bb: [f64; 6],
@@ -273,19 +282,17 @@ impl Motion {
         self.bb = box_at(self.dims, p);
     }
 
-    /// `updateTrackedPositionAndAngles(target, 3)`.
-    fn retarget(&mut self, target: [f64; 3]) {
-        match self.lerp {
-            Lerp::Living => {
-                self.target = target;
-                self.steps = 3;
-            }
-            Lerp::Boat => {
-                self.target = target;
-                self.steps = 10;
-            }
-            Lerp::Still => {}
-        }
+    /// `updateTrackedPositionAndAngles(target, rot, 3)` (`None`: the drawn rotation).
+    fn retarget(&mut self, target: [f64; 3], rot: Option<[f32; 2]>) {
+        let steps = match self.lerp {
+            Lerp::Living => 3,
+            Lerp::Boat => 10,
+            Lerp::Minecart => 5,
+            Lerp::Still => return,
+        };
+        self.target = target;
+        self.target_rot = rot.unwrap_or(self.rot);
+        self.steps = steps;
     }
 
     /// `calculateDimensions` with the size data as it is now.
@@ -330,6 +337,15 @@ impl Motion {
 pub(crate) struct Client16 {
     pub(crate) map: ClientMap,
     pub(crate) motion: Fast<i32, Motion>,
+    /// Every entity's chunk section list and its place in it (`checkEntityChunkPos` at its
+    /// tick): unclamped section, insertion counter.
+    pub(crate) order: Fast<i32, ([i32; 3], u32)>,
+    order_seq: u32,
+    /// Entities moved by a packet without interpolation since the last tick (their section is
+    /// checked at their next tick).
+    moved_now: Vec<i32>,
+    /// Ticked vehicles whose passengers tick next (reused).
+    carriers: Vec<i32>,
 }
 
 impl Client16 {
@@ -338,6 +354,9 @@ impl Client16 {
         self.map = ClientMap::default();
         self.motion.clear();
         crate::store::shrink_map(&mut self.motion);
+        self.order.clear();
+        crate::store::shrink_map(&mut self.order);
+        self.moved_now.clear();
         if let Some(id) = self_id {
             self.map.insert(id);
         }
@@ -356,15 +375,34 @@ impl Client16 {
         if self.motion.remove(&id).is_some() {
             crate::store::shrink_map(&mut self.motion);
         }
+        if self.order.remove(&id).is_some() {
+            crate::store::shrink_map(&mut self.order);
+        }
+    }
+
+    /// The pick's order key of entity `id` (see `Entity::search_order`).
+    pub(crate) fn search_order(&self, id: i32) -> Option<(i32, i32, i32, u32)> {
+        self.order
+            .get(&id)
+            .map(|(s, q)| (s[0], s[2], s[1].clamp(0, 15), *q))
     }
 
     /// A spawned entity at its spawn position (`setPosition`), with the type's registered size.
     pub(crate) fn spawned(&mut self, e: &Entity, name: Option<Box<str>>) {
+        // `World.spawnEntity` puts it into its chunk section's list at once.
+        self.order_seq = self.order_seq.wrapping_add(1);
+        let cap = self.order.capacity();
+        self.order
+            .insert(e.id, (crate::drawn::section_of(e.pos), self.order_seq));
+        crate::store::after_insert(&mut self.order, cap);
         let lerp = match e.ty {
             EntityType::Registry(ty::BOAT) => Lerp::Boat,
             EntityType::Registry(ty::SHULKER) => Lerp::Still,
+            // A living entity spawned as an object.
+            EntityType::Registry(ty::ARMOR_STAND) => Lerp::Living,
             EntityType::Player => Lerp::Living,
             _ if e.living => Lerp::Living,
+            _ if e.sizer.is_some_and(|s| s.name.ends_with("minecart")) => Lerp::Minecart,
             _ => return,
         };
         let Some((w, h)) = e.sizer.and_then(|s| s.registered) else {
@@ -373,6 +411,8 @@ impl Client16 {
         let mut m = Motion {
             pos: e.pos,
             target: e.pos,
+            rot: [e.yaw, e.pitch],
+            target_rot: [e.yaw, e.pitch],
             steps: 0,
             lerp,
             bb: [0.0; 6],
@@ -392,17 +432,20 @@ impl Client16 {
     }
 
     /// A teleport or a relative move to `target` (the tracked position).
-    pub(crate) fn moved(&mut self, id: i32, target: [f64; 3]) {
+    pub(crate) fn moved(&mut self, id: i32, target: [f64; 3], rot: Option<[f32; 2]>) {
         if let Some(m) = self.motion.get_mut(&id) {
-            m.retarget(target);
+            m.retarget(target, rot);
+        } else if self.order.contains_key(&id) {
+            // Not interpolated: at the target at once, in its old section until its tick.
+            self.moved_now.push(id);
         }
     }
 
     /// A look-only packet: the interpolation target becomes the current position.
-    pub(crate) fn looked(&mut self, id: i32) {
+    pub(crate) fn looked(&mut self, id: i32, rot: [f32; 2]) {
         if let Some(m) = self.motion.get_mut(&id) {
             let p = m.pos;
-            m.retarget(p);
+            m.retarget(p, Some(rot));
         }
     }
 
@@ -453,21 +496,131 @@ impl Client16 {
         }
     }
 
-    /// One client tick of every entity that ticks (`ticks(entity)`): one interpolation step;
+    /// One client tick of every entity that ticks (`ticks(entity, client position)`): one
+    /// interpolation step;
     /// a shulker sits on its attached block.
     /// The drawn state ([`Entity::drawn_position`]) of every ticked entity follows.
-    pub(crate) fn tick(&mut self, store: &mut Entities, ticks: impl Fn(&Entity) -> bool) {
+    pub(crate) fn tick(&mut self, store: &mut Entities, ticks: impl Fn(&Entity, [f64; 3]) -> bool) {
+        let mut moved = std::mem::take(&mut self.moved_now);
+        let mut carriers = std::mem::take(&mut self.carriers);
         for (id, m) in &mut self.motion {
             let Some(e) = store.map.get_mut(id) else {
                 continue;
             };
-            if !ticks(e) {
+            // Riders tick after their vehicles; others: ClientChunkManager.shouldTickEntity at
+            // the client position.
+            if e.rides() || !(e.is_player() || ticks(e, m.pos)) {
                 continue;
             }
+            if !e.passengers().is_empty() {
+                carriers.push(*id);
+            }
+            let steps = m.steps > 0 || m.attached.is_some();
             m.tick_one();
             if let Some(c) = e.client.as_deref_mut() {
                 c.pos = m.pos;
+                c.rot = m.rot;
                 c.bb = Some(m.bb);
+            }
+            if steps {
+                moved.push(*id);
+            }
+        }
+        let mut k = 0;
+        while k < carriers.len() {
+            let v = carriers[k];
+            k += 1;
+            self.tick_passengers(store, v, &ticks, &mut carriers, &mut moved);
+        }
+        carriers.clear();
+        self.carriers = carriers;
+        if !moved.is_empty() {
+            self.resection(store, &mut moved, &ticks);
+        }
+        moved.clear();
+        self.moved_now = moved;
+    }
+
+    /// `tickPassenger` for each passenger of ticked vehicle `v`: a player or a passenger in a
+    /// loaded column takes its own tick (one interpolation step), then the vehicle seats it.
+    #[cold]
+    #[inline(never)]
+    fn tick_passengers(
+        &mut self,
+        store: &mut Entities,
+        v: i32,
+        ticks: &impl Fn(&Entity, [f64; 3]) -> bool,
+        carriers: &mut Vec<i32>,
+        moved: &mut Vec<i32>,
+    ) {
+        let Some(ve) = store.map.get(&v) else { return };
+        let Some(vm) = self.motion.get(&v) else {
+            return;
+        };
+        let vehicle = (ve.ty, ve.sizer.map(|s| s.name), vm.pos, vm.rot[0]);
+        let n = ve.passengers().len();
+        for i in 0..n {
+            let Some(&pid) = store.map.get(&v).and_then(|e| e.passengers().get(i)) else {
+                break;
+            };
+            let Some(e) = store.map.get_mut(&pid) else {
+                continue;
+            };
+            if e.vehicle() != Some(v) {
+                continue;
+            }
+            let Some(m) = self.motion.get_mut(&pid) else {
+                continue;
+            };
+            if !(e.is_player() || ticks(e, m.pos)) {
+                continue;
+            }
+            m.tick_one();
+            if let Some((p, yaw)) = seat(vehicle, i, n, e, m) {
+                m.set_position(p);
+                if let Some(y) = yaw {
+                    m.rot[0] = y;
+                }
+            }
+            if let Some(c) = e.client.as_deref_mut() {
+                c.pos = m.pos;
+                c.rot = m.rot;
+                c.bb = Some(m.bb);
+            }
+            moved.push(pid);
+            if !e.passengers().is_empty() {
+                carriers.push(pid);
+            }
+        }
+    }
+
+    /// `checkEntityChunkPos` after each moved entity's tick, in the client world's tick order:
+    /// an entity whose section changed joins the end of the new section's list.
+    #[cold]
+    #[inline(never)]
+    fn resection(
+        &mut self,
+        store: &Entities,
+        moved: &mut Vec<i32>,
+        ticks: &impl Fn(&Entity, [f64; 3]) -> bool,
+    ) {
+        moved.sort_unstable();
+        moved.dedup();
+        moved.sort_by_key(|id| self.map.rank(*id).unwrap_or(u32::MAX));
+        for &id in moved.iter() {
+            let Some(e) = store.map.get(&id) else {
+                continue;
+            };
+            let p = self.motion.get(&id).map_or(e.pos, |m| m.pos);
+            if !ticks(e, p) {
+                continue;
+            }
+            let sec = crate::drawn::section_of(p);
+            if let Some(o) = self.order.get_mut(&id)
+                && o.0 != sec
+            {
+                self.order_seq = self.order_seq.wrapping_add(1);
+                *o = (sec, self.order_seq);
             }
         }
     }
@@ -502,10 +655,112 @@ impl Motion {
                 self.pos[1] + (self.target[1] - self.pos[1]) / n,
                 self.pos[2] + (self.target[2] - self.pos[2]) / n,
             ];
+            // `MathHelper.wrapDegrees(double)` of the yaw step, then setRotation's `% 360`.
+            let mut g = (f64::from(self.target_rot[0]) - f64::from(self.rot[0])) % 360.0;
+            if g >= 180.0 {
+                g -= 360.0;
+            }
+            if g < -180.0 {
+                g += 360.0;
+            }
+            let yaw = (f64::from(self.rot[0]) + g / n) as f32;
+            let pitch = (f64::from(self.rot[1])
+                + (f64::from(self.target_rot[1]) - f64::from(self.rot[1])) / n)
+                as f32;
+            self.rot = [yaw % 360.0, pitch % 360.0];
             self.steps -= 1;
             self.set_position(p);
         }
     }
+}
+
+/// `getHeightOffset` of a passenger (1.16.5 classes by registry name) and whether it is an
+/// `AnimalEntity` (it sits 0.2 further ahead on a boat with two passengers).
+fn height_offset(e: &Entity, m: &Motion) -> (f64, bool) {
+    if e.is_player() {
+        return (-0.35, false);
+    }
+    let name = e.sizer.map_or("", |s| s.name);
+    let o = match name {
+        "zombie" | "husk" | "drowned" | "zombie_villager" if m.baby => 0.0,
+        "zombie" | "husk" | "drowned" | "zombie_villager" => -0.45,
+        "zombified_piglin" | "piglin" | "piglin_brute" if m.baby => -0.05,
+        "zombified_piglin" | "piglin" | "piglin_brute" => -0.45,
+        "skeleton" | "stray" | "wither_skeleton" => -0.6,
+        "pillager" | "vindicator" | "evoker" | "illusioner" | "ravager" | "witch" => -0.45,
+        "silverfish" | "endermite" => 0.1,
+        // Not a marker (flag 0x10).
+        "armor_stand" if m.stand & 0x10 == 0 => f64::from(0.1_f32),
+        _ if is_animal(name) => return (0.14, true),
+        _ => 0.0,
+    };
+    (o, false)
+}
+
+/// `AnimalEntity` and its subclasses in 1.16.5.
+fn is_animal(name: &str) -> bool {
+    matches!(
+        name,
+        "cow"
+            | "mooshroom"
+            | "rabbit"
+            | "strider"
+            | "donkey"
+            | "horse"
+            | "mule"
+            | "skeleton_horse"
+            | "zombie_horse"
+            | "llama"
+            | "trader_llama"
+            | "bee"
+            | "sheep"
+            | "panda"
+            | "ocelot"
+            | "cat"
+            | "wolf"
+            | "parrot"
+            | "pig"
+            | "polar_bear"
+            | "fox"
+            | "chicken"
+            | "turtle"
+            | "hoglin"
+    )
+}
+
+/// The vehicle's `updatePassengerPosition` for passenger `i` of `n`: the seat and, on a boat,
+/// the passenger's yaw (`copyEntityData`). `None`: a vehicle with its own seats (not modelled).
+fn seat(
+    (ty, name, pos, yaw): (EntityType, Option<&'static str>, [f64; 3], f32),
+    i: usize,
+    n: usize,
+    e: &Entity,
+    m: &Motion,
+) -> Option<([f64; 3], Option<f32>)> {
+    let (offset, animal) = height_offset(e, m);
+    let [x, y, z] = pos;
+    if ty == EntityType::Registry(ty::BOAT) {
+        let g = (-0.1 + offset) as f32;
+        let mut f = 0.0_f32;
+        if n > 1 {
+            f = if i == 0 { 0.2 } else { -0.6 };
+            if animal {
+                f = (f64::from(f) + 0.2) as f32;
+            }
+        }
+        // Vec3d(f, 0, 0).rotateY(-yaw * PI / 180 - PI / 2) with MathHelper's table.
+        let a = -yaw * (std::f64::consts::PI / 180.0) as f32 - (std::f64::consts::PI / 2.0) as f32;
+        let (c, s) = crate::drawn::table_cos_sin(a);
+        let fx = f64::from(f);
+        let (dx, dz) = (fx * f64::from(c), -fx * f64::from(s));
+        let d = crate::drawn::wrap_degrees_f32(m.rot[0] - yaw);
+        let k = d.clamp(-105.0, 105.0);
+        return Some(([x + dx, y + f64::from(g), z + dz], Some(m.rot[0] + (k - d))));
+    }
+    if name.is_some_and(|n| n.ends_with("minecart")) {
+        return Some(([x, y + offset, z], None));
+    }
+    None
 }
 
 #[cfg(test)]
