@@ -67,9 +67,16 @@ pub(crate) struct Sim18 {
     /// The moving blocks' half of this tick is still to run, after the other entities' ticks
     /// ([`Sim18::tick_piston_phase`], from `tick_entities`; with entity tracking).
     piston_phase: bool,
-    /// The player's `ticks_alive` at the start of the last tick that traced the crosshair ray
-    /// for the piston heads' bounds (a gap since: their history is not known).
-    ray_at: Option<i32>,
+    /// A tick since the last crosshair ray of [`Sim18::step_pistons`] went without the ray
+    /// while a piston head may have been within its reach (riding): the heads' shared bounds'
+    /// history is not known. Plain ticks never set it: they are only taken while no head is
+    /// loaded or none is within reach ([`Sim18::heads_near`]), when the ray cannot change the
+    /// bounds.
+    ray_missed: bool,
+    /// Piston heads may be loaded in the client world (seen in a chunk's palette, a block
+    /// change or a piston's write; cleared with the world): the ticks then check the heads'
+    /// distance ([`Sim18::heads_near`]).
+    head_watch: bool,
     /// The piston heads around [`Sim18::heads_center`] ([`Sim18::update_ray_need`]).
     heads: Vec<[i32; 3]>,
     heads_center: Option<[i32; 3]>,
@@ -152,6 +159,8 @@ impl Sim18 {
         z: i32,
         s: ghast_data::v1_8::BlockState,
     ) {
+        let old = self.world.block_state(x, y, z);
+        self.head_change(x, y, z, old, s.block().id() == 34);
         self.world.set_block_state(x, y, z, s);
     }
 
@@ -184,7 +193,8 @@ impl Sim18 {
             piston_edits: ghast_physics::v1_8::Edits::new(),
             piston_uncertain_at: None,
             piston_phase: false,
-            ray_at: None,
+            ray_missed: false,
+            head_watch: false,
             heads: Vec::new(),
             heads_center: None,
             #[cfg(test)]
@@ -245,20 +255,17 @@ impl Sim18 {
         }
         // The crosshair ray before the world tick: a ray through a piston head leaves its plate
         // in the head block's shared bounds, which moving heads' boxes are built from. Only
-        // traced here (while blocks move or the bounds are a plate); plain ticks skip it.
+        // traced here (while blocks move, the bounds are a plate or a head is within reach);
+        // plain ticks skip it, and are only taken while the ray cannot meet a head. The
+        // history starts known: a fresh client's head bounds are the full cube.
         {
-            let p = &self.player;
-            if self
-                .ray_at
-                .is_none_or(|t| t.wrapping_add(1) != p.ticks_alive)
-            {
-                // Ticks without the ray since the last one (plain ticks, riding, the first
-                // piston tick): vanilla's ray may have left the plate of any head it passed in
-                // the shared bounds (a head that has moved, gone or been left behind since: any
-                // facing).
+            if std::mem::take(&mut self.ray_missed) {
+                // Ticks without the ray while a head was within its reach (riding): vanilla's
+                // ray may have left the plate of any head it passed in the shared bounds (a
+                // head that has moved, gone or been left behind since: any facing).
                 self.pistons.forget_head_bounds(0x3f);
             }
-            self.ray_at = Some(p.ticks_alive);
+            let p = &self.player;
             let eye_h = if p.input.sneak {
                 1.62f32 - 0.08
             } else {
@@ -304,16 +311,18 @@ impl Sim18 {
         if head_unknown {
             self.piston_uncertain_at = Some(self.player.ticks_alive);
         }
-        self.update_ray_need();
+        self.heads_near();
     }
 
     /// Piston heads within the crosshair's reach keep the ray traced on every tick (the slow
     /// path), so the heads' shared bounds stay known while the player is near them. The heads
     /// around are listed by a scan when the player has moved away from the last one's centre
-    /// and kept up to date by the block changes since.
+    /// and kept up to date by the block changes and chunk loads since. Returns whether one is
+    /// near (its centre within 8 blocks of the eye; the ray reaches blocks whose centre is at
+    /// most 5 + 0.87 away, and a head missing from the list is at least 7.5 away on one axis).
     #[cold]
     #[inline(never)]
-    fn update_ray_need(&mut self) {
+    fn heads_near(&mut self) -> bool {
         const SCAN: i32 = 10;
         let p = self.player.pos;
         let eye = [p[0], p[1] + 1.62, p[2]];
@@ -331,6 +340,63 @@ impl Sim18 {
             d <= 8.0 * 8.0
         });
         self.pistons.set_ray_needed(near);
+        near
+    }
+
+    /// Nothing moves and the head bounds are the full cube, kept watched only because heads are
+    /// loaded ([`ghast_physics::v1_8::Pistons::watch_only`]), and none is within the crosshair's
+    /// reach from this tick's eye: the plain tick applies (its ray cannot meet a head, and its
+    /// collision queries leave the full cube the bounds already are).
+    #[cold]
+    #[inline(never)]
+    fn heads_out_of_reach(&mut self) -> bool {
+        self.pistons.watch_only() && !self.heads_near()
+    }
+
+    /// Piston heads may now be loaded ([`Sim18::head_watch`]).
+    #[cold]
+    #[inline(never)]
+    fn watch_heads(&mut self) {
+        self.head_watch = true;
+        self.pistons.set_heads_loaded(true);
+    }
+
+    /// Columns `(cx, cz)` were loaded or replaced: a head in their sections' palettes starts the
+    /// watch ([`Sim18::head_watch`]); while it runs, the list of the heads around is rescanned
+    /// when a column meets its cube.
+    fn columns_loaded(&mut self, cols: impl Iterator<Item = (i32, i32)>) {
+        for (cx, cz) in cols {
+            if let Some(c) = self.heads_center {
+                const R: i32 = 10;
+                let meets = |v: i32, at: i32| v * 16 <= at + R && v * 16 + 15 >= at - R;
+                if meets(cx, c[0]) && meets(cz, c[2]) {
+                    self.heads_center = None;
+                }
+            }
+            if self.head_watch {
+                continue;
+            }
+            let Some(col) = self.world.column(cx, cz) else {
+                continue;
+            };
+            if (0..16).any(|i| {
+                col.section(i)
+                    .is_some_and(|s| s.any_state(|r| r >> 4 == 34))
+            }) {
+                self.watch_heads();
+            }
+        }
+    }
+
+    /// The world was cleared or replaced (login, respawn): with no column left no head is loaded.
+    fn world_replaced(&mut self) {
+        self.heads.clear();
+        self.heads_center = None;
+        if self.world.columns().is_empty() {
+            self.head_watch = false;
+            self.pistons.set_heads_loaded(false);
+            self.pistons.set_ray_needed(false);
+        }
     }
 
     /// A block at `(x, y, z)` changes from `old` to `new` (packets, the pistons' writes): the
@@ -344,6 +410,9 @@ impl Sim18 {
         old: Option<ghast_data::v1_8::BlockState>,
         new_is_head: bool,
     ) {
+        if new_is_head && !self.head_watch {
+            self.watch_heads();
+        }
         if head_facing(old) == 0 && !new_is_head {
             return;
         }
@@ -716,6 +785,10 @@ impl Sim18 {
     #[cold]
     #[inline(never)]
     fn step_ride(&mut self, input: &ghast_physics::TickInput) {
+        // The ride's ticks do not trace the crosshair ray.
+        if self.head_watch && self.heads_near() {
+            self.ray_missed = true;
+        }
         let Some(r) = self.ride.as_deref_mut() else {
             return;
         };
@@ -889,12 +962,14 @@ impl Sim for Sim18 {
                 let p: cb::Login = raw.decode_as()?;
                 self.own_id = Some(p.entity_id);
                 w.apply_login(&p);
+                self.world_replaced();
             }
             cb::id::ENTITY_METADATA => return self.own_metadata(raw),
             cb::id::RESPAWN => {
                 self.ride = None;
                 self.pistons.clear();
                 w.apply_respawn(&raw.decode_as()?);
+                self.world_replaced();
             }
             cb::id::MAP_CHUNK => {
                 let p: cb::MapChunk = raw.decode_as()?;
@@ -902,7 +977,9 @@ impl Sim for Sim18 {
                 if p.ground_up && !self.pistons.is_empty() {
                     self.pistons.chunk_replaced(p.x, p.z);
                 }
-                w.apply_map_chunk(&p)?;
+                let r = w.apply_map_chunk(&p);
+                self.columns_loaded(std::iter::once((p.x, p.z)));
+                r?;
             }
             cb::id::MAP_CHUNK_BULK => {
                 let p: cb::MapChunkBulk = raw.decode_as()?;
@@ -911,14 +988,17 @@ impl Sim for Sim18 {
                         self.pistons.chunk_replaced(m.x, m.z);
                     }
                 }
-                w.apply_map_chunk_bulk(&p)?;
+                let r = w.apply_map_chunk_bulk(&p);
+                self.columns_loaded(p.meta.iter().map(|m| (m.x, m.z)));
+                r?;
             }
             cb::id::BLOCK_CHANGE => {
                 let p: cb::BlockChange = raw.decode_as()?;
-                if self.ray_at.is_some() {
+                let new_head = p.r#type >> 4 == 34;
+                if new_head || self.heads_center.is_some() {
                     let l = p.location;
                     let old = w.block_state(l.x, l.y, l.z);
-                    self.head_change(l.x, l.y, l.z, old, p.r#type >> 4 == 34);
+                    self.head_change(l.x, l.y, l.z, old, new_head);
                 }
                 let w = &mut self.world;
                 self.updates.push(p.location, p.r#type as u32);
@@ -931,9 +1011,10 @@ impl Sim for Sim18 {
                 for r in &p.records {
                     let x = p.chunk_x * 16 + i32::from(r.horizontal_pos >> 4);
                     let z = p.chunk_z * 16 + i32::from(r.horizontal_pos & 15);
-                    if self.ray_at.is_some() {
+                    let new_head = r.block_id >> 4 == 34;
+                    if new_head || self.heads_center.is_some() {
                         let old = self.world.block_state(x, i32::from(r.y), z);
-                        self.head_change(x, i32::from(r.y), z, old, r.block_id >> 4 == 34);
+                        self.head_change(x, i32::from(r.y), z, old, new_head);
                     }
                     self.updates
                         .push(BlockPos::new(x, i32::from(r.y), z), r.block_id as u32);
@@ -1301,6 +1382,10 @@ impl Sim for Sim18 {
         for &(p, raw) in blocks {
             let s = ghast_data::v1_8::BlockState::from_raw_vanilla(raw as u16);
             log::debug!("item use set {} at {p:?}", s.block().name());
+            if s.block().id() == 34 {
+                let old = self.world.block_state(p.x, p.y, p.z);
+                self.head_change(p.x, p.y, p.z, old, true);
+            }
             self.world.set_block_state(p.x, p.y, p.z, s);
         }
     }
@@ -1393,7 +1478,9 @@ impl Sim for Sim18 {
                 r.note_once("riding not representable");
             }
             self.step_ride(&input);
-        } else if self.pistons.is_empty() && !self.pistons.head_bounds_set() {
+        } else if self.pistons.is_empty()
+            && (!self.pistons.head_bounds_set() || self.heads_out_of_reach())
+        {
             ghast_physics::v1_8::tick(&mut self.player, &input, &self.world, &mut self.packets);
         } else {
             self.step_pistons(&input);

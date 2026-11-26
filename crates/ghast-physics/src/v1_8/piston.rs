@@ -183,7 +183,9 @@ pub type Edits = Vec<([i32; 3], BlockState)>;
 pub struct Pistons {
     blocks: Vec<MovingBlock>,
     /// The shared bounds of the piston head block: 0..=5 the plate of that facing (a crosshair
-    /// ray passed a head), 6 the full cube (any collision query that met a head).
+    /// ray passed a head), 6..=8 the full cube (any collision query that met a head; a fresh
+    /// client's bounds) with what the caller asked for (`HEAD_FULL`, `HEAD_FULL_RAY`,
+    /// `HEAD_FULL_WATCH`).
     head: std::cell::Cell<u8>,
     /// A push met an entity the caller does not follow ([`PistonEntity::followed`]), or its
     /// outcome depended on head bounds this model does not know.
@@ -193,6 +195,8 @@ pub struct Pistons {
     head_unknown: std::cell::Cell<u8>,
     /// [`Pistons::set_ray_needed`].
     ray_needed: std::cell::Cell<bool>,
+    /// [`Pistons::set_heads_loaded`].
+    heads_loaded: std::cell::Cell<bool>,
 }
 
 impl Default for Pistons {
@@ -207,6 +211,9 @@ const HEAD_FULL: u8 = 6;
 /// The full cube, and the caller wants the ray traced on every tick
 /// ([`Pistons::set_ray_needed`]).
 const HEAD_FULL_RAY: u8 = 7;
+/// The full cube, and piston heads are loaded but none is within the ray's reach: the caller
+/// checks that on every tick ([`Pistons::set_heads_loaded`], [`Pistons::watch_only`]).
+const HEAD_FULL_WATCH: u8 = 8;
 
 /// The head plate bounds by facing (`PistonHeadBlock.setHeadBoundingBox`).
 const HEAD_PLATE: [[f64; 6]; 6] = [
@@ -228,6 +235,7 @@ impl Pistons {
             unmodelled: false,
             head_unknown: std::cell::Cell::new(0),
             ray_needed: std::cell::Cell::new(false),
+            heads_loaded: std::cell::Cell::new(false),
         }
     }
 
@@ -242,10 +250,11 @@ impl Pistons {
         }
     }
 
-    /// `true` while the head bounds are a plate or the ray is wanted
-    /// ([`Pistons::set_ray_needed`]): the player's ticks must then take [`tick_with_pistons`]
-    /// (which tracks the collision queries that reset them) and trace the crosshair ray
-    /// ([`Pistons::crosshair`]) even when nothing moves.
+    /// `true` while the head bounds are a plate, the ray is wanted
+    /// ([`Pistons::set_ray_needed`]) or heads are loaded ([`Pistons::set_heads_loaded`]): the
+    /// player's ticks must then take [`tick_with_pistons`] (which tracks the collision queries
+    /// that reset them) and trace the crosshair ray ([`Pistons::crosshair`]) even when nothing
+    /// moves, except while [`Pistons::watch_only`] holds and no head is within the ray's reach.
     #[inline]
     #[must_use]
     pub fn head_bounds_set(&self) -> bool {
@@ -256,8 +265,39 @@ impl Pistons {
     /// every tick ([`Pistons::head_bounds_set`] stays `true`), so the shared bounds stay known.
     pub fn set_ray_needed(&self, on: bool) {
         self.ray_needed.set(on);
-        if matches!(self.head.get(), HEAD_FULL | HEAD_FULL_RAY) {
-            self.head.set(if on { HEAD_FULL_RAY } else { HEAD_FULL });
+        if self.head.get() >= HEAD_FULL {
+            self.head.set(self.full_code());
+        }
+    }
+
+    /// Piston heads may be loaded in the client world (`on`), though maybe out of the
+    /// crosshair's reach: [`Pistons::head_bounds_set`] stays `true` so the caller checks the
+    /// reach on every tick ([`Pistons::watch_only`]) instead of taking the plain tick blindly.
+    pub fn set_heads_loaded(&self, on: bool) {
+        self.heads_loaded.set(on);
+        if self.head.get() >= HEAD_FULL {
+            self.head.set(self.full_code());
+        }
+    }
+
+    /// `true` when the head bounds are the full cube and the only reason for
+    /// [`Pistons::head_bounds_set`] is [`Pistons::set_heads_loaded`]: with nothing moving and no
+    /// head within the crosshair's reach the plain tick applies (its ray cannot meet a head, and
+    /// its collision queries leave the full cube the bounds already are).
+    #[inline]
+    #[must_use]
+    pub fn watch_only(&self) -> bool {
+        self.head.get() == HEAD_FULL_WATCH
+    }
+
+    /// The full-cube code for what the caller asked for.
+    fn full_code(&self) -> u8 {
+        if self.ray_needed.get() {
+            HEAD_FULL_RAY
+        } else if self.heads_loaded.get() {
+            HEAD_FULL_WATCH
+        } else {
+            HEAD_FULL
         }
     }
 
@@ -296,7 +336,7 @@ impl Pistons {
     /// by [`Pistons::take_unmodelled`], and so is the player's move touching a moving head
     /// ([`Pistons::head_unknown_touching`]); the model goes on with its own bounds.
     pub fn forget_head_bounds(&self, facings: u8) {
-        let full = u8::from(!matches!(self.head.get(), HEAD_FULL | HEAD_FULL_RAY)) << 6;
+        let full = u8::from(self.head.get() < HEAD_FULL) << 6;
         self.head_unknown
             .set(self.head_unknown.get() | (facings & 0x3f) | full);
     }
@@ -358,11 +398,7 @@ impl Pistons {
     /// full cube in the shared bounds).
     #[inline]
     pub(super) fn head_queried(&self) {
-        self.head.set(if self.ray_needed.get() {
-            HEAD_FULL_RAY
-        } else {
-            HEAD_FULL
-        });
+        self.head.set(self.full_code());
         self.head_unknown.set(0);
     }
 

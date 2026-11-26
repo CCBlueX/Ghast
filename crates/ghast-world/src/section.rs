@@ -108,6 +108,17 @@ impl Section {
         }
     }
 
+    /// `true` when `f` holds for a raw state this section may hold: the uniform state, a
+    /// palette entry (an entry no block uses any more counts too) or a direct block. Cheap for
+    /// paletted sections (at most 256 entries).
+    pub fn any_state(&self, f: impl Fn(u16) -> bool) -> bool {
+        match self {
+            Section::Uniform(s) => f(*s),
+            Section::Indexed(b) => b.palette[..usize::from(b.len)].iter().any(|&s| f(s)),
+            Section::Direct(b) => b.states.iter().any(|&s| f(s)),
+        }
+    }
+
     /// Calls `f(index, raw_state)` for every block, in index order.
     pub fn for_each(&self, mut f: impl FnMut(usize, u16)) {
         match self {
