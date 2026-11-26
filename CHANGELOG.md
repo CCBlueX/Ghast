@@ -6,6 +6,28 @@ Versioning: until 1.0, a **patch** release (0.y.Z) adds features and fixes witho
 public API; a **minor** release (0.Y.0) may break it and says how to migrate. 1.0 comes only when
 the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are met.
 
+## 0.4.10 — unreleased
+
+### Fixed
+
+- **1.8.9 pistons: far fewer "uncertain" ticks** (`ghast-client`, `ghast-physics`): the piston
+  heads' shared bounds are known from the session start and stay known while the player is near
+  a head, so `piston_uncertain` is no longer raised just because earlier ticks ran without a
+  piston. In the committed piston-entity cases the flagged ones drop from 50 of 81 to the 3 that
+  are meant to be flagged; in the 10,000-case cache from 55 % to none, still 0 differences.
+  Piston heads are now also noticed when they arrive in a newly loaded chunk.
+  New, additive: `v1_8::Pistons::{set_heads_loaded, watch_only}`, `Section::any_state`.
+- **Block breaking compares the whole held stack of the last start** (`ghast-client`): the same
+  item with other tags or components (an enchanted copy), or another damage value on an item
+  without durability, starts the breaking again like vanilla; before, only the item id counted.
+- **1.16.5 and later: a finished or instant break keeps the last start's block** (`ghast-client`):
+  a held attack on a block the server puts back there goes on without a new start packet. 1.8.9
+  and 1.12.2 keep their own rule. Proven on 1.16.5 with 27 new oracle cases of a held attack that
+  comes back to an aborted block (160 combat cases, 0 differences); 26.x follows the same rule
+  from reading the game code.
+- **1.12.2 and 1.16.5 entity pushes keep vanilla's sign of zero** (`ghast-physics`): no change in
+  any recorded case (new axis-aligned push cases replay at 0 differences before and after).
+
 ## 0.4.9 — 2026-11-26
 
 ### Added
