@@ -265,7 +265,10 @@ fn run(v: Version, ops: Vec<Op>, wild: bool) {
                         // (+ a bucket for each milk/water/lava bucket; none in this palette)
                         let mut want: std::collections::BTreeMap<i32, i64> =
                             before.into_iter().collect();
-                        if grid(&inv) != grid_before {
+                        // taken: the grid lost its ingredients or the result left its slot (a
+                        // result the server set over an empty grid consumes nothing; vanilla
+                        // 1.12.2 / 1.16.5 still hand it to the cursor whole, see the click goldens)
+                        if grid(&inv) != grid_before || inv.slot(0) != result_before.as_ref() {
                             let r = result_before.expect("a take needs a result");
                             *want.entry(r.id()).or_default() += i64::from(r.count());
                             for g in grid_before.iter().flatten() {
@@ -382,4 +385,30 @@ proptest! {
     fn clicks_conserve_items_1_16(ops in prop::collection::vec(op_strategy(false), 0..200)) {
         run(Version::V1_16_5, ops, false);
     }
+}
+
+/// Proptest find: the server sets the 2×2 result while the grid is empty, then the client
+/// takes it with a left click.
+fn result_without_grid() -> Vec<Op> {
+    vec![
+        Op::OpenInv,
+        Op::Tick,
+        Op::Items(0, vec![Some((1, 1, 0, None)), None, None, None, None]),
+        Op::Click(0, 0, 0),
+    ]
+}
+
+#[test]
+fn take_server_result_with_empty_grid_1_8() {
+    run(Version::V1_8, result_without_grid(), false);
+}
+
+#[test]
+fn take_server_result_with_empty_grid_1_12() {
+    run(Version::V1_12, result_without_grid(), false);
+}
+
+#[test]
+fn take_server_result_with_empty_grid_1_16() {
+    run(Version::V1_16_5, result_without_grid(), false);
 }
