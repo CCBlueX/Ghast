@@ -25,6 +25,10 @@ struct Probe {
     teleports: u32,
     started: Instant,
     limit: Option<Duration>,
+    /// `TRACK=1`: entity tracking on (the client view moves the other entities' copies too).
+    track: bool,
+    /// Ticks `piston_uncertain` was raised.
+    uncertain: u32,
 }
 
 impl Behavior for Probe {
@@ -33,10 +37,17 @@ impl Behavior for Probe {
     }
 
     fn interests(&self) -> Interests {
-        Interests::CHAT
+        if self.track {
+            Interests::CHAT | Interests::ENTITY_TRACKING | Interests::ENTITIES
+        } else {
+            Interests::CHAT
+        }
     }
 
     fn tick(&mut self, ctx: &mut TickContext<'_>) {
+        if ctx.piston_uncertain() {
+            self.uncertain += 1;
+        }
         for m in &ctx.events().chat {
             let t = m.plain();
             if t.contains("Grim") {
@@ -69,13 +80,36 @@ impl Behavior for Probe {
         if self.limit.is_some_and(|l| self.started.elapsed() >= l) {
             let p = ctx.pose().pos;
             log::info!(
-                "end position {:.5} {:.5} {:.5}; {} teleports, {} alerts",
+                "end position {:.5} {:.5} {:.5}; {} teleports, {} alerts, {} piston_uncertain ticks",
                 p.x,
                 p.y,
                 p.z,
                 self.teleports,
-                self.alerts
+                self.alerts,
+                self.uncertain
             );
+            log::info!(
+                "tracking {}: {:?} entities",
+                self.track,
+                ctx.entities().map(|e| e.len())
+            );
+            if self.track
+                && let Some(es) = ctx.entities()
+            {
+                for e in es.iter().filter(|e| !e.is_player()) {
+                    let d = e.drawn_position();
+                    log::info!(
+                        "entity {} drawn {:.5} {:.5} {:.5} server {:.5} {:.5} {:.5}",
+                        e.id(),
+                        d[0],
+                        d[1],
+                        d[2],
+                        e.position()[0],
+                        e.position()[1],
+                        e.position()[2]
+                    );
+                }
+            }
             ctx.disconnect("time limit reached");
             return;
         }
@@ -151,6 +185,8 @@ fn main() {
             teleports: 0,
             started: Instant::now(),
             limit: opts.limit(),
+            track: std::env::var("TRACK").is_ok_and(|v| !v.is_empty()),
+            uncertain: 0,
         };
         let shutdown = async {
             let _ = tokio::signal::ctrl_c().await;
