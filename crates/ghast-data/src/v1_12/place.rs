@@ -279,6 +279,8 @@ fn can_replace(w: &View<'_>, block: u16, p: [i32; 3], face: u8) -> Option<bool> 
             }) && (w.id(below) == 81
                 || (w.id(below) == 12 && !w.material(offset(p, 1)).is_some_and(|m| m.liquid)))
         }
+        // lily pads: on still water (the water block, any level) or ice
+        111 => here && (w.id(below) == 9 || w.material_is(below, "ice")),
         // double plants: a plant's ground below and air above
         175 => here && plant_soil(below) && w.id(offset(p, 1)) == 0,
         // vines: a side face, a solid face behind; above air, a vine or a solid bottom
@@ -344,7 +346,6 @@ fn can_replace(w: &View<'_>, block: u16, p: [i32; 3], face: u8) -> Option<bool> 
         | 94
         | 104
         | 105
-        | 111
         | 115
         | 118
         | 122
@@ -458,8 +459,8 @@ fn placed_state(w: &View<'_>, c: &Click, block: u16, meta: u16) -> Option<u16> {
         107 | 183..=187 => block << 4 | horizontal_index(horizontal(c)),
         // rails, plates: their plain state (rails' shape is the server's)
         27 | 28 | 66 | 157 | 70 | 72 | 147 | 148 => block << 4,
-        // cactus, mushrooms
-        81 | 39 | 40 => block << 4,
+        // cactus, mushrooms, lily pads
+        81 | 39 | 40 | 111 => block << 4,
         _ => {
             let _ = w;
             return None;
@@ -899,16 +900,12 @@ pub fn own_use(item: u16) -> bool {
     )
 }
 
-/// Items whose use in the air (after a click on a block that did not succeed) depends on what
-/// these rules do not model (a ray with fluids, the room for a boat, a screen): boats, buckets,
-/// lily pads, glass bottles, spawn eggs, books, maps, ender eyes, fireworks. Nothing after such a
-/// use is predicted.
+/// Items whose use in the air (after a click on a block that did not succeed) is not proven by
+/// the air-use oracle: the writable book (its screen needs a window). Nothing after such a use is
+/// predicted.
 #[must_use]
 pub fn air_use_unknown(item: u16) -> bool {
-    matches!(
-        item,
-        111 | 325..=327 | 333 | 335 | 374 | 381 | 383 | 386 | 387 | 395 | 401 | 444..=448
-    )
+    item == 386
 }
 
 /// Block items whose data is the block's metadata (`getMeta(damage) == damage`).

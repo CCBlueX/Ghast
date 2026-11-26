@@ -15,6 +15,7 @@ use crate::common::{
 use crate::generated::v1_16_5 as g;
 
 pub mod dig;
+pub mod item_use;
 pub mod place;
 
 /// The attack attributes item `item` gives when held in the main hand (the jar's modifiers, from

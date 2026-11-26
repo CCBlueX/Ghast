@@ -351,7 +351,29 @@ pub fn right_click(c: &Click, at: &dyn Fn([i32; 3]) -> u16) -> Outcome {
         return out;
     }
     let iname = item.info().name;
-    let Some(block) = super::Block::from_name(iname) else {
+    // `LilyPadItem.useOnBlock` passes (the pad is placed by its use in the air)
+    if iname == "lily_pad" {
+        out.result = Some(Use::Pass);
+        out.placed = Some(Vec::new());
+        out.count_after = Some(h.count);
+        return out;
+    }
+    // the `AliasedBlockItem` plants (seeds, crops, nether wart, sweet berries): their block
+    let aliased = match iname {
+        "wheat_seeds" => Some("wheat"),
+        "carrot" => Some("carrots"),
+        "potato" => Some("potatoes"),
+        "beetroot_seeds" => Some("beetroots"),
+        "melon_seeds" => Some("melon_stem"),
+        "pumpkin_seeds" => Some("pumpkin_stem"),
+        "nether_wart" => Some("nether_wart"),
+        "sweet_berries" => Some("sweet_berry_bush"),
+        _ => None,
+    };
+    let Some(block) = aliased
+        .and_then(super::Block::from_name)
+        .or_else(|| super::Block::from_name(iname))
+    else {
         // no block item: the items without their own use on a block pass
         if !own_use(h.id) {
             out.result = Some(Use::Pass);
@@ -407,6 +429,20 @@ pub fn right_click(c: &Click, at: &dyn Fn([i32; 3]) -> u16) -> Outcome {
                     "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "farmland"
                 )
             }
+            // crops on farmland (with light enough: not modelled), stems on farmland, nether
+            // wart on soul sand, sweet berry bushes on the plant soils
+            "wheat" | "carrots" | "potatoes" | "beetroots" => {
+                if b == "farmland" {
+                    return None;
+                }
+                false
+            }
+            "melon_stem" | "pumpkin_stem" => b == "farmland",
+            "nether_wart" => b == "soul_sand",
+            "sweet_berry_bush" => matches!(
+                b,
+                "grass_block" | "dirt" | "coarse_dirt" | "podzol" | "farmland"
+            ),
             // dead bushes: sand, terracotta, dirt
             "dead_bush" => {
                 b == "sand"
@@ -421,7 +457,7 @@ pub fn right_click(c: &Click, at: &dyn Fn([i32; 3]) -> u16) -> Outcome {
             _ => return None,
         })
     };
-    let state_known = facts & STATE_NON_NULL != 0 && facts & PLAIN_ITEM != 0;
+    let state_known = facts & STATE_NON_NULL != 0 && (facts & PLAIN_ITEM != 0 || aliased.is_some());
     if !(is_plain || state_known) || h.nbt {
         return out;
     }
@@ -519,34 +555,101 @@ pub fn right_click(c: &Click, at: &dyn Fn([i32; 3]) -> u16) -> Outcome {
     out
 }
 
-/// Items whose use in the air (after a click that passed) depends on what these rules do not
-/// model (a ray with fluids, a boat's room, a stronghold, ammunition, hunger): buckets, boats,
-/// lily pads, bottles, ender eyes, bows and crossbows, food. Nothing after such a use is
-/// predicted.
+/// A block whose state no neighbour's change alters on the client (air, water, lava, the plain
+/// full cubes without neighbour rules): a block set beside such blocks only changes itself.
+#[must_use]
+pub fn inert(s: BlockState) -> bool {
+    let b = s.block();
+    let n = b.name();
+    s.is_air()
+        || matches!(n, "water" | "lava")
+        || (b.states().len() == 1 && s.full_cube() && !n.ends_with("_concrete_powder"))
+}
+
+/// The client side of `LilyPadItem.use` after its ray (`BlockItem.useOnBlock` with the hit moved
+/// to the block above the ray's end, `above`, through `face`): the pad goes into `above` when it
+/// is replaceable, else beside it through `face`, on still water or ice with no fluid in its own
+/// spot, clear of the player; one item used up outside creative. The blocks set are given only
+/// when every neighbour is [`inert`].
+#[must_use]
+pub fn lily_pad(
+    above: [i32; 3],
+    face: u8,
+    held: Held,
+    mode: Mode,
+    player: &crate::Aabb,
+    at: &dyn Fn([i32; 3]) -> u16,
+) -> Outcome {
+    let state = |p: [i32; 3]| BlockState::from_id(at(p));
+    let fail = || Outcome {
+        result: Some(Use::Fail),
+        placed: Some(Vec::new()),
+        count_after: Some(held.count),
+    };
+    let mut out = Outcome::default();
+    let replace = |p: [i32; 3]| -> Option<bool> {
+        // void air outside the build height
+        if !(0..256).contains(&p[1]) {
+            return Some(true);
+        }
+        can_replace(state(p)?, "lily_pad")
+    };
+    let Some(existing) = replace(above) else {
+        return out;
+    };
+    let p = if existing { above } else { offset(above, face) };
+    if !existing {
+        match replace(p) {
+            None => return out,
+            Some(false) => return fail(),
+            Some(true) => {}
+        }
+    }
+    if !(1..256).contains(&p[1]) {
+        // void air below the pad at y 0; `setBlockState` refuses outside the world
+        return fail();
+    }
+    // `LilyPadBlock.canPlantOnTop`: still water or ice below, no fluid in the pad's own spot
+    let (Some(below), Some(own)) = (state(offset(p, 0)), state(p)) else {
+        return out;
+    };
+    let water = below
+        .fluid()
+        .is_some_and(|f| f.kind == crate::FluidKind::Water && f.still());
+    if !(water || below.block().material() == super::Material::Ice) || own.fluid().is_some() {
+        return fail();
+    }
+    // `World.canPlace`: the pad's collision box against the player's
+    let pad = super::Block::LILY_PAD.default_state();
+    let (x, y, z) = (f64::from(p[0]), f64::from(p[1]), f64::from(p[2]));
+    if pad.shape().iter().any(|b| {
+        player.max_x > x + b.min_x
+            && player.min_x < x + b.max_x
+            && player.max_y > y + b.min_y
+            && player.min_y < y + b.max_y
+            && player.max_z > z + b.min_z
+            && player.min_z < z + b.max_z
+    }) {
+        return fail();
+    }
+    out.result = Some(Use::Success);
+    out.count_after = Some(if mode == Mode::Creative {
+        held.count
+    } else {
+        held.count - 1
+    });
+    if (0..6).all(|d| state(offset(p, d)).is_some_and(inert)) {
+        out.placed = Some(vec![(p, pad.id())]);
+    }
+    out
+}
+
+/// Items whose use in the air (after a click that passed) is not oracle-proven: the writable book
+/// (its use opens the book screen, which the headless oracle cannot). Nothing after such a use
+/// is predicted. Every other item's use in the air is (`tests/golden/1.16.5/air_use.jsonl.gz`).
 #[must_use]
 pub fn air_use_unknown(item: u16) -> bool {
-    let Some(i) = Item::from_id(item) else {
-        return true;
-    };
-    let n = i.info().name;
-    n.ends_with("bucket")
-        || n.ends_with("_boat")
-        || n.ends_with("_spawn_egg")
-        || matches!(
-            n,
-            "lily_pad"
-                | "glass_bottle"
-                | "ender_eye"
-                | "bow"
-                | "crossbow"
-                | "firework_rocket"
-                | "trident"
-                | "fishing_rod"
-                | "map"
-                | "written_book"
-                | "writable_book"
-        )
-        || crate::v1_16_5::food(item).is_some()
+    Item::from_id(item).is_none_or(|i| i.info().name == "writable_book")
 }
 
 /// The items whose class has its own `useOnBlock` (the oracle's `use` facts) other than block
