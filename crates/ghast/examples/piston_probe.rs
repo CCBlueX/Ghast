@@ -54,7 +54,7 @@ impl Behavior for Probe {
             && let Some(es) = ctx.entities()
         {
             let others = es.iter().filter(|e| !e.is_player()).count();
-            if others != self.others || (others > 0 && ctx.tick() % 40 == 0) {
+            if others != self.others || (others > 0 && ctx.tick().is_multiple_of(40)) {
                 self.others = others;
                 let list: Vec<String> = es
                     .iter()
