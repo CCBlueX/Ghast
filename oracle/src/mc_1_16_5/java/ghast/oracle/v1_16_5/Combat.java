@@ -174,6 +174,15 @@ final class Combat {
         }
         run.player.inventory.selectedSlot = 0;
         Reflect.setInt(ClientPlayerInteractionManager.class, c.interactionManager, "lastSelectedSlot", 0);
+        // A fresh client's block breaking (the interaction manager is shared by the cases: the
+        // last start's position and stack, a finished break's 5-tick cooldown).
+        Reflect.set(ClientPlayerInteractionManager.class, c.interactionManager, "currentBreakingPos",
+                new net.minecraft.util.math.BlockPos(-1, -1, -1));
+        Reflect.set(ClientPlayerInteractionManager.class, c.interactionManager, "selectedStack", ItemStack.EMPTY);
+        Reflect.set(ClientPlayerInteractionManager.class, c.interactionManager, "currentBreakingProgress", 0.0F);
+        Reflect.set(ClientPlayerInteractionManager.class, c.interactionManager, "blockBreakingSoundCooldown", 0.0F);
+        Reflect.setInt(ClientPlayerInteractionManager.class, c.interactionManager, "blockBreakingCooldown", 0);
+        Reflect.set(ClientPlayerInteractionManager.class, c.interactionManager, "breakingBlock", false);
         release(c.options.keyAttack);
         release(c.options.keyUse);
         s.spawnWires.clear();
@@ -1216,8 +1225,132 @@ final class Combat {
         return out;
     }
 
+    // ---- a held attack back on a block whose breaking was aborted -------------------------------
+    //
+    // isCurrentlyBreaking(pos) compares the position and the stack of the last start, not whether
+    // the breaking is still on: a held button back on that block goes on without a new start.
+
+    /** A run of ticks with one look and one button state; the events go with its first tick. */
+    private record Seg(int n, float yaw, float pitch, boolean attack, List<Scenario.Event> first) {
+        Seg(int n, float yaw, float pitch, boolean attack) {
+            this(n, yaw, pitch, attack, List.of());
+        }
+    }
+
+    /** Block A (dirt in the stone floor, ahead). */
+    private static final float A_YAW = 0.0F, A_PITCH = 60.0F;
+    /** Block B (dirt, to the left), the sky, the armor stand behind, the grass plant to the right. */
+    private static final float B_YAW = 90.0F, B_PITCH = 60.0F, SKY_PITCH = -30.0F;
+    private static final float STAND_YAW = 180.0F, STAND_PITCH = 10.0F, GRASS_YAW = -90.0F, GRASS_PITCH = 45.0F;
+
+    private static Seg onA(int n, boolean attack, Scenario.Event... first) {
+        return new Seg(n, A_YAW, A_PITCH, attack, List.of(first));
+    }
+
+    private static Seg sky(int n, boolean attack, Scenario.Event... first) {
+        return new Seg(n, A_YAW, SKY_PITCH, attack, List.of(first));
+    }
+
+    /** The server sets a block (its block-update packet). */
+    static Wire blockUpdate(int x, int y, int z, String state) {
+        PacketByteBuf b = Harness.buf();
+        b.writeBlockPos(new net.minecraft.util.math.BlockPos(x, y, z));
+        b.writeVarInt(States.id(state));
+        return wire(new net.minecraft.network.packet.s2c.play.BlockUpdateS2CPacket(), b);
+    }
+
+    private static Scenario digBack(String name, String desc, Scenario.GameMode mode, ItemStack slot0, ItemStack slot1,
+            Seg... segs) {
+        Scenario sc = flat(name, A_YAW).desc(desc);
+        sc.mode(mode);
+        sc.block(0, 63, 1, States.id("dirt"), 0);
+        sc.block(-1, 63, 0, States.id("dirt"), 0);
+        sc.block(1, 64, 0, States.id("grass"), 0);
+        Setup s = setupOf(sc, "attack");
+        spawnAtSetup(sc, "armor_stand", 100, 0.5, 64.0, -1.5, 0.0F);
+        hold(s, slot0, slot1);
+        sc.ticks.add(new Scenario.Tick(0, A_YAW, A_PITCH, List.of()));
+        for (Seg g : segs) {
+            for (int i = 0; i < g.n(); i++) {
+                sc.ticks.add(new Scenario.Tick(g.attack() ? ATTACK : 0, g.yaw(), g.pitch(), i == 0 ? g.first() : List.of()));
+            }
+        }
+        return sc;
+    }
+
+    static List<Scenario> digBackCases() {
+        List<Scenario> out = new ArrayList<>();
+        Scenario.GameMode sv = Scenario.GameMode.SURVIVAL, cr = Scenario.GameMode.CREATIVE;
+        // The sky in between, the button held: the breaking aborts, back on A it goes on silently.
+        int[][] km = {{1, 1}, {4, 3}, {9, 2}, {6, 8}};
+        for (int[] p : km) {
+            out.add(digBack("digback_sky_held_" + p[0] + "_" + p[1], "held through the sky: back on A without a start", sv, null, null,
+                    onA(p[0], true), sky(p[1], true), onA(24, true)));
+        }
+        out.add(digBack("digback_sky_held_pick", "a wooden pickaxe, held through the sky", sv, stack("wooden_pickaxe", 1), null,
+                onA(3, true), sky(2, true), onA(12, true)));
+        // Released in between: a new press on A starts again (doAttack -> attackBlock).
+        out.add(digBack("digback_sky_released_press_on_a", "released over the sky, pressed again on A", sv, null, null,
+                onA(4, true), sky(2, true), sky(2, false), onA(20, true)));
+        out.add(digBack("digback_sky_repressed_in_sky", "released and pressed again over the sky (the miss delay), held back on A", sv,
+                null, null, onA(4, true), sky(2, true), sky(1, false), sky(3, true), onA(24, true)));
+        out.add(digBack("digback_released_on_a", "released on A and pressed again", sv, null, null,
+                onA(4, true), onA(2, false), onA(20, true)));
+        // Another block in between: its start replaces A's, back on A starts again.
+        out.add(digBack("digback_block_b", "block B in between: A starts again", sv, null, null,
+                onA(4, true), new Seg(3, B_YAW, B_PITCH, true), onA(20, true)));
+        out.add(digBack("digback_block_b_then_sky", "B, the sky, then A", sv, null, null,
+                onA(4, true), new Seg(3, B_YAW, B_PITCH, true), sky(2, true), onA(20, true)));
+        // An entity in between.
+        out.add(digBack("digback_entity_held", "the armor stand in between, held", sv, null, null,
+                onA(4, true), new Seg(3, STAND_YAW, STAND_PITCH, true), onA(20, true)));
+        out.add(digBack("digback_entity_pressed", "pressed again on the armor stand (an attack), held back on A", sv, null, null,
+                onA(4, true), new Seg(1, STAND_YAW, STAND_PITCH, false), new Seg(3, STAND_YAW, STAND_PITCH, true), onA(24, true)));
+        // An instantly broken block in between (its start breaks it, A's position stays the last start's).
+        out.add(digBack("digback_instant_grass", "the grass plant in between breaks at once, then A", sv, null, null,
+                onA(4, true), new Seg(2, GRASS_YAW, GRASS_PITCH, true), onA(20, true)));
+        out.add(digBack("digback_instant_grass_first", "the grass plant first, then A held", sv, null, null,
+                new Seg(2, GRASS_YAW, GRASS_PITCH, true), onA(20, true)));
+        // A hotbar change in between: the stack decides (item, tags, damage of a non-damageable item).
+        out.add(digBack("digback_hotbar_other_item", "a stick in between: A starts again", sv, null, stack("stick", 1),
+                onA(4, true), sky(1, true, new Hotbar(1)), sky(2, true), onA(20, true)));
+        out.add(digBack("digback_hotbar_back_same", "to the stick and back to the hand in between: A goes on", sv, null, stack("stick", 1),
+                onA(4, true), sky(1, true, new Hotbar(1)), sky(2, true, new Hotbar(0)), onA(20, true)));
+        out.add(digBack("digback_hotbar_same_item", "the same item (another count): A goes on", sv, stack("dirt", 16), stack("dirt", 8),
+                onA(4, true), sky(1, true, new Hotbar(1)), sky(2, true), onA(20, true)));
+        out.add(digBack("digback_hotbar_enchanted", "the same pickaxe enchanted: tags differ, A starts again", sv,
+                stack("wooden_pickaxe", 1), stack("wooden_pickaxe", 1, "unbreaking", 1),
+                onA(3, true), sky(1, true, new Hotbar(1)), sky(2, true), onA(12, true)));
+        ItemStack worn = stack("wooden_pickaxe", 1);
+        worn.setDamage(7);
+        out.add(digBack("digback_hotbar_damaged", "the same pickaxe damaged: its damage tag differs", sv,
+                stack("wooden_pickaxe", 1), worn, onA(3, true), sky(1, true, new Hotbar(1)), sky(2, true), onA(12, true)));
+        out.add(digBack("digback_hotbar_on_a", "a stick while on A: abort and start", sv, null, stack("stick", 1),
+                onA(4, true), onA(1, true, new Hotbar(1)), onA(20, true)));
+        // Creative: every start breaks, 5 ticks apart; a sword keeps the block.
+        out.add(digBack("digback_creative_hand", "creative: A breaks at once", cr, null, null,
+                onA(2, true), sky(3, true), onA(10, true)));
+        out.add(digBack("digback_creative_sword", "creative with a sword: starts 5 ticks apart, the sky in between", cr,
+                stack("diamond_sword", 1), null, onA(7, true), sky(3, true), onA(12, true)));
+        // A changed by the server in between.
+        out.add(digBack("digback_update_stone", "A becomes stone over the sky: goes on with stone's hardness", sv, null, null,
+                onA(4, true), sky(1, true, blockUpdate(0, 63, 1, "stone")), sky(1, true), onA(20, true)));
+        out.add(digBack("digback_update_air_dirt", "A becomes air and dirt again over the sky", sv, null, null,
+                onA(4, true), sky(1, true, blockUpdate(0, 63, 1, "air")), sky(1, true, blockUpdate(0, 63, 1, "dirt")), onA(20, true)));
+        out.add(digBack("digback_update_on_a", "A becomes cobblestone while held on it", sv, null, null,
+                onA(4, true, blockUpdate(0, 63, 1, "dirt")), onA(1, true, blockUpdate(0, 63, 1, "cobblestone")), onA(12, true)));
+        // A broken, the server puts it back: the finished break kept its position (or not).
+        out.add(digBack("digback_finished_restored", "A broken, set back by the server while held", sv, null, null,
+                onA(18, true), onA(1, true, blockUpdate(0, 63, 1, "dirt")), onA(20, true)));
+        out.add(digBack("digback_instant_restored", "the grass plant broken at once, set back, held on it", sv, null, null,
+                new Seg(2, GRASS_YAW, GRASS_PITCH, true), new Seg(8, GRASS_YAW, GRASS_PITCH, true, List.of(blockUpdate(1, 64, 0, "grass"))),
+                onA(4, true)));
+        return out;
+    }
+
     static List<Scenario> attackGolden() {
         List<Scenario> out = attackCases();
+        out.addAll(digBackCases());
         out.addAll(interactCases());
         out.addAll(mobCases());
         out.add(eyeCase("eye_gliding_flag_chicken", true, false,
