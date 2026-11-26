@@ -287,9 +287,7 @@ impl Sim18 {
             );
         }
         // Vanilla may tick such entities between the ray and the player.
-        if self.bounds_movers() {
-            self.pistons.forget_shared_bounds();
-        }
+        self.forget_for_movers();
         // The player's half; vanilla ticks the other entities between the player and the moving
         // blocks, which push them too (with entity tracking the blocks' half runs from
         // `tick_entities`).
@@ -309,6 +307,8 @@ impl Sim18 {
         if self.entities.is_some() && !self.pistons.is_empty() {
             self.piston_phase = true;
         } else {
+            // ... and between the player and the moving blocks.
+            self.forget_for_movers();
             self.piston_edits.clear();
             self.pistons.tick_after_entities(
                 &mut self.player,
@@ -361,7 +361,14 @@ impl Sim18 {
     #[cold]
     #[inline(never)]
     fn heads_out_of_reach(&mut self) -> bool {
-        self.pistons.watch_only() && !self.heads_near()
+        if !self.pistons.watch_only() || self.heads_near() {
+            return false;
+        }
+        // Other entities' queries and rays still meet the loaded heads on this tick.
+        if self.bounds_movers() {
+            self.pistons.forget_head_bounds(0x3f);
+        }
+        true
     }
 
     /// Piston heads may now be loaded ([`Sim18::head_watch`]).
@@ -435,17 +442,19 @@ impl Sim18 {
         }
     }
 
-    /// `true` when the client world holds an entity that vanilla moves (`Entity.move`) or that
-    /// traces block rays on the client: items, orbs, projectiles, falling blocks, TNT, boats,
-    /// minecarts, ... Their collision queries and rays change the shared bounds of slabs,
-    /// stairs, fences, ... that moving boxes are built from, which this model does not follow.
-    /// Players, mobs, armor stands, paintings, item frames, leash knots and end crystals do
-    /// neither on the client.
+    /// `true` when the client world may hold an entity that vanilla moves (`Entity.move`) or
+    /// that traces block rays on the client: items, orbs, projectiles, falling blocks, TNT,
+    /// boats, minecarts, ... Their collision queries and rays change the shared bounds of slabs,
+    /// stairs, fences, ... and of the piston head (anywhere in the loaded world: a query that
+    /// meets a static head leaves the full cube, a ray through one its plate), which moving
+    /// boxes are built from and this model does not follow. Players, mobs, armor stands,
+    /// paintings, item frames, leash knots and end crystals do neither on the client. Without
+    /// entity tracking the client view cannot rule such an entity out: always `true`.
     #[cold]
     #[inline(never)]
     fn bounds_movers(&self) -> bool {
         use ghast_entity::EntityType;
-        self.entities.as_ref().is_some_and(|t| {
+        self.entities.as_ref().is_none_or(|t| {
             t.iter().any(|e| {
                 !matches!(
                     e.entity_type(),
@@ -456,6 +465,18 @@ impl Sim18 {
                 )
             })
         })
+    }
+
+    /// Other entities may tick here ([`Sim18::bounds_movers`]): the shared bounds of slabs,
+    /// stairs, fences, ... and the piston head bounds are not known until a query or ray of
+    /// this model sets them again.
+    #[cold]
+    #[inline(never)]
+    fn forget_for_movers(&mut self) {
+        if self.bounds_movers() {
+            self.pistons.forget_shared_bounds();
+            self.pistons.forget_head_bounds(0x3f);
+        }
     }
 
     /// Not modelled: moving boxes from bounds the model does not track next to the player;
@@ -481,9 +502,7 @@ impl Sim18 {
         use ghast_physics::v1_8 as phys;
         self.piston_phase = false;
         // Vanilla ticks the other entities before the moving blocks.
-        if self.bounds_movers() {
-            self.pistons.forget_shared_bounds();
-        }
+        self.forget_for_movers();
         let mut others: Vec<(i32, phys::PistonEntity)> = Vec::new();
         let mut solids: Vec<(Aabb, [i32; 3])> = Vec::new();
         if let Some(t) = self.entities.as_ref().filter(|t| t.tracks_client_motion()) {
@@ -828,6 +847,10 @@ impl Sim18 {
         // The ride's ticks do not trace the crosshair ray.
         if self.head_watch && self.heads_near() {
             self.ray_missed = true;
+        }
+        // Other entities' queries and rays meet the loaded heads too.
+        if self.head_watch && self.bounds_movers() {
+            self.pistons.forget_head_bounds(0x3f);
         }
         let Some(r) = self.ride.as_deref_mut() else {
             return;

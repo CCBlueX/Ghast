@@ -2665,7 +2665,11 @@ impl TickView<'_> {
     /// trapdoors or iron bars next to the player (their moving box comes from bounds the model
     /// does not track); 1.8 a moving head's push whose outcome depends on the head plate a
     /// crosshair ray may have left on ticks the engine did not trace it (it traces the ray while
-    /// blocks move or piston heads are within reach); 1.8 a push that meets a boat, a minecart,
+    /// blocks move or piston heads are within reach); 1.8 moving heads, slabs, stairs, fences,
+    /// panes and trapdoors whose box comes from shared bounds another entity's client-side move
+    /// or ray may have changed (items, orbs, projectiles, falling blocks, TNT, boats, minecarts:
+    /// without entity tracking the engine cannot rule them out, so it always assumes one); 1.8
+    /// a push that meets a boat, a minecart,
     /// TNT, an end crystal, a fireball, a falling block, a rider or a ridden entity (with entity
     /// tracking the engine moves its copies of players, mobs and armor stands, which the
     /// crosshair then picks where vanilla draws them); 1.12.2 a piston touching an entity that
@@ -3241,7 +3245,11 @@ impl TickContext<'_> {
     /// trapdoors or iron bars next to the player (their moving box comes from bounds the model
     /// does not track); 1.8 a moving head's push whose outcome depends on the head plate a
     /// crosshair ray may have left on ticks the engine did not trace it (it traces the ray while
-    /// blocks move or piston heads are within reach); 1.8 a push that meets a boat, a minecart,
+    /// blocks move or piston heads are within reach); 1.8 moving heads, slabs, stairs, fences,
+    /// panes and trapdoors whose box comes from shared bounds another entity's client-side move
+    /// or ray may have changed (items, orbs, projectiles, falling blocks, TNT, boats, minecarts:
+    /// without entity tracking the engine cannot rule them out, so it always assumes one); 1.8
+    /// a push that meets a boat, a minecart,
     /// TNT, an end crystal, a fireball, a falling block, a rider or a ridden entity (with entity
     /// tracking the engine moves its copies of players, mobs and armor stands, which the
     /// crosshair then picks where vanilla draws them); 1.12.2 a piston touching an entity that
