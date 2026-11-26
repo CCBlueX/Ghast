@@ -71,8 +71,14 @@ final class Pistons {
     }
 
     static Setup of(Scenario sc) {
-        return sc.versionSetup instanceof Setup s ? s : null;
+        return sc.versionSetup instanceof Setup s ? s : WITH_COMBAT.get(sc);
     }
+
+    /**
+     * Piston setups of combat cases ({@link PistonEntities}: other entities, the crosshair and the
+     * attack key around moving pistons), whose version setup is the combat one.
+     */
+    static final java.util.Map<Scenario, Setup> WITH_COMBAT = new java.util.WeakHashMap<>();
 
     /** Block-action packet for a piston at a position: type 0 extend, 1 retract, data = facing. */
     record BlockAction(int x, int y, int z, int type, int data, int block) implements Scenario.VersionEvent {}
@@ -159,6 +165,16 @@ final class Pistons {
 
     /** After the player's setup: the world snapshot changes are recorded against. */
     static void setup(Harness.Run run) {
+        if (Combat.of(run.sc) != null) {
+            // A fresh client's block breaking (the interaction manager is shared by the cases:
+            // a break that finished in an earlier case left its 5-tick cooldown).
+            Class<?> m = net.minecraft.client.network.ClientPlayerInteractionManager.class;
+            Object im = net.minecraft.client.MinecraftClient.getInstance().interactionManager;
+            Reflect.set(m, im, "blockBreakingCooldown", 0);
+            Reflect.set(m, im, "breakingBlock", false);
+            Reflect.set(m, im, "currentBreakingProgress", 0.0F);
+            Reflect.set(m, im, "blockBreakingSoundCooldown", 0.0F);
+        }
         PROBE.seen.clear();
         snapshot = of(run.sc) == null ? null : snapshot(run);
         if (of(run.sc) != null && of(run.sc).driver != null) {
@@ -267,17 +283,33 @@ final class Pistons {
      */
     static final class Probe extends net.minecraft.block.entity.BlockEntity implements net.minecraft.util.Tickable {
         final List<double[]> seen = new ArrayList<>();
+        /** The entities (the player too) in {@code World.getEntitiesIn} order at that moment. */
+        final List<Integer> order = new ArrayList<>();
+        /** The chunk entity section the player is filed in. */
+        final int[] playerSection = new int[3];
         Harness.Run run;
 
         @Override
         public void tick() {
             seen.clear();
+            order.clear();
+            playerSection[0] = run.player.chunkX;
+            playerSection[1] = run.player.chunkY;
+            playerSection[2] = run.player.chunkZ;
             for (net.minecraft.entity.Entity e : run.world.loadedEntities) {
                 if (e == run.player) {
                     continue;
                 }
                 net.minecraft.util.math.Box b = e.getBoundingBox();
-                seen.add(new double[] {e.getEntityId(), e.x, e.y, e.z, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ});
+                // What a piston push reads of it: on the ground, in a web, step height, a
+                // collision box, pushable, piston behaviour (0 normal, 3 ignore).
+                seen.add(new double[] {e.getEntityId(), e.x, e.y, e.z, b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ,
+                        e.onGround ? 1 : 0, Reflect.getBoolean(net.minecraft.entity.Entity.class, e, "inWeb") ? 1 : 0, e.stepHeight,
+                        e.getBox() != null ? 1 : 0, e.isPushable() ? 1 : 0, e.getPistonBehavior().ordinal(),
+                        e.chunkX, e.chunkY, e.chunkZ});
+            }
+            for (net.minecraft.entity.Entity e : run.world.getEntitiesIn(null, run.player.getBoundingBox().expand(48.0))) {
+                order.add(e.getEntityId());
             }
         }
     }
@@ -336,9 +368,19 @@ final class Pistons {
                 j.beginObject().field("id", (long) v[0]);
                 j.key("pos").beginArray().f64(v[1]).f64(v[2]).f64(v[3]).endArray();
                 j.key("post").beginArray().f64(v[4]).f64(v[5]).f64(v[6]).f64(v[7]).f64(v[8]).f64(v[9]).endArray();
+                j.field("on_ground", v[10] != 0).field("in_web", v[11] != 0).fieldF32("step", (float) v[12]);
+                j.field("collidable", v[13] != 0).field("pushable", v[14] != 0).field("piston", (int) v[15]);
+                // The chunk entity section it is filed in (searches look at the sections of their area).
+                j.key("section").beginArray().value((int) v[16]).value((int) v[17]).value((int) v[18]).endArray();
                 j.endObject();
             }
             j.endArray();
+            j.key("query").beginArray();
+            for (int id : PROBE.order) {
+                j.value(id);
+            }
+            j.endArray();
+            j.key("player_section").beginArray().value(PROBE.playerSection[0]).value(PROBE.playerSection[1]).value(PROBE.playerSection[2]).endArray();
         }
         j.key("changes").beginArray();
         int[] now = snapshot(run);
@@ -356,6 +398,28 @@ final class Pistons {
         }
         snapshot = now;
         j.endArray();
+        if (Combat.of(run.sc) != null) {
+            // The crosshair's block hit of this tick (position, side, the state there now).
+            net.minecraft.util.hit.BlockHitResult r = net.minecraft.client.MinecraftClient.getInstance().result;
+            if (r != null && r.type == net.minecraft.util.hit.BlockHitResult.Type.BLOCK) {
+                BlockPos bp = r.getBlockPos();
+                j.key("target").beginArray().value(bp.getX()).value(bp.getY()).value(bp.getZ())
+                        .value(r.direction.getId()).value(raw(run, bp.getX(), bp.getY(), bp.getZ())).endArray();
+            }
+            // The other entities after the tick: box, ground and web state, and the chunk entity
+            // section they are filed in (chunk x, section y, chunk z).
+            j.key("others").beginArray();
+            for (net.minecraft.entity.Entity e : run.world.loadedEntities) {
+                if (e == run.player) {
+                    continue;
+                }
+                net.minecraft.util.math.Box b = e.getBoundingBox();
+                j.beginArray().value(e.getEntityId()).f64(b.minX).f64(b.minY).f64(b.minZ).f64(b.maxX).f64(b.maxY).f64(b.maxZ)
+                        .value(e.onGround).value(Reflect.getBoolean(net.minecraft.entity.Entity.class, e, "inWeb"))
+                        .value(e.chunkX).value(e.chunkY).value(e.chunkZ).endArray();
+            }
+            j.endArray();
+        }
         j.endObject();
     }
 
@@ -394,7 +458,8 @@ final class Pistons {
 
     /** The header's {@code setup.ext} of a piston case: the watched region. */
     static void header(Json j, Scenario sc) {
-        if (of(sc) == null) {
+        if (of(sc) == null || Combat.of(sc) != null) {
+            // A combat case writes its own ext (the watched region is the default one).
             return;
         }
         j.key("ext").beginObject().key("pistons").beginObject();
@@ -440,7 +505,7 @@ final class Pistons {
 
     // ---- cases ------------------------------------------------------------------------------------
 
-    private static void addEvent(Scenario sc, int tick, Scenario.Event e) {
+    static void addEvent(Scenario sc, int tick, Scenario.Event e) {
         Scenario.Tick tk = sc.ticks.get(tick);
         List<Scenario.Event> events = new ArrayList<>(tk.events());
         events.add(e);
@@ -453,11 +518,11 @@ final class Pistons {
         return sc;
     }
 
-    private static void extend(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
+    static void extend(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
         addEvent(sc, tick, new BlockAction(x, y, z, 0, facing, sticky ? STICKY_PISTON : Blocks.PISTON));
     }
 
-    private static void retract(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
+    static void retract(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
         int block = sticky ? STICKY_PISTON : Blocks.PISTON;
         addEvent(sc, tick, new BlockChange(x, y, z, block << 4 | facing));
         addEvent(sc, tick, new BlockAction(x, y, z, 1, facing, block));

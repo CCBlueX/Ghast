@@ -79,6 +79,23 @@ final class Pistons {
         "oak_fence_gate[facing=east,open=false]", "cobblestone_wall[up=true]",
     };
 
+    /**
+     * Pseudo ids (from {@link #SHAPED_ID}) of the blocks the shape-update cases use: blocks whose
+     * state the client recomputes from their neighbours.
+     */
+    static final int SHAPED_ID = 1100;
+    static final String[] SHAPED = {
+        "oak_fence", "glass_pane", "cobblestone_wall", "oak_fence_gate[facing=east]", "oak_stairs[facing=east]",
+        "oak_stairs[facing=north]", "grass_block[snowy=false]", "snow_block", "white_carpet", "iron_bars",
+        "nether_brick_fence", "cobblestone_wall[up=false,north=low,south=low]", "stone_slab[type=bottom]", "dead_tube_coral",
+        // 14..: doors, beds, chests, mushroom blocks, stems, campfires, chorus plants, concrete powder.
+        "oak_door[half=lower,facing=east]", "oak_door[half=upper,facing=east]", "red_bed[part=foot,facing=east]",
+        "red_bed[part=head,facing=east]", "chest[type=left,facing=north]", "chest[type=right,facing=north]",
+        "chest[type=left,facing=east]", "brown_mushroom_block", "attached_pumpkin_stem[facing=east]", "pumpkin",
+        "campfire[signal_fire=false]", "hay_block", "chorus_plant[north=true,down=true]", "end_stone", "white_concrete_powder", "water",
+        "red_mushroom_block", "campfire[signal_fire=true]",
+    };
+
     /** The 1.16.5 state id of a 1.8-style id + meta of the case builder. */
     static int st(int id, int meta) {
         String f = FACING[Math.min(meta & 7, 5)];
@@ -100,6 +117,9 @@ final class Pistons {
             default -> {
                 if (id >= NON_FULL_ID && id < NON_FULL_ID + NON_FULL.length) {
                     yield States.id(NON_FULL[id - NON_FULL_ID]);
+                }
+                if (id >= SHAPED_ID && id < SHAPED_ID + SHAPED.length) {
+                    yield States.id(SHAPED[id - SHAPED_ID]);
                 }
                 throw new IllegalArgumentException("no 1.16 state for id " + id);
             }
@@ -326,6 +346,10 @@ final class Pistons {
      */
     static final class Probe extends BlockEntity implements net.minecraft.util.Tickable {
         final List<double[]> seen = new ArrayList<>();
+        /** The entities (the player too) in {@code World.getOtherEntities} order at that moment. */
+        final List<Integer> order = new ArrayList<>();
+        /** The chunk entity section the player is filed in. */
+        final int[] playerSection = new int[3];
         Harness.Run run;
 
         Probe() {
@@ -335,12 +359,23 @@ final class Pistons {
         @Override
         public void tick() {
             seen.clear();
+            order.clear();
+            playerSection[0] = run.player.chunkX;
+            playerSection[1] = run.player.chunkY;
+            playerSection[2] = run.player.chunkZ;
             for (net.minecraft.entity.Entity e : run.world.getEntities()) {
                 if (e == run.player) {
                     continue;
                 }
                 net.minecraft.util.math.Box b = e.getBoundingBox();
-                seen.add(new double[] {e.getEntityId(), e.getX(), e.getY(), e.getZ(), b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ});
+                // What a piston push reads of it: on the ground, step height, collidable, pushable,
+                // piston behaviour (0 normal, 3 ignore).
+                seen.add(new double[] {e.getEntityId(), e.getX(), e.getY(), e.getZ(), b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ,
+                        e.isOnGround() ? 1 : 0, e.stepHeight, e.isCollidable() ? 1 : 0, e.isPushable() ? 1 : 0, e.getPistonBehavior().ordinal(),
+                        e.chunkX, e.chunkY, e.chunkZ});
+            }
+            for (net.minecraft.entity.Entity e : run.world.getOtherEntities(null, run.player.getBoundingBox().expand(48.0))) {
+                order.add(e.getEntityId());
             }
         }
     }
@@ -408,9 +443,19 @@ final class Pistons {
                 j.beginObject().field("id", (long) v[0]);
                 j.key("pos").beginArray().f64(v[1]).f64(v[2]).f64(v[3]).endArray();
                 j.key("post").beginArray().f64(v[4]).f64(v[5]).f64(v[6]).f64(v[7]).f64(v[8]).f64(v[9]).endArray();
+                j.field("on_ground", v[10] != 0).fieldF32("step", (float) v[11]).field("collidable", v[12] != 0);
+                j.field("pushable", v[13] != 0).field("piston", (int) v[14]);
+                // The chunk entity section it is filed in (searches look at the sections of their area).
+                j.key("section").beginArray().value((int) v[15]).value((int) v[16]).value((int) v[17]).endArray();
                 j.endObject();
             }
             j.endArray();
+            j.key("query").beginArray();
+            for (int id : PROBE.order) {
+                j.value(id);
+            }
+            j.endArray();
+            j.key("player_section").beginArray().value(PROBE.playerSection[0]).value(PROBE.playerSection[1]).value(PROBE.playerSection[2]).endArray();
         }
         j.key("changes").beginArray();
         int[] now = snapshot(run);
@@ -523,8 +568,33 @@ final class Pistons {
             j.field("same_for_all_states", same);
             j.field("first_state", Block.getRawIdFromState(b.getStateManager().getStates().get(0)));
             j.field("states", b.getStateManager().getStates().size());
+            // What the client's shape updates read (moving blocks start / finish next to it): the
+            // class whose getStateForNeighborUpdate the block runs, the tags and kinds the
+            // connecting blocks test.
+            j.field("shape_update", shapeUpdateClass(b));
+            j.field("walls", b.isIn(net.minecraft.tag.BlockTags.WALLS)).field("fences", b.isIn(net.minecraft.tag.BlockTags.FENCES));
+            j.field("wooden_fences", b.isIn(net.minecraft.tag.BlockTags.WOODEN_FENCES));
+            j.field("wall_post_override", b.isIn(net.minecraft.tag.BlockTags.WALL_POST_OVERRIDE));
+            j.field("cannot_connect", Block.cannotConnect(b));
+            j.field("pane", b instanceof net.minecraft.block.PaneBlock).field("fence_gate", b instanceof net.minecraft.block.FenceGateBlock);
+            j.field("stairs_block", b instanceof net.minecraft.block.StairsBlock).field("wall_block", b instanceof net.minecraft.block.WallBlock);
+            j.field("dynamic_bounds", st.getBlock().hasDynamicBounds());
             sink.accept(j.endObject().toString());
         }
+    }
+
+    /** The simple name of the class that declares the block's {@code getStateForNeighborUpdate}. */
+    private static String shapeUpdateClass(Block b) {
+        for (Class<?> c = b.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                c.getDeclaredMethod("getStateForNeighborUpdate", BlockState.class, net.minecraft.util.math.Direction.class, BlockState.class,
+                        net.minecraft.world.WorldAccess.class, BlockPos.class, BlockPos.class);
+                return c.getSimpleName();
+            } catch (NoSuchMethodException e) {
+                // the superclass then
+            }
+        }
+        throw new IllegalStateException("no getStateForNeighborUpdate for " + b);
     }
 
     /**
@@ -584,6 +654,74 @@ final class Pistons {
                         }
                         j.field("filled", filled.toString());
                         sink.accept(j.endObject().toString());
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The collision shapes of moved (not source) blocks as {@code PistonBlockEntity.getCollisionShape}
+     * builds them: the pushed state's shape offset by the progress and re-simplified by the union. For
+     * every distinct collision shape of a movable state with more than one box (one state per shape,
+     * the first in id order), each facing, extending or retracting, progress 0, 0.5 and 1: the grid
+     * (boundaries and filled cells) the moving block collides with.
+     */
+    static void movingShapes(Consumer<String> sink) {
+        Harness.init();
+        try {
+            java.lang.reflect.Method points = net.minecraft.util.shape.VoxelShape.class.getDeclaredMethod("getPointPositions",
+                    net.minecraft.util.math.Direction.Axis.class);
+            points.setAccessible(true);
+            java.lang.reflect.Field voxelsField = net.minecraft.util.shape.VoxelShape.class.getDeclaredField("voxels");
+            voxelsField.setAccessible(true);
+            net.minecraft.world.BlockView view = net.minecraft.world.EmptyBlockView.INSTANCE;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            float[] progress = {0.0F, 0.5F, 1.0F};
+            for (BlockState st : Block.STATE_IDS) {
+                if (st.getHardness(view, BlockPos.ORIGIN) == -1.0F || st.getPistonBehavior() == net.minecraft.block.piston.PistonBehavior.BLOCK
+                        || st.getPistonBehavior() == net.minecraft.block.piston.PistonBehavior.DESTROY || st.getBlock().hasBlockEntity()) {
+                    continue;
+                }
+                net.minecraft.util.shape.VoxelShape base = st.getCollisionShape(view, BlockPos.ORIGIN);
+                if (base.getBoundingBoxes().size() < 2 || !seen.add(base.getBoundingBoxes().toString())) {
+                    continue;
+                }
+                for (int f = 0; f < 6; f++) {
+                    net.minecraft.util.math.Direction dir = net.minecraft.util.math.Direction.byId(f);
+                    for (boolean extending : new boolean[] {true, false}) {
+                        for (float pr : progress) {
+                            PistonBlockEntity be = new PistonBlockEntity(st, dir, extending, false);
+                            Reflect.set(PistonBlockEntity.class, be, "progress", pr);
+                            Reflect.set(PistonBlockEntity.class, be, "lastProgress", pr);
+                            net.minecraft.util.shape.VoxelShape shape = be.getCollisionShape(view, BlockPos.ORIGIN);
+                            net.minecraft.util.shape.VoxelSet v = (net.minecraft.util.shape.VoxelSet) voxelsField.get(shape);
+                            int nx = v.getXSize(), ny = v.getYSize(), nz = v.getZSize();
+                            StringBuilder filled = new StringBuilder();
+                            for (int x = 0; x < nx; x++) {
+                                for (int y = 0; y < ny; y++) {
+                                    for (int z = 0; z < nz; z++) {
+                                        filled.append(v.contains(x, y, z) ? '1' : '0');
+                                    }
+                                }
+                            }
+                            Json j = new Json().beginObject().field("type", "moving_shape").field("state", Block.getRawIdFromState(st));
+                            j.field("facing", f).field("extending", extending);
+                            j.fieldF32("progress", pr);
+                            j.key("sizes").beginArray().value(nx).value(ny).value(nz).endArray();
+                            for (net.minecraft.util.math.Direction.Axis axis : net.minecraft.util.math.Direction.Axis.values()) {
+                                it.unimi.dsi.fastutil.doubles.DoubleList list = (it.unimi.dsi.fastutil.doubles.DoubleList) points.invoke(shape, axis);
+                                j.key("points_" + axis.getName()).beginArray();
+                                for (int i = 0; i < list.size(); i++) {
+                                    j.f64(list.getDouble(i));
+                                }
+                                j.endArray();
+                            }
+                            j.field("filled", filled.toString());
+                            sink.accept(j.endObject().toString());
+                        }
                     }
                 }
             }
@@ -840,8 +978,152 @@ final class Pistons {
             extend(up, 3, 0, 62, 0, UP, false);
             l.add(up);
         }
+        shapeUpdateCases(l);
         l.replaceAll(Pistons::convert);
         return l;
+    }
+
+    /**
+     * The client's shape updates around moving blocks: connecting blocks next to the cells a
+     * piston writes (moving blocks, vacated air, the placed block) recompute their state, a moved
+     * block is placed as its {@code postProcessState}, and an unsupported block a fast retract
+     * finishes becomes air. The world changes of every tick are recorded.
+     */
+    static void shapeUpdateCases(List<Scenario> l) {
+        int pi = L.PISTON, sp = STICKY_PISTON;
+        String[] beside = {"fence", "pane", "wall", "gate", "stairs", "iron_bars", "nether_fence", "low_wall"};
+        int[] besideId = {0, 1, 2, 3, 4, 9, 10, 11};
+        for (int k = 0; k < beside.length; k++) {
+            int id = SHAPED_ID + besideId[k];
+            // A stone is pushed east along z = 0 past the shaped blocks at z = 1 and z = -1 (one on
+            // each side of the path, one at the end), then pulled back.
+            Scenario sc = piston("shape_update_beside_" + beside[k]).block(-3, 64, 0, sp, EAST).block(-2, 64, 0, L.STONE, 0)
+                    .block(-1, 64, 1, id, 0).block(-1, 64, -1, id, 0).block(0, 64, 0, id, 0).block(-2, 64, 1, id, 0)
+                    .block(-1, 65, 0, id, 0)
+                    .desc("a stone moves east past " + SHAPED[besideId[k]] + " and is pulled back: their connections follow the moving cells")
+                    .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+            sc.fill(0, 64, 0, 0, 64, 0, L.AIR, 0).block(0, 64, 0, id, 0);
+            sc.block(-1, 64, 0, L.AIR, 0);
+            extend(sc, 3, -3, 64, 0, EAST, true);
+            retract(sc, 14, -3, 64, 0, EAST, true);
+            extend(sc, 22, -3, 64, 0, EAST, true);
+            // A fast retract one tick after: the pulled stone's move finishes at once.
+            retract(sc, 23, -3, 64, 0, EAST, true);
+            l.add(sc);
+        }
+        // Moved connecting blocks are placed as their post-processed state.
+        for (int k : new int[] {0, 1, 2, 4, 5, 9, 11, 12}) {
+            Scenario sc = piston("shape_update_moved_" + k).block(-3, 64, 2, pi, EAST).block(-2, 64, 2, SHAPED_ID + k, 0)
+                    .block(0, 64, 3, SHAPED_ID + 2, 0).block(0, 64, 1, SHAPED_ID + 0, 0).block(1, 64, 2, L.PLANKS, 0)
+                    .block(-1, 65, 2, L.STONE, 0).block(0, 65, 2, SHAPED_ID + 5, 0)
+                    .desc("a piston moves " + SHAPED[k] + " east between a wall, a fence and planks: placed as its post-processed state")
+                    .spawn(3.5, 64, -2.5, 0, 0).run(3, 0).run(25, 0);
+            extend(sc, 3, -3, 64, 2, EAST, false);
+            retract(sc, 14, -3, 64, 2, EAST, false);
+            l.add(sc);
+        }
+        // Walls under a moving block: side heights and the post follow the block above.
+        for (int k : new int[] {12, 0, 7}) {
+            Scenario sc = piston("shape_update_wall_top_" + k).block(-2, 65, -2, sp, EAST).block(-1, 65, -2, SHAPED_ID + k, 0)
+                    .block(0, 64, -2, SHAPED_ID + 11, 0).block(0, 64, -1, SHAPED_ID + 2, 0).block(0, 64, -3, SHAPED_ID + 2, 0)
+                    .block(1, 64, -2, SHAPED_ID + 11, 0).block(-1, 64, -2, SHAPED_ID + 11, 0)
+                    .desc("a sticky piston moves " + SHAPED[k] + " onto walls and pulls it back")
+                    .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+            extend(sc, 3, -2, 65, -2, EAST, true);
+            retract(sc, 15, -2, 65, -2, EAST, true);
+            l.add(sc);
+        }
+        // Snow on grass, and blocks without support where a move finishes.
+        Scenario snowy = piston("shape_update_snowy_grass").block(2, 63, -2, SHAPED_ID + 6, 0).block(2, 63, -3, SHAPED_ID + 6, 0)
+                .block(0, 64, -2, sp, EAST).block(1, 64, -2, SHAPED_ID + 7, 0)
+                .desc("a sticky piston moves a snow block onto grass and pulls it back: snowy follows")
+                .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+        extend(snowy, 3, 0, 64, -2, EAST, true);
+        retract(snowy, 15, 0, 64, -2, EAST, true);
+        l.add(snowy);
+        for (boolean fast : new boolean[] {false, true}) {
+            for (int k : new int[] {8, 13}) {
+                Scenario sc = piston("shape_update_unsupported_" + k + (fast ? "_fast" : "")).fill(-3, 63, -3, 3, 63, -1, L.AIR, 0)
+                        .block(-3, 64, -2, sp, EAST).block(-2, 64, -2, SHAPED_ID + k, 0).block(-2, 63, -2, L.STONE, 0)
+                        .block(-3, 63, -2, L.STONE, 0)
+                        .desc("a sticky piston moves " + SHAPED[k] + " off its support" + (fast ? " and retracts at once (the move finishes)" : ""))
+                        .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(25, 0);
+                extend(sc, 3, -3, 64, -2, EAST, true);
+                if (fast) {
+                    addEvent(sc, 4, new BlockChange(-3, 64, -2, STICKY_PISTON << 4 | EAST));
+                    addEvent(sc, 4, new BlockAction(-3, 64, -2, 2, EAST, STICKY_PISTON));
+                }
+                l.add(sc);
+            }
+        }
+        moreShapeUpdateCases(l);
+    }
+
+    /**
+     * Shape updates of doors, beds, chests, mushroom blocks, attached stems, campfires, chorus
+     * plants and concrete powder next to a piston's writes (added for ghast 0.4.8).
+     */
+    private static void moreShapeUpdateCases(List<Scenario> l) {
+        int pi = L.PISTON, sp = STICKY_PISTON, k0 = SHAPED_ID + 14;
+        // A sticky piston moves a stone east along z = 0 (cells -2 .. -1 .. 0) and pulls it back;
+        // the blocks under test stand at z = 1 and z = -1 next to the path.
+        Scenario doors = piston("shape_update_doors_beds").block(-3, 64, 0, sp, EAST).block(-2, 64, 0, L.STONE, 0)
+                .block(-1, 64, 1, k0, 0).block(-1, 65, 1, k0 + 1, 0).block(-1, 64, -1, k0 + 2, 0).block(0, 64, -1, k0 + 3, 0)
+                .block(0, 63, 1, L.AIR, 0).block(-1, 64, 0, L.AIR, 0).block(0, 64, 0, L.AIR, 0)
+                .desc("a stone moves east past a door and a bed and back; a door loses the block under it")
+                .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+        doors.block(0, 64, 1, k0, 0).block(0, 65, 1, k0 + 1, 0).block(0, 63, 3, sp, NORTH | 8)
+                .block(0, 63, 2, L.PISTON_HEAD, NORTH | 8).block(0, 63, 1, L.STONE, 0);
+        extend(doors, 3, -3, 64, 0, EAST, true);
+        retract(doors, 14, -3, 64, 0, EAST, true);
+        // The sticky piston below pulls the stone under the second door away (a fast retract).
+        retract(doors, 5, 0, 63, 3, NORTH, true);
+        l.add(doors);
+        // Chests: a double chest beside the path, and a chest marked as the left half of a double
+        // chest whose other half's cell is on the path (it becomes single when the stone comes).
+        Scenario chests = piston("shape_update_chests").block(-3, 64, 0, sp, EAST).block(-2, 64, 0, L.STONE, 0)
+                .block(-1, 64, 1, k0 + 4, 0).block(0, 64, 1, k0 + 5, 0).block(-1, 64, -1, k0 + 6, 0)
+                .block(-1, 64, 0, L.AIR, 0).block(0, 64, 0, L.AIR, 0)
+                .desc("a stone moves east past a double chest and into the cell of a lone chest half's partner, and back")
+                .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+        extend(chests, 3, -3, 64, 0, EAST, true);
+        retract(chests, 14, -3, 64, 0, EAST, true);
+        l.add(chests);
+        // Mushroom blocks: a moved mushroom block next to mushroom blocks hides the faces between.
+        Scenario mush = piston("shape_update_mushrooms").block(-3, 64, 0, sp, EAST).block(-2, 64, 0, k0 + 7, 0)
+                .block(-1, 64, 1, k0 + 7, 0).block(0, 64, -1, k0 + 7, 0).block(-1, 65, 0, k0 + 16, 0)
+                .block(-1, 64, 0, L.AIR, 0).block(0, 64, 0, L.AIR, 0)
+                .desc("a sticky piston moves a brown mushroom block between mushroom blocks and back")
+                .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+        extend(mush, 3, -3, 64, 0, EAST, true);
+        retract(mush, 14, -3, 64, 0, EAST, true);
+        l.add(mush);
+        // A pumpkin a piston breaks off its attached stem; a hay bale moved out from under a
+        // campfire.
+        Scenario stem = piston("shape_update_stem_campfire").block(-1, 64, 2, k0 + 8, 0).block(0, 64, 2, k0 + 9, 0)
+                .block(1, 64, 2, pi, WEST)
+                .block(-3, 64, -2, sp, EAST).block(-2, 64, -2, k0 + 11, 0).block(-2, 65, -2, k0 + 17, 0)
+                .block(-1, 64, -2, L.AIR, 0).block(-1, 65, -2, k0 + 10, 0)
+                .desc("a piston breaks the pumpkin on an attached stem; a sticky piston moves a hay bale under campfires")
+                .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+        extend(stem, 3, 1, 64, 2, WEST, false);
+        retract(stem, 14, 1, 64, 2, WEST, false);
+        extend(stem, 4, -3, 64, -2, EAST, true);
+        retract(stem, 16, -3, 64, -2, EAST, true);
+        l.add(stem);
+        // Chorus plants on end stone beside the path; concrete powder next to water.
+        Scenario chorus = piston("shape_update_chorus_powder").block(-3, 64, 0, sp, EAST).block(-2, 64, 0, L.STONE, 0)
+                .block(-1, 63, 1, k0 + 13, 0).block(-1, 64, 1, k0 + 12, 0).block(-1, 65, 1, k0 + 12, 0)
+                .block(-1, 64, -1, k0 + 14, 0).block(-1, 64, -2, k0 + 15, 0).block(0, 64, -1, k0 + 14, 0)
+                .block(-1, 64, 0, L.AIR, 0).block(0, 64, 0, L.AIR, 0)
+                .block(2, 64, -2, pi, WEST).block(1, 64, -2, k0 + 14, 0).block(0, 64, -2, L.AIR, 0)
+                .desc("a stone moves past chorus plants and concrete powder by water; a piston pushes powder into the water's side")
+                .spawn(3.5, 64, 3.5, 0, 0).run(3, 0).run(30, 0);
+        chorus.block(-1, 64, -2, k0 + 15, 0);
+        extend(chorus, 3, -3, 64, 0, EAST, true);
+        retract(chorus, 14, -3, 64, 0, EAST, true);
+        extend(chorus, 6, 2, 64, -2, WEST, false);
+        l.add(chorus);
     }
 
     /**

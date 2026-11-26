@@ -356,7 +356,7 @@ final class PlaceDump {
         m.invoke(target);
     }
 
-    private static String body(Packet<?> p) {
+    static String body(Packet<?> p) {
         PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
         try {
             p.write(buf);

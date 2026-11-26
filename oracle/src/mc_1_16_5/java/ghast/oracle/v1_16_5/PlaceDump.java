@@ -130,9 +130,9 @@ final class PlaceDump {
         "diamond_sword", "bow", "shield", "elytra", "iron_chestplate", "totem_of_undying", "experience_bottle",
     };
 
-    private static GameRenderer renderer;
-    private static Method doItemUse;
-    private static Method syncSelectedSlot;
+    static GameRenderer renderer;
+    static Method doItemUse;
+    static Method syncSelectedSlot;
 
     static void cases(long seed, int count, Consumer<String> sink) {
         Harness.init();
@@ -140,6 +140,19 @@ final class PlaceDump {
         sc.fill(-4, 63, -3, 4, 63, 7, States.id("minecraft:stone"), 0);
         Harness.Run run = new Harness.Run(sc);
         MinecraftClient c = MinecraftClient.getInstance();
+        prepare(c);
+        PlaceDump.facts(sink);
+        for (int i = 0; i < count; i++) {
+            sink.accept(one(run, c, new Rng(seed * 1_000_117L + i + 11), i));
+        }
+        run.player.input.sneaking = false;
+        run.player.setPose(EntityPose.STANDING);
+        run.player.inventory.offHand.set(0, ItemStack.EMPTY);
+        c.interactionManager.setGameMode(GameMode.SURVIVAL);
+    }
+
+    /** The stub game renderer, the reflected use key and slot sync, the dummy profiler. */
+    static void prepare(MinecraftClient c) {
         if (renderer == null) {
             renderer = Reflect.allocate(GameRenderer.class);
             Reflect.set(GameRenderer.class, renderer, "client", c);
@@ -157,6 +170,19 @@ final class PlaceDump {
         if (c.getProfiler() == null) {
             Reflect.set(MinecraftClient.class, c, "profiler", net.minecraft.util.profiler.DummyProfiler.INSTANCE);
         }
+        // FlowableFluid caches a fluid state's ray shape (items' rays with fluids) the first time
+        // it is asked for, with the height at that position (a full block under the same fluid):
+        // ask for every state once with nothing above, as a client sees most fluids first, so no
+        // case depends on an earlier one
+        for (net.minecraft.fluid.Fluid f : new net.minecraft.fluid.Fluid[] {net.minecraft.fluid.Fluids.WATER,
+                net.minecraft.fluid.Fluids.FLOWING_WATER, net.minecraft.fluid.Fluids.LAVA, net.minecraft.fluid.Fluids.FLOWING_LAVA}) {
+            for (net.minecraft.fluid.FluidState fs : f.getStateManager().getStates()) {
+                fs.getShape(c.world, new BlockPos(0, 120, 0));
+            }
+        }
+    }
+
+    private static void facts(Consumer<String> sink) {
         // facts: per item whether its class has its own use on a block (`useOnBlock`)
         for (Item item : Registry.ITEM) {
             boolean own;
@@ -188,24 +214,17 @@ final class PlaceDump {
                         + "\"}");
             }
         }
-        for (int i = 0; i < count; i++) {
-            sink.accept(one(run, c, new Rng(seed * 1_000_117L + i + 11), i));
-        }
-        run.player.input.sneaking = false;
-        run.player.setPose(EntityPose.STANDING);
-        run.player.inventory.offHand.set(0, ItemStack.EMPTY);
-        c.interactionManager.setGameMode(GameMode.SURVIVAL);
     }
 
-    private static String pick(Rng r, String[] a) {
+    static String pick(Rng r, String[] a) {
         return a[r.nextInt(a.length)];
     }
 
-    private static int state(String spec) {
+    static int state(String spec) {
         return States.id(spec.contains(":") ? spec : "minecraft:" + spec);
     }
 
-    private static void set(Harness.Run run, int x, int y, int z, int id) {
+    static void set(Harness.Run run, int x, int y, int z, int id) {
         WorldChunk chunk = run.world.getChunk(x >> 4, z >> 4);
         ChunkSection[] sections = chunk.getSectionArray();
         if (sections[y >> 4] == null) {
@@ -214,7 +233,7 @@ final class PlaceDump {
         sections[y >> 4].setBlockState(x & 15, y & 15, z & 15, States.byId(id), false);
     }
 
-    private static Item item(String name) {
+    static Item item(String name) {
         return Registry.ITEM.get(new Identifier("minecraft", name));
     }
 
@@ -394,7 +413,7 @@ final class PlaceDump {
         return b.toString();
     }
 
-    private static int[][] area(Harness.Run run) {
+    static int[][] area(Harness.Run run) {
         int[][] out = new int[9 * 7 * 9][];
         int k = 0;
         for (int x = -4; x <= 4; x++) {
@@ -420,7 +439,7 @@ final class PlaceDump {
         return "?";
     }
 
-        private static String body(Packet<?> p) {
+        static String body(Packet<?> p) {
         PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
         try {
             p.write(buf);
@@ -435,11 +454,11 @@ final class PlaceDump {
         return s.toString();
     }
 
-    private static String f64(double v) {
+    static String f64(double v) {
         return "[" + v + ",\"" + String.format("%016x", Double.doubleToRawLongBits(v)) + "\"]";
     }
 
-    private static String f32(float v) {
+    static String f32(float v) {
         return "[" + v + ",\"" + String.format("%08x", Float.floatToRawIntBits(v)) + "\"]";
     }
 }

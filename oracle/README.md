@@ -1528,6 +1528,44 @@ with the 1.8.9 code (same protocol) without an oracle check.
 - A scale change rebuilds the box at the end of the tick that applied the attributes packet
   (`refreshDirtyAttributes` in `LivingEntity.tick`), from the position.
 
+### 26.x pistons (`pistons.jsonl.gz`, `piston_facts`, `piston_entities`, `piston_shapes`, `moving_shapes`)
+
+`Pistons.java` (shared harness, 26.1 and 26.2). Block-event, block-update and set-time packets go
+through their stream codecs and the real `ClientPacketListener`; the client runs
+`PistonBaseBlock.triggerEvent` on the block in its own level (real `PistonStructureResolver`,
+`PistonMovingBlockEntity`s, shape updates through the level's neighbour updater). After
+`tickEntities` each tick runs `Level.tickBlockEntities()` and `ClientLevel.tick`'s game-time step.
+
+- Faked: level events draw nothing (break particles and sounds of what a push destroys); a set-time
+  packet sets the level's game time (the handler's telemetry and clock parts do not touch movement);
+  of `ClientLevel.tick` only the game-time step runs.
+- Header `setup.ext.pistons.watch`: the region whose block changes are recorded. Tick records add
+  `pistons.moving` (live piston block entities in ticking order: `pos`, `pushed` state id,
+  `facing`, `extending`, `source`, `progress`, `last_progress`, `hold` = `deathTicks`) and
+  `pistons.changes` (`[x, y, z, state]` of watched blocks changed during the tick). Cases with other
+  entities add `entities_mid` (each other entity when the block entities start: position, box,
+  ground flag, step height, collidable, pushable, push reaction, entity section, authoritative),
+  `query` (`Level.getEntities` order at that moment, the player is id 1) and `player_section`;
+  the `entities` list (Ext) gives every entity's box after the whole tick.
+- Events: `block_action` (`pos`, `action` 0 extend / 1 retract / 2 retract without pulling,
+  `data` facing, `block` registry id), `block_change` (`pos`, `raw` state id), `world_time`.
+- 106 hand cases (pushes in every direction, sticky pulls, fast retracts, slime launches, honey
+  drag, cobwebs, two pistons in one tick, set-time packets mid-push, 18 non-full blocks pushed
+  sideways and up, the shape-update cases of 1.16.5 with 26.x states, six cases with mobs, boats,
+  shulkers, armor stands and minecarts) and 100 driven fuzz cases (`_pi`: 1-4 pistons aimed at the
+  player's cells, a palette with slime and honey, a quarter with non-full blocks, half with 1-3
+  other entities; the driver sends extends / retracts, echo updates, set-time packets and foreign
+  block updates in lockstep with the client level). `pistons-fuzz --seed N --count N --ticks N`
+  writes cache sets (`cache/<mc>/fuzz-pistons`).
+- `piston_facts` per block: push reaction, destroy time -1, block entity, the class declaring
+  `updateShape`, the connection tags (`#walls`, `#fences`, `#wooden_fences`,
+  `#wall_post_override`, `Block.isExceptionForConnection`, `#snow`). `piston_entities` per entity
+  type (a fresh client instance): step height, push reaction, `isPushable`, `canBeCollidedWith`,
+  attached to a block, living. `piston_shapes`: `PistonMovingBlockEntity.getCollisionShape` of the
+  piston's own parts (head, base, sticky base; every facing; progress 0 / 0.5 / 1);
+  `moving_shapes`: the same for every distinct movable multi-box shape (extending or retracting).
+  26.2 dumps the same shapes as 26.1.
+
 ## 26.2 (fifth version, protocol 776)
 
 Run with `MC=26.2` (`versions/26.2.properties`: the unobfuscated 26.2 client jar, Java 25). Output:

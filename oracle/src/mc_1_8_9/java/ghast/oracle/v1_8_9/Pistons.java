@@ -66,8 +66,14 @@ final class Pistons {
     }
 
     static Setup of(Scenario sc) {
-        return sc.versionSetup instanceof Setup s ? s : null;
+        return sc.versionSetup instanceof Setup s ? s : WITH_COMBAT.get(sc);
     }
+
+    /**
+     * Piston setups of combat cases ({@link PistonEntities}: other entities, the crosshair and the
+     * attack key around moving pistons), whose version setup is the combat one.
+     */
+    static final java.util.Map<Scenario, Setup> WITH_COMBAT = new java.util.WeakHashMap<>();
 
     /** Block-action packet for a piston at a position: type 0 extend, 1 retract, data = facing. */
     record BlockAction(int x, int y, int z, int type, int data, int block) implements Scenario.VersionEvent {}
@@ -154,6 +160,10 @@ final class Pistons {
             return;
         }
         rayHeadYaw = run.player.headYaw;
+        if (Combat.of(run.sc) != null) {
+            // The combat key handling already ran GameRenderer.updateTargetedEntity (this ray).
+            return;
+        }
         run.player.rayTrace(net.minecraft.client.MinecraftClient.getInstance().interactionManager.getReachDistance(), 1.0F);
     }
 
@@ -162,10 +172,22 @@ final class Pistons {
 
     /** After the player's setup: the world snapshot changes are recorded against. */
     static void setup(Harness.Run run) {
+        if (Combat.of(run.sc) != null) {
+            // A fresh client's block breaking (the interaction manager is shared by the cases:
+            // a break that finished in an earlier case left its 5-tick cooldown).
+            Class<?> m = net.minecraft.client.network.ClientPlayerInteractionManager.class;
+            Object im = net.minecraft.client.MinecraftClient.getInstance().interactionManager;
+            Reflect.set(m, im, "blockBreakingCooldown", 0);
+            Reflect.set(m, im, "breakingBlock", false);
+            Reflect.set(m, im, "currentBreakingProgress", 0.0F);
+            Reflect.set(m, im, "blockBreakingSoundCooldown", 0.0F);
+        }
         if (of(run.sc) != null) {
             // LivingEntity's constructor draws the head yaw from Math.random (unseeded); the first
             // tick's crosshair ray would use it. Faked: the head starts at the spawn yaw.
             run.player.headYaw = run.player.yaw;
+            // Tick 0's record: this case's head yaw (not the last case's ray).
+            rayHeadYaw = run.player.headYaw;
         }
         snapshot = of(run.sc) == null ? null : snapshot(run);
         if (of(run.sc) != null && of(run.sc).driver != null) {
@@ -311,6 +333,29 @@ final class Pistons {
         }
         snapshot = now;
         j.endArray();
+        if (Combat.of(run.sc) != null) {
+            // The crosshair's block hit of this tick (position, side, the state there now).
+            net.minecraft.util.hit.BlockHitResult r = net.minecraft.client.MinecraftClient.getInstance().result;
+            if (r != null && r.type == net.minecraft.util.hit.BlockHitResult.Type.BLOCK) {
+                BlockPos bp = r.getBlockPos();
+                j.key("target").beginArray().value(bp.getX()).value(bp.getY()).value(bp.getZ())
+                        .value(r.direction.getId()).value(raw(run, bp.getX(), bp.getY(), bp.getZ())).endArray();
+            }
+            // The other entities after the tick: box, ground and web state, and the chunk entity
+            // section they are filed in (chunk x, section y, chunk z).
+            j.key("others").beginArray();
+            for (Object o : run.world.loadedEntities) {
+                net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) o;
+                if (e == run.player) {
+                    continue;
+                }
+                net.minecraft.util.math.Box b = e.getBoundingBox();
+                j.beginArray().value(e.getEntityId()).f64(b.minX).f64(b.minY).f64(b.minZ).f64(b.maxX).f64(b.maxY).f64(b.maxZ)
+                        .value(e.onGround).value(Reflect.getBoolean(net.minecraft.entity.Entity.class, e, "inWeb"))
+                        .value(e.chunkX).value(e.chunkY).value(e.chunkZ).endArray();
+            }
+            j.endArray();
+        }
         j.endObject();
     }
 
@@ -346,7 +391,8 @@ final class Pistons {
 
     /** The header's {@code setup.ext} of a piston case: the watched region. */
     static void header(Json j, Scenario sc) {
-        if (of(sc) == null) {
+        if (of(sc) == null || Combat.of(sc) != null) {
+            // A combat case writes its own ext (the watched region is the default one).
             return;
         }
         j.key("ext").beginObject().key("pistons").beginObject();
@@ -387,7 +433,7 @@ final class Pistons {
 
     // ---- cases ------------------------------------------------------------------------------------
 
-    private static void addEvent(Scenario sc, int tick, Scenario.Event e) {
+    static void addEvent(Scenario sc, int tick, Scenario.Event e) {
         Scenario.Tick tk = sc.ticks.get(tick);
         List<Scenario.Event> events = new ArrayList<>(tk.events());
         events.add(e);
@@ -400,11 +446,11 @@ final class Pistons {
         return sc;
     }
 
-    private static void extend(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
+    static void extend(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
         addEvent(sc, tick, new BlockAction(x, y, z, 0, facing, sticky ? STICKY_PISTON : Blocks.PISTON));
     }
 
-    private static void retract(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
+    static void retract(Scenario sc, int tick, int x, int y, int z, int facing, boolean sticky) {
         int block = sticky ? STICKY_PISTON : Blocks.PISTON;
         addEvent(sc, tick, new BlockChange(x, y, z, block << 4 | facing));
         addEvent(sc, tick, new BlockAction(x, y, z, 1, facing, block));

@@ -108,6 +108,22 @@ public final class Main {
                     run(Fuzz.withTeleports(GOLDEN_FUZZ_SEED, i, GOLDEN_FUZZ_TICKS), sink);
                 }
             });
+            case "pistons" -> Io.write(a.path("--out", golden.resolve("pistons.jsonl.gz")), sink -> runAll(Pistons.golden(), sink));
+            case "piston-facts" -> Io.write(a.path("--out", golden.resolve("piston_facts.jsonl.gz")), Pistons::facts);
+            case "piston-entities" -> Io.write(a.path("--out", golden.resolve("piston_entities.jsonl.gz")), Pistons::entityFacts);
+            case "piston-shapes" -> Io.write(a.path("--out", golden.resolve("piston_shapes.jsonl.gz")), Pistons::shapes);
+            case "moving-shapes" -> Io.write(a.path("--out", golden.resolve("moving_shapes.jsonl.gz")), Pistons::movingShapes);
+            case "pistons-fuzz" -> {
+                long seed = a.lng("--seed", 1);
+                int count = (int) a.lng("--count", 100);
+                int ticks = (int) a.lng("--ticks", 100);
+                Path out = a.path("--out", Path.of("cache", VERSION, "fuzz-pistons", "pistons_s" + seed + ".jsonl.gz"));
+                Io.write(out, sink -> {
+                    for (int i = 0; i < count; i++) {
+                        run(Pistons.fuzz(seed, i, ticks), sink);
+                    }
+                });
+            }
             case "list" -> {
                 for (Scenario sc : Scenarios.all()) {
                     System.out.println(sc.name + "\t" + sc.ticks.size() + "\t" + sc.description);
@@ -149,6 +165,9 @@ public final class Main {
                   rays [--seed N] [--worlds N] [--rays N] [--out FILE]  crosshair picks in random worlds
                   elytra [--out FILE]                  movement mechanics beyond the plain player (cases + golden fuzz)
                   ext-fuzz --mechanic M [--seed N] [--count N] [--ticks N] [--out FILE]  randomized cases of one mechanic
+                  pistons [--out FILE]                 pistons around the player (hand cases + golden fuzz)
+                  pistons-fuzz [--seed N] [--count N] [--ticks N] [--out FILE]  randomized driven piston cases
+                  piston-facts | piston-entities | piston-shapes | moving-shapes [--out FILE]  what the client's pistons read of blocks / entities; moving shapes
                   list | selftest | compare DIR_A DIR_B
                 """.formatted(VERSION));
     }
@@ -187,6 +206,11 @@ public final class Main {
         });
         Io.write(dir.resolve("joins.jsonl.gz"), sink -> runAll(Scenarios26.joins(), sink));
         ExtCases.writeGolden(dir);
+        Io.write(dir.resolve("pistons.jsonl.gz"), sink -> runAll(Pistons.golden(), sink));
+        Io.write(dir.resolve("piston_facts.jsonl.gz"), Pistons::facts);
+        Io.write(dir.resolve("piston_entities.jsonl.gz"), Pistons::entityFacts);
+        Io.write(dir.resolve("piston_shapes.jsonl.gz"), Pistons::shapes);
+        Io.write(dir.resolve("moving_shapes.jsonl.gz"), Pistons::movingShapes);
         Io.write(dir.resolve("collision_shapes.jsonl.gz"), CollisionDump::lines);
         Io.write(dir.resolve("collision_shapes_far.jsonl.gz"), CollisionDump::farLines);
         Io.write(dir.resolve("voxel_shapes.jsonl.gz"), Main::voxels);
@@ -248,7 +272,8 @@ public final class Main {
         Harness.Run run = new Harness.Run(sc);
         sink.accept(Recorder.header(sc, run, VERSION));
         sink.accept(Recorder.tick(run, null));
-        for (Scenario.Tick t : sc.ticks) {
+        for (int i = 0; i < sc.ticks.size(); i++) {
+            Scenario.Tick t = Pistons.drive(run, i, sc.ticks.get(i));
             run.step(t);
             sink.accept(Recorder.tick(run, t));
         }
@@ -279,6 +304,7 @@ public final class Main {
         for (String m : ExtCases.MECHANICS) {
             all.addAll(ExtCases.golden(m));
         }
+        all.addAll(Pistons.golden());
         List<List<String>> forward = new ArrayList<>();
         for (Scenario sc : all) {
             forward.add(run(sc));
@@ -304,6 +330,7 @@ public final class Main {
         for (String m : ExtCases.MECHANICS) {
             replayFiles.add(m + ".jsonl.gz");
         }
+        replayFiles.add("pistons.jsonl.gz");
         for (String f : replayFiles) {
             Path replayed = base.resolve("replayed-" + f);
             Io.write(replayed, sink -> ScenarioReader.read(a.resolve(f), sc -> run(sc, sink)));

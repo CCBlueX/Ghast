@@ -72,6 +72,7 @@ public final class Main {
             case "pistons" -> Io.write(a.path("--out", golden.resolve("pistons.jsonl.gz")), sink -> runAll(Pistons.golden(), sink));
             case "piston-facts" -> Io.write(a.path("--out", golden.resolve("piston_facts.jsonl.gz")), Pistons::facts);
             case "piston-shapes" -> Io.write(a.path("--out", golden.resolve("piston_shapes.jsonl.gz")), Pistons::shapes);
+            case "moving-shapes" -> Io.write(a.path("--out", golden.resolve("moving_shapes.jsonl.gz")), Pistons::movingShapes);
             case "boxes" -> Io.write(a.path("--out", golden.resolve("collision_shapes.jsonl.gz")), sink -> CollisionDump.lines(sink));
             case "boxes-far" -> Io.write(a.path("--out", golden.resolve("collision_shapes_far.jsonl.gz")), sink -> CollisionDump.farLines(sink));
             case "voxels" -> Io.write(a.path("--out", golden.resolve("voxel_shapes.jsonl.gz")), Main::voxels);
@@ -104,6 +105,11 @@ public final class Main {
                 long seed = a.lng("--seed", 1);
                 int count = (int) a.lng("--count", PlaceDump.CASES);
                 Io.write(a.path("--out", golden.resolve("place.jsonl.gz")), sink -> PlaceDump.cases(seed, count, sink));
+            }
+            case "air-use" -> {
+                long seed = a.lng("--seed", 1);
+                int count = (int) a.lng("--count", AirUseDump.CASES);
+                Io.write(a.path("--out", golden.resolve("air_use.jsonl.gz")), sink -> AirUseDump.cases(seed, count, sink));
             }
             case "creative-clicks" -> {
                 long seed = a.lng("--seed", 1);
@@ -152,6 +158,7 @@ public final class Main {
                   voxels [--out FILE]                  voxel grids of every collision shape + per-state facts
                   entity-sizes [--out FILE]            dimensions / eye heights of every entity type, poses, variants
                   item-attacks [--out FILE]            attack attribute modifiers of every item (held in the main hand)
+                  air-use [--seed N] [--count N] [--out FILE]  item uses in the air (buckets, boats, bows, food...) through the real use key
                   place [--seed N] [--count N] [--out FILE]  right clicks on blocks through the real use key
                   creative-clicks [--seed N] [--count N] [--out FILE]  creative inventory screen, pick block, saved toolbars, creative window clicks
                   selection [--out FILE]               outline / raycast shapes of every block state
@@ -191,6 +198,7 @@ public final class Main {
         Io.write(dir.resolve("pistons.jsonl.gz"), sink -> runAll(Pistons.golden(), sink));
         Io.write(dir.resolve("piston_facts.jsonl.gz"), Pistons::facts);
         Io.write(dir.resolve("piston_shapes.jsonl.gz"), Pistons::shapes);
+        Io.write(dir.resolve("moving_shapes.jsonl.gz"), Pistons::movingShapes);
         Io.write(dir.resolve("attacks.jsonl.gz"), sink -> runAll(Combat.attackGolden(), sink));
         Io.write(dir.resolve("item_use.jsonl.gz"), sink -> runAll(Combat.useGolden(), sink));
         Io.write(dir.resolve("interp.jsonl.gz"), sink -> InterpDump.lines(1, sink));
@@ -200,6 +208,7 @@ public final class Main {
         Io.write(dir.resolve("entity_sizes.jsonl.gz"), EntitySizeDump::lines);
         Io.write(dir.resolve("item_attacks.jsonl.gz"), ItemAttackDump::lines);
         Io.write(dir.resolve("place.jsonl.gz"), sink -> PlaceDump.cases(1, PlaceDump.CASES, sink));
+        Io.write(dir.resolve("air_use.jsonl.gz"), sink -> AirUseDump.cases(1, AirUseDump.CASES, sink));
         Io.write(dir.resolve("selection_shapes.jsonl.gz"), Main::selection);
         Io.write(dir.resolve("dig_facts.jsonl.gz"), DigDump::facts);
         Io.write(dir.resolve("dig.jsonl.gz"), sink -> dig(1, DigDump.CASES, sink));

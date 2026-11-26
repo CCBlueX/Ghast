@@ -61,6 +61,8 @@ final class Ext {
          * empty: tick records then list every other entity ({@code entities}).
          */
         List<Spawn> entities;
+        /** A piston case ({@link Pistons}): non-null; header key {@code pistons}. */
+        Pistons.Config pistons;
     }
 
     static Setup setup(Scenario sc) {
@@ -192,6 +194,7 @@ final class Ext {
         ORDER.clear();
         QUERY_ORDER.clear();
         Setup s = of(run.sc);
+        Pistons.setup(run);
         if (s != null && s.fallFlying) {
             sharedFlags(run, 0x80, 0);
         }
@@ -253,14 +256,17 @@ final class Ext {
     /** {@code ClientLevel.tick}'s border step (after the entities in {@code Minecraft.tick}). */
     static void afterEntities(Harness.Run run) {
         Setup s = of(run.sc);
-        if (s != null && s.border) {
-            run.level.getWorldBorder().tick();
-        }
+        Pistons.afterEntities(run, () -> {
+            if (s != null && s.border) {
+                run.level.getWorldBorder().tick();
+            }
+        });
     }
 
     /** The {@code entities} of a tick record: every other ticking entity in tick order (cases with entities). */
     static void tickRecord(Json j, Harness.Run run) {
         Setup s = of(run.sc);
+        Pistons.tickRecord(j, run);
         if (s == null || s.entities == null) {
             return;
         }
@@ -340,6 +346,9 @@ final class Ext {
     }
 
     static void apply(Harness.Run run, Scenario.VersionEvent e) {
+        if (Pistons.apply(run, e)) {
+            return;
+        }
         if (e instanceof SharedFlags f) {
             sharedFlags(run, f.set(), f.clear());
         } else if (e instanceof LivingFlags f) {
@@ -496,10 +505,14 @@ final class Ext {
             }
             j.endArray();
         }
+        Pistons.header(j, sc);
         j.endObject();
     }
 
     static void event(Json j, Scenario.VersionEvent e) {
+        if (Pistons.event(j, e)) {
+            return;
+        }
         if (e instanceof SharedFlags f) {
             j.field("type", "shared_flags").field("set", f.set()).field("clear", f.clear());
         } else if (e instanceof LivingFlags f) {
@@ -580,10 +593,15 @@ final class Ext {
                 st.entities.add(readSpawn(e.getAsJsonObject()));
             }
         }
+        Pistons.readHeader(x, st);
     }
 
     /** An event this class knows, or null. */
     static Scenario.VersionEvent readEvent(JsonObject ev) {
+        Scenario.VersionEvent piston = Pistons.read(ev);
+        if (piston != null) {
+            return piston;
+        }
         return switch (ev.get("type").getAsString()) {
             case "shared_flags" -> new SharedFlags(ev.get("set").getAsInt(), ev.get("clear").getAsInt());
             case "living_flags" -> new LivingFlags(ev.get("set").getAsInt(), ev.get("clear").getAsInt());

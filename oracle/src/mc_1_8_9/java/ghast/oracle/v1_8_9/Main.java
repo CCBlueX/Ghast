@@ -56,11 +56,12 @@ public final class Main {
                 boolean pistons = Boolean.parseBoolean(a.str("--pistons", "false"));
                 boolean attacks = Boolean.parseBoolean(a.str("--attacks", "false"));
                 boolean uses = Boolean.parseBoolean(a.str("--uses", "false"));
+                boolean pistonEntities = Boolean.parseBoolean(a.str("--piston-entities", "false"));
                 Path out = a.path("--out", Path.of("cache", VERSION, "fuzz", "fuzz-seed" + seed + "-n" + count + ".jsonl.gz"));
                 // Streamed: cases are generated and written one at a time (millions of ticks fit).
                 write(out, sink -> {
                     for (int i = 0; i < count; i++) {
-                        run(attacks ? Combat.attackFuzz(seed, i, ticks) : uses ? Combat.useFuzz(seed, i, ticks)
+                        run(pistonEntities ? PistonEntities.fuzz(seed, i, ticks) : attacks ? Combat.attackFuzz(seed, i, ticks) : uses ? Combat.useFuzz(seed, i, ticks)
                                 : pistons ? Pistons.fuzz(seed, i, ticks) : minecarts ? Boats.cartFuzz(seed, i, ticks) : boats ? Boats.fuzz(seed, i, ticks) : edges ? Fuzz.edge(seed, i, ticks)
                                 : extras ? Fuzz.withExtras(seed, i, ticks, useItem) : Fuzz.one(seed, i, ticks, useItem), sink);
                     }
@@ -71,6 +72,8 @@ public final class Main {
             case "attacks" -> write(a.path("--out", golden.resolve("attacks.jsonl.gz")), sink -> runAll(Combat.attackGolden(), sink));
             case "item-use" -> write(a.path("--out", golden.resolve("item_use.jsonl.gz")), sink -> runAll(Combat.useGolden(), sink));
             case "pistons" -> write(a.path("--out", golden.resolve("pistons.jsonl.gz")), sink -> runAll(Pistons.golden(), sink));
+            case "piston-entities" -> write(a.path("--out", golden.resolve("piston_entities.jsonl.gz")),
+                    sink -> runAll(PistonEntities.golden(), sink));
             case "piston-facts" -> write(a.path("--out", golden.resolve("piston_facts.jsonl.gz")), Pistons::facts);
             case "boxes" -> {
                 Path out = a.path("--out", golden.resolve("collision_boxes.jsonl.gz"));
@@ -143,6 +146,11 @@ public final class Main {
                 int count = (int) a.lng("--count", PlaceDump.CASES);
                 write(a.path("--out", golden.resolve("place.jsonl.gz")), sink -> PlaceDump.cases(seed, count, sink));
             }
+            case "air-use" -> {
+                long seed = a.lng("--seed", 1);
+                int count = (int) a.lng("--count", AirUseDump.CASES);
+                write(a.path("--out", golden.resolve("air_use.jsonl.gz")), sink -> AirUseDump.cases(seed, count, sink));
+            }
             case "creative-clicks" -> {
                 long seed = a.lng("--seed", GOLDEN_CLICK_SEED);
                 int count = (int) a.lng("--count", CreativeDump.CASES);
@@ -174,6 +182,8 @@ public final class Main {
                                                        fuzz --uses true: Combat.useFuzz
                   pistons [--out FILE]                 pistons moving blocks and the player (cases + golden fuzz);
                                                        fuzz --pistons true: Pistons.fuzz
+                  piston-entities [--out FILE]         pistons moving the other entities, crosshair and attacks
+                                                       (cases + golden fuzz); fuzz --piston-entities true
                   piston-facts [--out FILE]            what the piston handler reads of every block id
                   boxes [--out FILE]                   collision box dump for every block id/meta
                   boxes-far [--out FILE]               the same (alone/settled) at far positions, absolute
@@ -188,6 +198,7 @@ public final class Main {
                   entity-sizes [--out FILE]            width/height/eye height of every entity type + variants
                   item-attacks [--out FILE]            attack attribute modifiers of every item (held in the main hand)
                   place [--seed N] [--count N] [--out FILE]  right clicks on blocks through the real use key
+                  air-use [--seed N] [--count N] [--out FILE]  item uses in the air (buckets, boats, bows, food...) through the real use key
                   creative-clicks [--seed N] [--count N] [--out FILE]  creative inventory screen, pick block, creative window clicks
                   list                                 list hand-written scenarios
                   selftest                             generate everything twice and compare content
@@ -241,9 +252,11 @@ public final class Main {
         write(dir.resolve("entity_sizes.jsonl.gz"), EntitySizeDump::lines);
         write(dir.resolve("item_attacks.jsonl.gz"), ItemAttackDump::lines);
         write(dir.resolve("place.jsonl.gz"), sink -> PlaceDump.cases(1, PlaceDump.CASES, sink));
+        write(dir.resolve("air_use.jsonl.gz"), sink -> AirUseDump.cases(1, AirUseDump.CASES, sink));
         write(dir.resolve("boats.jsonl.gz"), sink -> runAll(Boats.golden(), sink));
         write(dir.resolve("minecarts.jsonl.gz"), sink -> runAll(Boats.cartsGolden(), sink));
         write(dir.resolve("pistons.jsonl.gz"), sink -> runAll(Pistons.golden(), sink));
+        write(dir.resolve("piston_entities.jsonl.gz"), sink -> runAll(PistonEntities.golden(), sink));
         write(dir.resolve("attacks.jsonl.gz"), sink -> runAll(Combat.attackGolden(), sink));
         write(dir.resolve("item_use.jsonl.gz"), sink -> runAll(Combat.useGolden(), sink));
         write(dir.resolve("piston_facts.jsonl.gz"), Pistons::facts);
@@ -358,6 +371,7 @@ public final class Main {
         all.addAll(Boats.golden());
         all.addAll(Boats.cartsGolden());
         all.addAll(Pistons.golden());
+        all.addAll(PistonEntities.golden());
         all.addAll(Combat.attackGolden());
         all.addAll(Combat.useGolden());
         List<List<String>> forward = new ArrayList<>();
