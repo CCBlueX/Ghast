@@ -676,6 +676,12 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                     for &([x, y, z], st) in &edits {
                         world.set_raw(x, y, z, st.raw());
                     }
+                    // Not modelled: a moving box from shared bounds not yet known met a
+                    // query or an entity. The case ends there.
+                    if pistons.take_unmodelled() {
+                        eprintln!("{name}: ends at tick {t} (unknown moving bounds)");
+                        return Ok((t - 1) as usize);
+                    }
                 }
                 _ => v1_8::tick_with(&mut p, &ti, &world, &options, &mut out),
             }

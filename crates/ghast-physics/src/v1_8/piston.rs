@@ -17,7 +17,7 @@
 
 use ghast_data::v1_8::{Block, BlockState};
 
-use super::blocks::{is_valid_pos, state_at};
+use super::blocks::{fence_links, is_valid_pos, pane_links, shape_kind, state_at, wall_links};
 use super::player::{Options, PlayerState, other_push_move, push_move, tick_with_moving};
 use crate::input::{Packets, TickInput};
 use crate::math::{Aabb, BoxOps, sorted_box};
@@ -132,20 +132,230 @@ fn base_box(s: BlockState, head: [f64; 6]) -> Option<[f64; 6]> {
 /// `getCollisionBox(world, pos, state)`, which for most non-full blocks reads bounds the last
 /// collision query or crosshair ray left in the block (or the moving-piston block's state at
 /// `pos`). Exact: pistons, heads (their shared bounds are tracked), blocks without a box, full
-/// cubes, and blocks whose box depends on the state alone (snow layers, soul sand, farmland,
-/// carpets).
+/// cubes, blocks whose box depends on the state alone (snow layers, soul sand, farmland,
+/// carpets), walls (their box comes from the neighbours of the moving position) and the
+/// slabs, trapdoors, stairs, fences and panes whose shared bounds [`Pistons`] follows (a use
+/// while they are not known is reported by [`Pistons::take_unmodelled`]).
 #[must_use]
 pub fn box_is_tracked(s: BlockState) -> bool {
     match s.block().id() {
-        PISTON | STICKY_PISTON | PISTON_HEAD => true,
+        PISTON | STICKY_PISTON | PISTON_HEAD | WALL => true,
         // SnowLayerBlock, SoulSandBlock, FarmlandBlock override getCollisionBox with the state;
         // carpets keep constant bounds.
         78 | 88 | 60 | 171 => true,
+        id if shared_kind(id).is_some() => true,
         _ => {
             let c = s.collision();
             c.boxes.is_empty() || c.is_full_cube()
         }
     }
+}
+
+const WALL: u8 = 139;
+
+/// How a block object's shared bounds change (blocks whose moving box is built from them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SharedKind {
+    /// Slabs and trapdoors: a collision query or a ray leaves the box of the block's own
+    /// state (`SlabBlock.setBoundingBox` / `TrapdoorBlock.setDoorBounds`).
+    Own,
+    /// A query leaves the full cube (its last step); a ray leaves the sub-cube of its last
+    /// pass, which depends on the stairs' facing and half.
+    Stairs,
+    /// Query and ray leave the post plus arms of the fence's connections, 1.0 high.
+    Fence,
+    /// A query leaves the last bar it set; a ray the union of the bars.
+    Pane,
+}
+
+/// The block objects with tracked shared bounds: slot in [`Pistons::shared`] and kind.
+const fn shared_kind(id: u8) -> Option<(usize, SharedKind)> {
+    use SharedKind::{Fence, Own, Pane, Stairs};
+    Some(match id {
+        44 => (0, Own),
+        126 => (1, Own),
+        182 => (2, Own),
+        96 => (3, Own),
+        167 => (4, Own),
+        53 => (5, Stairs),
+        67 => (6, Stairs),
+        108 => (7, Stairs),
+        109 => (8, Stairs),
+        114 => (9, Stairs),
+        128 => (10, Stairs),
+        134 => (11, Stairs),
+        135 => (12, Stairs),
+        136 => (13, Stairs),
+        156 => (14, Stairs),
+        163 => (15, Stairs),
+        164 => (16, Stairs),
+        180 => (17, Stairs),
+        85 => (18, Fence),
+        113 => (19, Fence),
+        188 => (20, Fence),
+        189 => (21, Fence),
+        190 => (22, Fence),
+        191 => (23, Fence),
+        192 => (24, Fence),
+        101 => (25, Pane),
+        102 => (26, Pane),
+        160 => (27, Pane),
+        _ => return None,
+    })
+}
+
+const SHARED_SLOTS: usize = 28;
+
+/// The single box of `s` (its first collision box).
+fn own_box(s: BlockState) -> Option<[f64; 6]> {
+    s.collision()
+        .boxes
+        .first()
+        .map(|b| [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z])
+}
+
+/// The post plus arms of a fence with these connections (north, south, west, east), 1.0 high
+/// (what `FenceBlock.appendCollisionBoxes` and `setBoundingBox` leave).
+fn fence_union([n, s, w, e]: [bool; 4]) -> [f64; 6] {
+    [
+        if w { 0.0 } else { 0.375 },
+        0.0,
+        if n { 0.0 } else { 0.375 },
+        if e { 1.0 } else { 0.625 },
+        1.0,
+        if s { 1.0 } else { 0.625 },
+    ]
+}
+
+/// The bars of a pane with these connections: along X, then along Z (each `None` when not
+/// set): one half towards a single connection on that axis, the whole bar for both or for no
+/// connection at all, nothing when only the other axis connects.
+fn pane_bars([n, s, w, e]: [bool; 4]) -> (Option<[f64; 6]>, Option<[f64; 6]>) {
+    let any = n || s || w || e;
+    let (lo, hi) = (0.4375, 0.5625);
+    let x = if w && e || !any {
+        Some([0.0, 0.0, lo, 1.0, 1.0, hi])
+    } else if w {
+        Some([0.0, 0.0, lo, 0.5, 1.0, hi])
+    } else if e {
+        Some([0.5, 0.0, lo, 1.0, 1.0, hi])
+    } else {
+        None
+    };
+    let z = if n && s || !any {
+        Some([lo, 0.0, 0.0, hi, 1.0, 1.0])
+    } else if n {
+        Some([lo, 0.0, 0.0, hi, 1.0, 0.5])
+    } else if s {
+        Some([lo, 0.0, 0.5, hi, 1.0, 1.0])
+    } else {
+        None
+    };
+    (x, z)
+}
+
+/// The union of a pane's bars (what `PaneBlock.setBoundingBox` leaves, a ray's): towards a
+/// single connection on an axis the bar reaches the far side of the middle bar.
+fn pane_union([n, s, w, e]: [bool; 4]) -> [f64; 6] {
+    let any = n || s || w || e;
+    let (lo, hi) = (0.4375, 0.5625);
+    let span = |a: bool, b: bool| {
+        if (!a || !b) && any {
+            if a {
+                (0.0, hi)
+            } else if b {
+                (lo, 1.0)
+            } else {
+                (lo, hi)
+            }
+        } else {
+            (0.0, 1.0)
+        }
+    };
+    let (x0, x1) = span(w, e);
+    let (z0, z1) = span(n, s);
+    [x0, 0.0, z0, x1, 1.0, z1]
+}
+
+/// The sub-cube a ray leaves in the stairs' bounds: the last of the eight passes that the
+/// stairs' facing and half (`meta`) do not skip.
+fn stairs_ray_bounds(meta: u8) -> [f64; 6] {
+    let last = if meta & 4 != 0 {
+        7
+    } else {
+        // East, west, south, north.
+        [7, 6, 7, 5][usize::from(meta & 3)]
+    };
+    let h = |bit: u8| if last & bit != 0 { 0.5 } else { 0.0 };
+    let (x, y, z) = (h(1), h(4), h(2));
+    [x, y, z, x + 0.5, y + 0.5, z + 0.5]
+}
+
+/// The box of a wall at `pos` from its neighbours there, 1.5 high (`WallBlock.getCollisionBox`
+/// sets its bounds from the neighbours before it builds the box).
+fn wall_bounds<W: BlockView<State = BlockState>>(w: &W, pos: [i32; 3]) -> [f64; 6] {
+    let [n, s, we, e] = wall_links(w, pos[0], pos[1], pos[2]);
+    let mut b = [
+        if we { 0.0 } else { 0.25 },
+        0.0,
+        if n { 0.0 } else { 0.25 },
+        if e { 1.0 } else { 0.75 },
+        1.5,
+        if s { 1.0 } else { 0.75 },
+    ];
+    if n && s && !we && !e {
+        b[0] = 0.3125;
+        b[3] = 0.6875;
+    } else if we && e && !n && !s {
+        b[2] = 0.3125;
+        b[5] = 0.6875;
+    }
+    b
+}
+
+/// What a moving block collides with.
+#[derive(Clone, Copy, Debug)]
+enum Shape {
+    /// Its box.
+    Exact(Aabb),
+    /// Built from shared bounds this model does not know: every box it can be lies inside
+    /// this one.
+    Unknown(Aabb),
+}
+
+/// `b` (block-local) at `pos`, cut back by `progress` on the side the block moves towards.
+fn shrink(b: [f64; 6], pos: [i32; 3], progress: f32, facing: Facing) -> Aabb {
+    let (x, y, z) = (f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
+    let mut v = [x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]];
+    let o = offset(facing);
+    for axis in 0..3 {
+        // int * float in float, widened.
+        let d = f64::from(o[axis] as f32 * progress);
+        if o[axis] < 0 {
+            v[axis] -= d;
+        } else {
+            v[axis + 3] -= d;
+        }
+    }
+    sorted_box(v[0], v[1], v[2], v[3], v[4], v[5])
+}
+
+/// A box holding [`shrink`] of every block-local box inside the unit cube: on the moving axis
+/// each face lies between the cube's faces, moved or not.
+fn shrink_hull(pos: [i32; 3], progress: f32, facing: Facing) -> Aabb {
+    let p = [f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2])];
+    let o = offset(facing);
+    let mut lo = p;
+    let mut hi = [p[0] + 1.0, p[1] + 1.0, p[2] + 1.0];
+    for axis in 0..3 {
+        if o[axis] != 0 {
+            let d = f64::from(o[axis] as f32 * progress);
+            let (a, b) = (p[axis] - d, (p[axis] + 1.0) - d);
+            lo[axis] = lo[axis].min(a).min(b);
+            hi[axis] = hi[axis].max(a).max(b);
+        }
+    }
+    Aabb::new(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2])
 }
 
 /// `PistonExtensionBlock.getCollisionBox(world, pos, state, progress, direction)`.
@@ -160,19 +370,7 @@ fn shrunk_box(
         return None;
     }
     let b = base_box(s, head)?;
-    let (x, y, z) = (f64::from(pos[0]), f64::from(pos[1]), f64::from(pos[2]));
-    let mut v = [x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]];
-    let o = offset(facing);
-    for axis in 0..3 {
-        // int * float in float, widened.
-        let d = f64::from(o[axis] as f32 * progress);
-        if o[axis] < 0 {
-            v[axis] -= d;
-        } else {
-            v[axis + 3] -= d;
-        }
-    }
-    Some(sorted_box(v[0], v[1], v[2], v[3], v[4], v[5]))
+    Some(shrink(b, pos, progress, facing))
 }
 
 /// World changes in the order the client makes them: `(position, new state)`.
@@ -197,6 +395,17 @@ pub struct Pistons {
     ray_needed: std::cell::Cell<bool>,
     /// [`Pistons::set_heads_loaded`].
     heads_loaded: std::cell::Cell<bool>,
+    /// The shared bounds of the block objects of [`shared_kind`] (block-local), `None` while
+    /// not known: a fresh model, or vanilla may have changed them on ticks this model did not
+    /// follow ([`Pistons::begin_bounds_tick`]).
+    shared: [std::cell::Cell<Option<[f64; 6]>>; SHARED_SLOTS],
+    /// The player's `ticks_alive` after the last followed tick ([`Pistons::end_bounds_tick`]).
+    bounds_tick: std::cell::Cell<Option<i32>>,
+    /// A collision query met a moving box built from shared bounds that are not known
+    /// (reported by [`Pistons::take_unmodelled`]).
+    bounds_missed: std::cell::Cell<bool>,
+    /// [`Pistons::note_use_ray`].
+    use_ray: std::cell::Cell<bool>,
 }
 
 impl Default for Pistons {
@@ -236,6 +445,10 @@ impl Pistons {
             head_unknown: std::cell::Cell::new(0),
             ray_needed: std::cell::Cell::new(false),
             heads_loaded: std::cell::Cell::new(false),
+            shared: [const { std::cell::Cell::new(None) }; SHARED_SLOTS],
+            bounds_tick: std::cell::Cell::new(None),
+            bounds_missed: std::cell::Cell::new(false),
+            use_ray: std::cell::Cell::new(false),
         }
     }
 
@@ -319,12 +532,24 @@ impl Pistons {
             if s.block().id() == PISTON_HEAD && s.meta() & 7 <= 5 {
                 last = Some(s.meta() & 7);
             }
+            self.rayed(world, p, s);
             crate::pick::v1_8::shape(world, p, false)
         });
         if let Some(f) = last {
             self.head.set(f);
             self.head_unknown.set(0);
         }
+        if self.use_ray.take() {
+            self.forget_shared_bounds();
+        }
+    }
+
+    /// The player used an item this tick whose use may trace a ray of its own (buckets, boats,
+    /// bottles, lily pads; `Item.onItemRightClick`), after the crosshair ray and before the
+    /// player's move: the next [`Pistons::crosshair`] forgets the shared bounds of slabs,
+    /// trapdoors, stairs, fences and panes once it has traced.
+    pub fn note_use_ray(&self) {
+        self.use_ray.set(true);
     }
 
     /// The head bounds' history since the last [`Pistons::crosshair`] is not known (ticks
@@ -367,7 +592,141 @@ impl Pistons {
     /// ([`PistonEntity::followed`]: boats, minecarts, riders, ...): vanilla moved it, this model
     /// did not.
     pub fn take_unmodelled(&mut self) -> bool {
-        std::mem::take(&mut self.unmodelled)
+        std::mem::take(&mut self.unmodelled) | self.bounds_missed.take()
+    }
+
+    /// A tick this model follows begins (the crosshair ray, the player's move with the moving
+    /// blocks, the blocks' tick), at the player's `ticks_alive` before it. Unless the last
+    /// followed tick ended right before ([`Pistons::end_bounds_tick`]), vanilla's collision
+    /// queries and rays since may have changed the shared bounds of slabs, trapdoors, stairs,
+    /// fences and panes, which are then not known until a query or ray here sets them.
+    pub fn begin_bounds_tick(&self, ticks_alive: i32) {
+        if self.bounds_tick.get() != Some(ticks_alive) {
+            self.forget_shared_bounds();
+        }
+    }
+
+    /// A followed tick ended: the player's `ticks_alive` after it.
+    pub fn end_bounds_tick(&self, ticks_alive: i32) {
+        self.bounds_tick.set(Some(ticks_alive));
+    }
+
+    /// Vanilla may have changed the shared bounds of slabs, trapdoors, stairs, fences and
+    /// panes in ways this model did not follow (another entity's move or ray, a new player).
+    pub fn forget_shared_bounds(&self) {
+        for b in &self.shared {
+            b.set(None);
+        }
+        self.bounds_tick.set(None);
+    }
+
+    /// A collision query met `s` at `(x, y, z)` (`appendCollisionBoxes`): the bounds it leaves
+    /// in the block object.
+    #[inline]
+    pub(super) fn block_queried<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        x: i32,
+        y: i32,
+        z: i32,
+        s: BlockState,
+    ) {
+        let id = s.block().id();
+        let Some((slot, kind)) = shared_kind(id) else {
+            return;
+        };
+        let b = match kind {
+            SharedKind::Own => own_box(s),
+            SharedKind::Stairs => Some(FULL),
+            SharedKind::Fence => Some(fence_union(fence_links(w, x, y, z, shape_kind(id)))),
+            SharedKind::Pane => {
+                let (bx, bz) = pane_bars(pane_links(w, x, y, z));
+                bz.or(bx)
+            }
+        };
+        if b.is_some() {
+            self.shared[slot].set(b);
+        }
+    }
+
+    /// The crosshair ray met `s` at `p` (`Block.rayTrace` sets the bounds from the world first;
+    /// `StairsBlock.rayTrace` runs its passes, the last one's sub-cube stays).
+    fn rayed<W: BlockView<State = BlockState>>(&self, w: &W, p: [i32; 3], s: BlockState) {
+        let id = s.block().id();
+        let Some((slot, kind)) = shared_kind(id) else {
+            return;
+        };
+        let b = match kind {
+            SharedKind::Own => own_box(s),
+            SharedKind::Stairs => Some(stairs_ray_bounds(s.meta())),
+            SharedKind::Fence => Some(fence_union(fence_links(
+                w,
+                p[0],
+                p[1],
+                p[2],
+                shape_kind(id),
+            ))),
+            SharedKind::Pane => Some(pane_union(pane_links(w, p[0], p[1], p[2]))),
+        };
+        if b.is_some() {
+            self.shared[slot].set(b);
+        }
+    }
+
+    /// What the moving block `s` at `pos` collides with at `progress` (`getCollisionBox` of a
+    /// moving-piston block, in `w`).
+    fn shape<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        s: BlockState,
+        pos: [i32; 3],
+        progress: f32,
+        facing: Facing,
+    ) -> Option<Shape> {
+        let id = s.block().id();
+        if id == MOVING_PISTON || s.is_air() {
+            return None;
+        }
+        let b = if id == WALL {
+            wall_bounds(w, pos)
+        } else if let Some((slot, _)) = shared_kind(id) {
+            match self.shared[slot].get() {
+                Some(b) => b,
+                None => return Some(Shape::Unknown(shrink_hull(pos, progress, facing))),
+            }
+        } else {
+            base_box(s, self.head_bounds())?
+        };
+        Some(Shape::Exact(shrink(b, pos, progress, facing)))
+    }
+
+    /// The box the moving block at `(x, y, z)` adds to a collision query with box `query` (in
+    /// `w`, the world the query reads). Built from shared bounds that are not known, a box
+    /// that may meet `query` is reported ([`Pistons::take_unmodelled`]).
+    #[inline]
+    pub(super) fn moving_box_in<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        x: i32,
+        y: i32,
+        z: i32,
+        query: &Aabb,
+    ) -> Option<Aabb> {
+        let m = self.at([x, y, z])?;
+        let f = if m.extending {
+            1.0 - m.last_progress
+        } else {
+            m.last_progress
+        };
+        match self.shape(w, m.pushed, m.pos, f, m.facing)? {
+            Shape::Exact(b) => Some(b),
+            Shape::Unknown(hull) => {
+                if hull.intersects(query) {
+                    self.bounds_missed.set(true);
+                }
+                None
+            }
+        }
     }
 
     /// `true` while the head bounds' history is not known ([`Pistons::forget_head_bounds`]) and
@@ -1238,8 +1597,14 @@ fn push<W: BlockView<State = BlockState>>(
     } else {
         progress - 1.0
     };
-    let Some(bx) = shrunk_box(m.pushed, m.pos, progress, m.facing, pistons.head_bounds()) else {
-        return;
+    let view = Layered { w: world, edits };
+    let bx = match pistons.shape(&view, m.pushed, m.pos, progress, m.facing) {
+        None => return,
+        Some(Shape::Exact(b)) => b,
+        Some(Shape::Unknown(hull)) => {
+            unknown_push(a, pistons, &hull);
+            return;
+        }
     };
     let o = offset(m.facing);
     let slime = m.pushed.block().id() == SLIME && m.extending;
@@ -1248,7 +1613,6 @@ fn push<W: BlockView<State = BlockState>>(
         f64::from(distance * o[1] as f32),
         f64::from(distance * o[2] as f32),
     ];
-    let view = Layered { w: world, edits };
     if m.pushed.block().id() == PISTON_HEAD && pistons.head_unknown.get() != 0 {
         plate_check(a, pistons, m, progress, &bx);
     }
@@ -1270,6 +1634,24 @@ fn push<W: BlockView<State = BlockState>>(
         return;
     }
     push_others(a, &view, options, pistons, &bx, slime, d);
+}
+
+/// A moving block whose box comes from shared bounds that are not known pushes: reported when
+/// an entity it can push meets `hull` (holding every box it can be); none does, it pushes
+/// nothing.
+#[cold]
+#[inline(never)]
+fn unknown_push(a: &Pushes<'_, '_, '_>, pistons: &mut Pistons, hull: &Aabb) {
+    let player =
+        a.p.as_deref()
+            .is_some_and(|p| !p.spectator && p.bb.intersects(hull));
+    let other = a
+        .others
+        .iter()
+        .any(|e| e.moved && search_finds(e.section, hull) && e.bb.intersects(hull));
+    if player || other {
+        pistons.unmodelled = true;
+    }
 }
 
 /// A moving head pushes while its bounds are not known: the push is reported when some plate
@@ -1393,6 +1775,51 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 198);
+    }
+
+    /// Every box the shared bounds of a slab, trapdoor, stairs, fence or pane can hold (their
+    /// states, rays, queries, constructors and item-render bounds), moved like a moving block,
+    /// lies inside [`shrink_hull`]: an unknown moving box missing a query or an entity there
+    /// misses it in every case.
+    #[test]
+    fn shrink_hull_holds_every_shared_box() {
+        let mut cands = vec![
+            FULL,
+            [0.0, 0.0, 0.0, 1.0, 0.5, 1.0],
+            [0.0, 0.5, 0.0, 1.0, 1.0, 1.0],
+            [0.0, 0.40625, 0.0, 1.0, 0.59375, 1.0],
+        ];
+        for t in 0..16u16 {
+            cands.extend(own_box(BlockState::from_raw_vanilla(96 << 4 | t)));
+        }
+        cands.extend((0..8).map(stairs_ray_bounds));
+        for c in 0..16u8 {
+            let l = [c & 1 != 0, c & 2 != 0, c & 4 != 0, c & 8 != 0];
+            cands.push(fence_union(l));
+            cands.push(pane_union(l));
+            let (x, z) = pane_bars(l);
+            cands.extend(x);
+            cands.extend(z);
+        }
+        for pos in [[0, 64, 0], [-3, 70, 5], [7, 1, -9]] {
+            for facing in 0..6 {
+                for p in [-1.0f32, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0] {
+                    let h = shrink_hull(pos, p, facing);
+                    for c in &cands {
+                        let b = shrink(*c, pos, p, facing);
+                        assert!(
+                            h.min_x <= b.min_x
+                                && h.min_y <= b.min_y
+                                && h.min_z <= b.min_z
+                                && b.max_x <= h.max_x
+                                && b.max_y <= h.max_y
+                                && b.max_z <= h.max_z,
+                            "{c:?} at {pos:?} facing {facing} progress {p}: {b:?} outside {h:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

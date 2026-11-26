@@ -531,14 +531,33 @@ trait Mode {
     }
     /// Moving-piston blocks collide with their block entity's box ([`Moving`]).
     const MOVING: bool = false;
-    /// The box of the moving block at a moving-piston block position.
+    /// The box the moving block at a moving-piston block position adds to a query with box
+    /// `query` in `w`.
     #[inline(always)]
-    fn moving_box(&self, _x: i32, _y: i32, _z: i32) -> Option<Aabb> {
+    fn moving_box<W: BlockView<State = BlockState>>(
+        &self,
+        _w: &W,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+        _query: &Aabb,
+    ) -> Option<Aabb> {
         None
     }
     /// A collision query met a piston head.
     #[inline(always)]
     fn head_queried(&self) {}
+    /// A collision query met block `s` at `(x, y, z)` (the shared bounds it leaves).
+    #[inline(always)]
+    fn block_queried<W: BlockView<State = BlockState>>(
+        &self,
+        _w: &W,
+        _x: i32,
+        _y: i32,
+        _z: i32,
+        _s: BlockState,
+    ) {
+    }
 }
 
 /// The tick while blocks move (pistons).
@@ -552,14 +571,30 @@ impl Mode for Moving<'_> {
         &[]
     }
     #[inline]
-    fn moving_box(&self, x: i32, y: i32, z: i32) -> Option<Aabb> {
-        self.0
-            .at([x, y, z])
-            .and_then(|m| m.collision_box_with(self.0.head_bounds()))
+    fn moving_box<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        x: i32,
+        y: i32,
+        z: i32,
+        query: &Aabb,
+    ) -> Option<Aabb> {
+        self.0.moving_box_in(w, x, y, z, query)
     }
     #[inline]
     fn head_queried(&self) {
         self.0.head_queried();
+    }
+    #[inline]
+    fn block_queried<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        x: i32,
+        y: i32,
+        z: i32,
+        s: BlockState,
+    ) {
+        self.0.block_queried(w, x, y, z, s);
     }
 }
 
@@ -584,14 +619,30 @@ impl Mode for Pushed<'_> {
         self.step
     }
     #[inline]
-    fn moving_box(&self, x: i32, y: i32, z: i32) -> Option<Aabb> {
-        self.pistons
-            .at([x, y, z])
-            .and_then(|m| m.collision_box_with(self.pistons.head_bounds()))
+    fn moving_box<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        x: i32,
+        y: i32,
+        z: i32,
+        query: &Aabb,
+    ) -> Option<Aabb> {
+        self.pistons.moving_box_in(w, x, y, z, query)
     }
     #[inline]
     fn head_queried(&self) {
         self.pistons.head_queried();
+    }
+    #[inline]
+    fn block_queried<W: BlockView<State = BlockState>>(
+        &self,
+        w: &W,
+        x: i32,
+        y: i32,
+        z: i32,
+        s: BlockState,
+    ) {
+        self.pistons.block_queried(w, x, y, z, s);
     }
 }
 
@@ -989,15 +1040,19 @@ impl<W: BlockView<State = BlockState>, M: Mode> Ctx<'_, W, M> {
                     add_collision_boxes(w, x, y, z, s, &mut sink);
                     if M::MOVING {
                         let id = s.block().id();
-                        if id == MOVING_PISTON
-                            && let Some(b) = self.riding.moving_box(x, y, z)
-                        {
-                            sink.add(b);
+                        if id == MOVING_PISTON {
+                            if let Some(b) = self.riding.moving_box(w, x, y, z, &query) {
+                                sink.add(b);
+                            }
                         } else if id == PISTON_HEAD_ID {
                             self.riding.head_queried();
+                        } else {
+                            self.riding.block_queried(w, x, y, z, s);
                         }
                     }
-                    if first_only && !sink.out.is_empty() {
+                    // Vanilla builds the whole list; while blocks move the rest of the scan
+                    // still sets shared bounds.
+                    if first_only && !M::MOVING && !sink.out.is_empty() {
                         break 'scan;
                     }
                 }
