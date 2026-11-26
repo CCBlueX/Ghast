@@ -116,8 +116,11 @@ fn filter_of<V: ClientVersion, S: Sim>(e: &mut Engine<S>, metadata: bool) -> Pac
     } else {
         Interests::ENTITY_TRACKING
     };
+    // GHAST_COMBAT_UNTRACKED=1: the client without entity tracking (the other entities'
+    // records are then not compared; only meaningful for cases without attacks on them).
+    let tracked = std::env::var_os("GHAST_COMBAT_UNTRACKED").is_none();
     e.sim
-        .set_entities(crate::client::entity_config(interests, V::GAME.caps()));
+        .set_entities(crate::client::entity_config(interests, V::GAME.caps()).filter(|_| tracked));
     let mut filter = V::play_filter(interests);
     for id in e.sim.entity_packet_ids() {
         filter.insert(id);
@@ -401,7 +404,8 @@ where
 /// The first entity whose drawn position differs from the oracle's (removed ones skipped).
 fn entities_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
     let list = rec["combat"]["entities"].as_array()?;
-    let view = e.sim.entities();
+    // Not tracked (GHAST_COMBAT_UNTRACKED): nothing to compare.
+    let view = Some(e.sim.entities()?);
     for x in list {
         if x[4].as_bool() == Some(true) {
             continue;
@@ -435,6 +439,17 @@ fn piston_others_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
         let Some(en) = view.get(id) else {
             return Some(format!("entity {id} not tracked"));
         };
+        // Items, orbs and projectiles: the view does not follow their client copies (their drawn
+        // state is the server's).
+        if matches!(
+            en.entity_type(),
+            ghast_entity::EntityType::ExperienceOrb
+                | ghast_entity::EntityType::LegacyObject(
+                    2 | 60 | 61 | 62 | 64 | 65 | 66 | 72 | 73 | 75 | 76 | 90
+                )
+        ) {
+            continue;
+        }
         let got: Vec<u64> = en
             .drawn_bounding_box()
             .map(|b| b.iter().map(|v| v.to_bits()).collect())

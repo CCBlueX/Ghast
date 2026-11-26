@@ -201,6 +201,10 @@ fn replay_file(path: &std::path::Path) -> (usize, usize, Vec<String>) {
             .map(|v| v.as_i64().unwrap() as i32)
             .collect();
         let mut e = Engine::new(opts(GameVersion::V1_8_9), Sim18::new());
+        // GHAST_PISTONS_TRACKED=1: with entity tracking (the cases hold no other entities).
+        if std::env::var_os("GHAST_PISTONS_TRACKED").is_some() {
+            e.sim.set_entities(Some(ghast_entity::Config::default()));
+        }
         e.handle(Inbound::JoinGame(JoinGame {
             entity_id: 1,
             game_mode: if setup["game_mode"] == "spectator" {

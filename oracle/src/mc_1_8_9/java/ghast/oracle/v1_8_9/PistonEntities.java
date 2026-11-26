@@ -230,6 +230,48 @@ final class PistonEntities {
         // would place it on the pig).
         Pistons.extend(fr, 0, -1, 64, 0, EAST, false);
         l.add(fr);
+        // A dropped item at rest on a block: its own move on the client (after the player's, before
+        // the moving blocks') queries that block, which leaves the full cube in the block's shared
+        // bounds where a ray left a plate or a sub-cube; the moving blocks' boxes are built from
+        // those bounds. First piston heads: the crosshair ray passes a static head (one case per
+        // facing: its plate stays in the head bounds) while an item lies on another static head off
+        // the ray (facing up, out of the player's queries) and moving heads push the player.
+        String[] fn = {"down", "up", "north", "south", "west", "east"};
+        for (int f = 0; f < 6; f++) {
+            int[] o = Pistons.OFFSET[f];
+            int hx = 1, hy = 65, hz = 2;
+            Scenario hh = base("piston_entity_item_head_bounds_" + fn[f]).block(hx - o[0], hy - o[1], hz - o[2], pi, f | 8)
+                    .block(hx, hy, hz, Blocks.PISTON_HEAD, f).block(3, 63, -2, pi, UP | 8).block(3, 64, -2, Blocks.PISTON_HEAD, UP)
+                    .block(0, 63, 0, pi, UP).block(-2, 64, 0, pi, EAST)
+                    .desc("the player looks at a static " + fn[f] + " piston head while an item lies on another one and moving heads push it")
+                    .spawn(0.5, 64, 0.5, -30, 20);
+            // On the up head's plate (its top), out of the head's cell (an item inside it is
+            // pushed out while those bounds are the full cube).
+            combat(hh).setup.add(Combat.spawn("item", 100, 3.5, 65, -1.5, 0));
+            combat(hh).setup.add(Combat.itemData(100, Combat.stack(1, 1, 0)));
+            run(hh, 33, 0, new float[] {-30, 20});
+            Pistons.extend(hh, 3, 0, 63, 0, UP, false);
+            Pistons.extend(hh, 12, -2, 64, 0, EAST, false);
+            Pistons.retract(hh, 20, 0, 63, 0, UP, false);
+            l.add(hh);
+        }
+        // Then stairs the ray passes (their last pass's sub-cube stays) with an item on them, above
+        // a piston that pushes stairs into the player.
+        for (int meta = 0; meta < 5; meta++) {
+            Scenario st = base("piston_entity_item_stairs_" + meta).block(-2, 64, 0, pi, EAST).block(-1, 64, 0, Blocks.OAK_STAIRS, 0)
+                    .block(0, 63, 0, pi, UP).block(-1, 65, 0, Blocks.OAK_STAIRS, meta)
+                    .desc("the crosshair ray passes stairs (meta " + meta + ") an item lies on, above a piston that pushes stairs into the player")
+                    .spawn(0.5, 64, 0.85, 90, 0);
+            // The item lies on the stairs' top step (on their lower half it would be inside the
+            // stairs' cell, pushed out while their bounds are the full cube).
+            double[] at = {meta == 1 ? -0.75 : -0.25, 66, meta == 3 ? 0.25 : 0.75};
+            combat(st).setup.add(Combat.spawn("item", 100, at[0], at[1], at[2], 0));
+            combat(st).setup.add(Combat.itemData(100, Combat.stack(1, 1, 0)));
+            run(st, 3, 0, new float[] {90, 0});
+            run(st, 25, FORWARD, new float[] {90, 0});
+            Pistons.extend(st, 3, -2, 64, 0, EAST, false);
+            l.add(st);
+        }
         return l;
     }
 

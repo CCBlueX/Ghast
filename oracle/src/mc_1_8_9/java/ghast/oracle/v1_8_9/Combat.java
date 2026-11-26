@@ -471,7 +471,7 @@ final class Combat {
     }
 
     /**
-     * A target the server spawns: "player", "zombie", "pig", "boat", "minecart", "armor_stand",
+     * A target the server spawns: "player", "zombie", "pig", "boat", "minecart", "armor_stand", "item",
      * "end_crystal", "painting" / "painting:Title:facing", "item_frame", "leash_knot" (hanging on the
      * block at the position; facing south unless given).
      */
@@ -534,11 +534,14 @@ final class Combat {
             }
             default -> {
                 // "minecart:N": a minecart of kind N (object data; with data the velocity follows).
-                int data = kind.startsWith("minecart:") ? Integer.parseInt(kind.substring(9)) : 0;
-                if (data > 0) {
+                // "item": a dropped item at rest (object data 1, so the zero velocity replaces the
+                // constructor's random one); its stack follows as entity data ({@link #itemData}).
+                int data = kind.startsWith("minecart:") ? Integer.parseInt(kind.substring(9)) : kind.equals("item") ? 1 : 0;
+                if (kind.startsWith("minecart:")) {
                     kind = "minecart";
                 }
                 int type = switch (kind) {
+                    case "item" -> 2;
                     case "boat" -> 1;
                     case "minecart" -> 10;
                     case "armor_stand" -> 78;
@@ -580,6 +583,16 @@ final class Combat {
         PacketByteBuf b = buf();
         b.writeVarInt(ME);
         b.writeByte(0).writeByte(flags).writeByte(0x7f);
+        return new Wire(0x1C, bytes(b));
+    }
+
+    /** A dropped item's stack (entity data index 10, an item stack entry), as servers send it with the spawn. */
+    static Wire itemData(int id, ItemStack stack) {
+        PacketByteBuf b = buf();
+        b.writeVarInt(id);
+        b.writeByte(5 << 5 | 10);
+        b.writeItemStack(stack);
+        b.writeByte(0x7f);
         return new Wire(0x1C, bytes(b));
     }
 
