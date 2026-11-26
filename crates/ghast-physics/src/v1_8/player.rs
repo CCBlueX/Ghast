@@ -389,6 +389,48 @@ pub(super) fn push_move<W: BlockView<State = BlockState>>(
     cx.move_by(d[0], d[1], d[2]);
 }
 
+/// A moving block pushes another entity of the client world (`Entity.move` with its box,
+/// ground and web state, `stepHeight` `step`; `sneaking`: another player's sneak edge guard).
+/// It collides with the blocks (moving ones with their current box) and with `solids` (the
+/// boxes of boats near it). Returns the new box, position, ground and web state.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn other_push_move<W: BlockView<State = BlockState>>(
+    bb: &mut Aabb,
+    pos: &mut [f64; 3],
+    on_ground: &mut bool,
+    in_web: &mut bool,
+    sneaking: bool,
+    step: f32,
+    solids: &[Aabb],
+    world: &W,
+    options: &Options,
+    pistons: &Pistons,
+    d: [f64; 3],
+) {
+    let mut q = PlayerState::new(*pos, 0.0, 0.0);
+    q.bb = *bb;
+    q.on_ground = *on_ground;
+    q.in_web = *in_web;
+    q.input.sneak = sneaking;
+    let mut cx = Ctx {
+        p: &mut q,
+        w: world,
+        border: world.world_border(),
+        boxes: BoxList::new(),
+        history: options.history_shapes,
+        riding: Pushed {
+            pistons,
+            solids,
+            step,
+        },
+    };
+    cx.move_by(d[0], d[1], d[2]);
+    *bb = q.bb;
+    *pos = q.pos;
+    *on_ground = q.on_ground;
+    *in_web = q.in_web;
+}
+
 fn tick_in_mode<W: BlockView<State = BlockState>, M: Mode>(
     p: &mut PlayerState,
     input: &TickInput,
@@ -478,8 +520,15 @@ pub(super) fn tick_rider<W: BlockView<State = BlockState>>(
 trait Mode {
     /// The rider's tick ([`tick_rider`]).
     const RIDE: bool;
+    /// Collision queries add [`Mode::entities`] (the rider's, an entity a piston moves).
+    const SOLIDS: bool = Self::RIDE;
     /// The entity boxes the rider's queries collide with.
     fn entities(&self) -> &[Aabb];
+    /// `stepHeight` of the moving entity.
+    #[inline(always)]
+    fn step_height(&self) -> f32 {
+        STEP_HEIGHT
+    }
     /// Moving-piston blocks collide with their block entity's box ([`Moving`]).
     const MOVING: bool = false;
     /// The box of the moving block at a moving-piston block position.
@@ -511,6 +560,38 @@ impl Mode for Moving<'_> {
     #[inline]
     fn head_queried(&self) {
         self.0.head_queried();
+    }
+}
+
+/// Another entity a moving block pushes ([`other_push_move`]): the moving blocks' boxes, the
+/// solid entities' boxes and its own step height.
+struct Pushed<'a> {
+    pistons: &'a Pistons,
+    solids: &'a [Aabb],
+    step: f32,
+}
+
+impl Mode for Pushed<'_> {
+    const RIDE: bool = false;
+    const SOLIDS: bool = true;
+    const MOVING: bool = true;
+    #[inline(always)]
+    fn entities(&self) -> &[Aabb] {
+        self.solids
+    }
+    #[inline(always)]
+    fn step_height(&self) -> f32 {
+        self.step
+    }
+    #[inline]
+    fn moving_box(&self, x: i32, y: i32, z: i32) -> Option<Aabb> {
+        self.pistons
+            .at([x, y, z])
+            .and_then(|m| m.collision_box_with(self.pistons.head_bounds()))
+    }
+    #[inline]
+    fn head_queried(&self) {
+        self.pistons.head_queried();
     }
 }
 
@@ -929,7 +1010,7 @@ impl<W: BlockView<State = BlockState>, M: Mode> Ctx<'_, W, M> {
                 self.p.outside_world_border = true;
             }
         }
-        if M::RIDE && !(first_only && !self.boxes.is_empty()) {
+        if M::SOLIDS && !(first_only && !self.boxes.is_empty()) {
             // World.doesBoxCollide then adds the entity boxes intersecting the query (1.8 never
             // leaves out the rider's own vehicle).
             for e in self.riding.entities() {
@@ -1005,8 +1086,9 @@ impl<W: BlockView<State = BlockState>, M: Mode> Ctx<'_, W, M> {
         (dx, dy, dz) = (mx, my, mz);
 
         let may_step = self.p.on_ground || (want_y != dy && want_y < 0.0);
-        if may_step && (want_x != dx || want_z != dz) {
-            let up = f64::from(STEP_HEIGHT);
+        let step = self.riding.step_height();
+        if step > 0.0 && may_step && (want_x != dx || want_z != dz) {
+            let up = f64::from(step);
             self.gather(start.stretch(want_x, up, want_z), false);
             let boxes = self.boxes.as_slice();
             // Two ways to step up: rise against the whole horizontal sweep, or rise from the

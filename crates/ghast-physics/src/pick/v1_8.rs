@@ -89,3 +89,29 @@ pub fn pick_target<W: BlockView<State = BlockState>>(
         entities,
     )
 }
+
+/// The reach of an item's own ray (`Item.onHit`, `BoatItem.onStartUse`).
+pub const ITEM_REACH: f64 = 5.0;
+
+/// The ray of an item's use in the air: `Item.onHit(world, player, liquids)` (`World.rayTrace(eye,
+/// eye + look * 5, liquids, !liquids, false)`: with `liquids` it stops at still liquids, without
+/// it passes the blocks that have no collision box, [`crate::v1_8::no_collision_box`]) and
+/// `BoatItem`'s (`rayTrace(eye, end, true)`: still liquids, every block; `solid_only` false).
+/// `look` from the player's own yaw and pitch ([`look_vector`]; not the head yaw). `None` when
+/// nothing is hit.
+pub fn item_ray<W: BlockView<State = BlockState>>(
+    world: &W,
+    eye: [f64; 3],
+    look: [f64; 3],
+    liquids: bool,
+    solid_only: bool,
+) -> Option<BlockHit> {
+    let end = ray_end(eye, look, ITEM_REACH);
+    trace(eye, end, false, |p| {
+        if solid_only && crate::v1_8::no_collision_box_at(world, p[0], p[1], p[2]) {
+            Shape::Skip
+        } else {
+            shape(world, p, liquids)
+        }
+    })
+}

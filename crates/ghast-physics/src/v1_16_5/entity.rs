@@ -140,6 +140,56 @@ pub fn collides(name: &str) -> bool {
     matches!(name, "boat" | "shulker")
 }
 
+/// `stepHeight` of a 1.16.5 entity type (`living`: a `LivingEntity`); pigs and striders (0.5,
+/// set by their first travel) step higher while ridden, which this does not know.
+#[must_use]
+pub fn step_height(name: &str, living: bool) -> f32 {
+    match name {
+        "iron_golem" | "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse"
+        | "llama" | "trader_llama" | "enderman" | "drowned" | "turtle" | "ravager" => 1.0,
+        "pig" | "strider" => 0.5,
+        "armor_stand" => 0.0,
+        _ if living => 0.6,
+        _ => 0.0,
+    }
+}
+
+/// `LivingEntity.isClimbing` at an entity's feet `pos` (not a spectator): a climbable block or
+/// an open trapdoor above a ladder.
+#[must_use]
+pub fn climbing_at<W: BlockView<State = BlockState>>(world: &W, pos: [f64; 3]) -> bool {
+    super::blocks::is_climbable_at(
+        world,
+        crate::math::floor(pos[0]),
+        crate::math::floor(pos[1]),
+        crate::math::floor(pos[2]),
+    )
+}
+
+fn is_minecart(name: &str) -> bool {
+    name == "minecart" || name.ends_with("_minecart")
+}
+
+/// `isPushable` of a 1.16.5 entity type (`living`: a `LivingEntity`). A living entity must also
+/// be alive, not a spectator and not climbing, a horse without passengers: the caller checks
+/// those.
+#[must_use]
+pub fn pushable(name: &str, living: bool) -> bool {
+    match name {
+        "boat" => true,
+        "bat" | "armor_stand" => false,
+        _ if is_minecart(name) => true,
+        _ => living,
+    }
+}
+
+/// `true` when the entity's own moves stop at pushable entities as well as collidable ones
+/// (`BoatEntity.method_30959`: boats and minecarts).
+#[must_use]
+pub fn hits_pushable(name: &str) -> bool {
+    name == "boat" || is_minecart(name)
+}
+
 /// 1.16 `Box.intersects` (strict, positive overlap).
 #[inline]
 fn overlaps(a: &Aabb, b: &Aabb) -> bool {

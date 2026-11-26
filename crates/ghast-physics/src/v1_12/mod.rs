@@ -17,10 +17,10 @@ mod piston;
 mod player;
 mod ray;
 
-pub use boat::{BOAT_HEIGHT, BOAT_WIDTH, Boat, BoatLocation, tick_boat};
+pub use boat::{BOAT_HEIGHT, BOAT_WIDTH, Boat, BoatLocation, boat_item_fits, tick_boat};
 pub use entity::{
-    PushKind, Pusher, blocks_boat, collides, entity_climbing, lily_pads_broken_by_boat, push_by,
-    push_kind,
+    PushKind, Pusher, blocks_boat, collides, entity_climbing, hits_pushable,
+    lily_pads_broken_by_boat, push_by, push_kind, step_height,
 };
 pub use ext::PlayerExt;
 pub use minecart::{MINECART_HEIGHT, MINECART_WIDTH, Minecart, tick_minecart};
@@ -33,8 +33,8 @@ pub use player::{
 /// The 1.12 block state the world view returns (re-exported from `ghast-data`).
 pub use ghast_data::v1_12::BlockState;
 pub use piston::{
-    Edits, Facing, MOVING_PISTON, MovingBlock, Pistons, tick_player_among_pistons,
-    tick_with_pistons,
+    Edits, Facing, MOVING_PISTON, MovingBlock, PistonCarry, PistonEntity, Pistons, PlayerPlace,
+    search_finds, tick_player_among_pistons, tick_with_pistons,
 };
 pub use ray::{RayShape, ray_shape};
 

@@ -17,16 +17,19 @@ mod player;
 mod ray;
 
 pub use blocks::HistoryShapes;
-pub use boat::{BOAT_HEIGHT, BOAT_WIDTH, Boat, JavaTrig, StdTrig, tick_boat, tick_boat_with};
+pub use boat::{
+    BOAT_HEIGHT, BOAT_WIDTH, Boat, JavaTrig, StdTrig, boat_item_fits, tick_boat, tick_boat_with,
+};
 pub use minecart::{MINECART_HEIGHT, MINECART_WIDTH, Minecart, tick_minecart};
 pub use piston::{
-    Edits, Facing, MOVING_PISTON, MovingBlock, Pistons, box_is_tracked, tick_with_pistons,
+    Edits, Facing, MOVING_PISTON, MovingBlock, PistonEntity, Pistons, box_is_tracked, search_finds,
+    tick_player_among_pistons, tick_with_pistons,
 };
 pub use player::{
     Effects, HEIGHT, MovementInput, Options, PlayerState, STEP_HEIGHT, SentState, WIDTH, box_at,
     is_climbing, is_touching_lava, tick, tick_with,
 };
-pub use ray::{RayShape, StairsPasses, ray_shape};
+pub use ray::{RayShape, StairsPasses, no_collision_box, no_collision_box_at, ray_shape};
 
 /// The 1.8 block state the world view returns (re-exported from `ghast-data`).
 pub use ghast_data::v1_8::BlockState;

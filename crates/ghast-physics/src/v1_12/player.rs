@@ -491,6 +491,12 @@ trait Extra {
     fn ext(&mut self) -> &mut PlayerExt;
     /// Moving-piston blocks collide with their block entity's boxes ([`PistonCtx`]).
     const MOVING: bool = false;
+    /// `stepHeight` of the moving entity (the player's own for every tick but a piston's push
+    /// of another entity, [`other_piston_move`]).
+    #[inline(always)]
+    fn step_height(&self) -> f32 {
+        STEP_HEIGHT
+    }
     /// Adds the boxes of the moving block at a moving-piston block position.
     #[inline(always)]
     fn moving_boxes<V: BlockView<State = BlockState>>(
@@ -509,6 +515,7 @@ pub(super) struct PistonCtx<'a> {
     x: &'a mut PlayerExt,
     pistons: &'a Pistons,
     pushing: Option<Facing>,
+    step: f32,
 }
 
 impl Extra for PistonCtx<'_> {
@@ -518,6 +525,11 @@ impl Extra for PistonCtx<'_> {
     #[inline(always)]
     fn ext(&mut self) -> &mut PlayerExt {
         self.x
+    }
+
+    #[inline(always)]
+    fn step_height(&self) -> f32 {
+        self.step
     }
 
     #[inline]
@@ -549,6 +561,7 @@ pub(super) fn tick_with_moving<W: BlockView<State = BlockState>>(
         x,
         pistons,
         pushing: None,
+        step: STEP_HEIGHT,
     };
     tick_solid(p, input, world, options, entities, cx, out);
 }
@@ -575,9 +588,51 @@ pub(super) fn piston_move<W: BlockView<State = BlockState>>(
             x,
             pistons,
             pushing: Some(pushing),
+            step: STEP_HEIGHT,
         },
     };
     cx.move_kind::<true>(d[0], d[1], d[2]);
+}
+
+/// A piston moves another entity (`Entity.move` with the piston move type, after the per-tick
+/// limit): its box, position, ground and web state as `PlayerState` fields of a stand-in, its
+/// own step height, the boxes of the entities it collides with (`entities`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn other_piston_move<W: BlockView<State = BlockState>>(
+    bb: &mut Aabb,
+    pos: &mut [f64; 3],
+    on_ground: &mut bool,
+    in_web: &mut bool,
+    step: f32,
+    entities: &[Aabb],
+    world: &W,
+    pistons: &Pistons,
+    pushing: Facing,
+    d: [f64; 3],
+) {
+    let mut q = PlayerState::new(*pos, 0.0, 0.0);
+    q.bb = *bb;
+    q.on_ground = *on_ground;
+    q.in_web = *in_web;
+    let mut x = PlayerExt::new();
+    let mut cx = Ctx {
+        p: &mut q,
+        w: world,
+        border: world.world_border(),
+        boxes: BoxList::new(),
+        solids: entities,
+        x: PistonCtx {
+            x: &mut x,
+            pistons,
+            pushing: Some(pushing),
+            step,
+        },
+    };
+    cx.move_kind::<true>(d[0], d[1], d[2]);
+    *bb = q.bb;
+    *pos = q.pos;
+    *on_ground = q.on_ground;
+    *in_web = q.in_web;
 }
 
 /// No extension state.
@@ -1394,8 +1449,9 @@ impl<W: BlockView<State = BlockState>, E: Solids, X: Extra> Ctx<'_, W, E, X> {
         }
 
         let may_step = self.p.on_ground || (want_y != dy && want_y < 0.0);
-        if may_step && (want_x != dx || want_z != dz) {
-            let up = f64::from(STEP_HEIGHT);
+        let step = self.x.step_height();
+        if step > 0.0 && may_step && (want_x != dx || want_z != dz) {
+            let up = f64::from(step);
             self.gather(start.stretch(want_x, up, want_z), false);
             let boxes = self.boxes.as_slice();
             // Two ways to step up: rise against the whole horizontal sweep, or rise from the

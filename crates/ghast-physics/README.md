@@ -174,8 +174,24 @@ does not control, two passengers.
 Minecarts (vehicles the server moves): `Seat` + `tick_passenger` (the vehicle's position after its
 own client tick comes from the entity tracker).
 
-Not modelled: living mounts, pistons, block entities. The nether's `fast_lava` (`LevelInfo`) and build height are oracle-proven
-(`nether.jsonl.gz`).
+Pistons (`modern::piston::{v26_1, v26_2}`): `Pistons::block_event` runs the client's piston on a
+block-event packet (`PistonBaseBlock.triggerEvent`: `PistonStructureResolver`, moving-piston blocks
+in the level's ticker order, a block entity replacing a live one at the same position taking over
+its slot, the client's shape updates of the writes); `tick_player_among_pistons` is the player's
+tick among the moving blocks' shapes (vanilla's re-simplified joins: the piston's own parts from the
+`piston_shapes` dump, moved blocks built and checked against the 2,448-shape `moving_shapes` dump);
+`Pistons::tick_after_entities` / `tick_after_entities_among` tick the moving blocks after every
+entity: 0.5 per tick, pushes by overlap + 0.01 with the piston move type (0.51 per axis per game
+tick, no stuck multiplier, no edge back-off, the move's block effects at once), slime velocity,
+honey drag, retracting heads pulling back, the 5-tick client hold, placement; the other entities'
+client copies move too (`PistonEntity`, per-type `entity_facts` from the oracle). Shape updates are
+modelled for fences, bars / panes, walls, stairs, fence gates, snowy blocks, carpets, dead corals and
+mushroom blocks; other classes that change state on the client are reported by
+`Pistons::take_unmodelled`. Oracle: `pistons.jsonl.gz` (206 cases, 9,118 ticks) and 10,000 cached
+cases / 1,000,000 ticks per version at 0 diffs, the other entities' boxes compared every tick.
+
+Not modelled: living mounts, block entities other than moving pistons. The nether's `fast_lava`
+(`LevelInfo`) and build height are oracle-proven (`nether.jsonl.gz`).
 **Known gap, shulker boxes:** an opening shulker box collides past its cube (the lid follows the
 block entity); the tables hold the closed box. The client push-out probe also relies on every
 suffocating large shape staying inside its cube — pinned by the `ghast-data` test
@@ -540,8 +556,7 @@ vanilla's hash order), depth strider, spectators, entity pushes and collisions (
   minecarts are not solid for the player's move.
 - Riding a vehicle other than a boat or a minecart (1.8.9, 1.12.2, 1.16.5); bubble
   columns under a 1.16.5 boat; other entities near a 1.8.9 boat.
-- Sleeping (the pose exists, its movement is not simulated), portals / nausea, living mounts,
-  pistons.
+- Sleeping (the pose exists, its movement is not simulated), portals / nausea, living mounts.
 - Server-side corrections are the client's job (teleports), not this crate's.
 - (Covered since 0.4.6.) Below y = −64 the client player keeps ticking on every version (vanilla hurts a living entity
   there instead of removing it, and the client player refuses the damage). 1.8.9 and 1.12.2

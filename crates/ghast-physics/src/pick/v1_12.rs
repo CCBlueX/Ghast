@@ -80,3 +80,39 @@ pub fn pick_target<W: BlockView<State = BlockState>>(
         entities,
     )
 }
+
+/// The reach of an item's own ray (`Item.onHit`, the boat item's ray).
+pub const ITEM_REACH: f64 = 5.0;
+
+/// An item's own ray (`Item.onHit(world, player, liquids)`: `World.rayTrace(eye, eye + look * 5,
+/// liquids, !liquids, false)`; the boat item's ray is the one with `liquids`). `liquids`: still
+/// fluids stop it; without, blocks with no collision box are passed
+/// (`ignoreBlockWithoutBoundingBox`; after the first block, portals are still tested). `None`:
+/// nothing hit.
+pub fn item_ray<W: BlockView<State = BlockState>>(
+    world: &W,
+    eye: [f64; 3],
+    look: [f64; 3],
+    liquids: bool,
+) -> Option<BlockHit> {
+    let mut first = true;
+    trace(eye, ray_end(eye, look, ITEM_REACH), false, |p| {
+        let start = std::mem::replace(&mut first, false);
+        if !liquids {
+            // `World.getBlockState`: air outside the build height and the 30M limit
+            let valid = (0..256).contains(&p[1])
+                && (-30_000_000..30_000_000).contains(&p[0])
+                && (-30_000_000..30_000_000).contains(&p[2]);
+            let s = if valid {
+                world.block(p[0], p[1], p[2])
+            } else {
+                BlockState::AIR
+            };
+            if !s.selection().has_collision_box && (start || s.block().material().name != "portal")
+            {
+                return Shape::Skip;
+            }
+        }
+        shape(world, p, liquids)
+    })
+}

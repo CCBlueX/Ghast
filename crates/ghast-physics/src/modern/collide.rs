@@ -7,6 +7,8 @@
 
 use super::rules::shared::{BlockKind, StatePhys, VoxelClass, VoxelShapeRef, state_flags as sf};
 
+use super::moving::{Grid, MovingShapes, Part};
+
 use super::math::{V3, bx, expand_towards, floor, hi, intersects, java_max, java_min, lo, mv};
 use super::rules::Rules;
 use crate::math::Aabb;
@@ -126,15 +128,77 @@ impl Border {
     }
 }
 
+/// A moving piston block's built shape as a collider: a [`Grid`] in the extended tick among
+/// moving blocks, [`NoMoving`] (no such shape can exist) in every other tick, which keeps the
+/// plain collision code as it was.
+pub(crate) trait GridRef: Copy {
+    /// `VoxelShape.collide` of the shape moved to `o`.
+    fn max_distance(&self, axis: usize, b: &Aabb, d: f64, o: [f64; 3]) -> f64;
+    /// `Shapes.joinIsNotEmpty(shape moved to o, Shapes.create(q), AND)`.
+    fn intersects(&self, q: &Aabb, o: [f64; 3]) -> bool;
+    /// The shape's Y points moved by `oy`, passed one by one (`f` returns `false` to stop).
+    fn for_ys(&self, oy: f64, f: impl FnMut(f64) -> bool);
+}
+
+/// No moving shape (an uninhabited type: [`Placed::Moving`] does not exist with it).
+#[derive(Clone, Copy)]
+pub(crate) enum NoMoving {}
+
+impl GridRef for NoMoving {
+    #[inline(always)]
+    fn max_distance(&self, _: usize, _: &Aabb, _: f64, _: [f64; 3]) -> f64 {
+        match *self {}
+    }
+    #[inline(always)]
+    fn intersects(&self, _: &Aabb, _: [f64; 3]) -> bool {
+        match *self {}
+    }
+    #[inline(always)]
+    fn for_ys(&self, _: f64, _: impl FnMut(f64) -> bool) {
+        match *self {}
+    }
+}
+
+impl GridRef for &Grid {
+    fn max_distance(&self, axis: usize, b: &Aabb, d: f64, o: [f64; 3]) -> f64 {
+        self.view().max_distance(axis, b, d, Some(o))
+    }
+    fn intersects(&self, q: &Aabb, o: [f64; 3]) -> bool {
+        self.view().intersects(q, Some(o))
+    }
+    fn for_ys(&self, oy: f64, mut f: impl FnMut(f64) -> bool) {
+        for &y in self.ys() {
+            if !f(y + oy) {
+                return;
+            }
+        }
+    }
+}
+
 /// A collision shape placed in the world.
 #[derive(Clone, Copy)]
-pub(crate) enum Placed {
+pub(crate) enum Placed<M: GridRef = NoMoving> {
     /// `Shapes.block()` at a block position (corner).
     Cube([f64; 3]),
     /// Any other block shape (table entry, optional model offset), moved to its block position.
     Shape(&'static VoxelShapeRef, Option<[f64; 3]>, [f64; 3]),
     /// The world-border shape.
     Border,
+    /// A moving piston block's built shape, moved to its block position.
+    Moving(M, [f64; 3]),
+}
+
+impl Placed {
+    /// The same shape as a collider of a tick whose moving shapes are `M`.
+    #[inline(always)]
+    pub(crate) fn widen<M: GridRef>(self) -> Placed<M> {
+        match self {
+            Placed::Cube(o) => Placed::Cube(o),
+            Placed::Shape(r, sh, o) => Placed::Shape(r, sh, o),
+            Placed::Border => Placed::Border,
+            Placed::Moving(n, _) => match n {},
+        }
+    }
 }
 
 /// `Shapes.create(box)` of an entity box as a one-cell shape with explicit points.
@@ -390,7 +454,7 @@ fn shape_intersects(
     false
 }
 
-impl Placed {
+impl<M: GridRef> Placed<M> {
     /// The shape's world boxes (`toAabbs()` of the moved shape), in vanilla's order.
     pub(crate) fn for_boxes(&self, mut f: impl FnMut(Aabb) -> bool) {
         match self {
@@ -430,7 +494,7 @@ impl Placed {
                     }
                 }
             }
-            Placed::Border => {}
+            Placed::Border | Placed::Moving(..) => {}
         }
     }
 
@@ -449,7 +513,7 @@ impl Placed {
                 let s = voxel(r, *sh);
                 Some(s.axes[1].get(top + 1))
             }
-            Placed::Border => None,
+            Placed::Border | Placed::Moving(..) => None,
         }
     }
 
@@ -467,6 +531,7 @@ impl Placed {
             Placed::Cube(o) => cube_collide(axis, b, d, *o),
             Placed::Shape(r, sh, o) => shape_collide(r, *sh, *o, axis, b, d),
             Placed::Border => border.shape().max_distance(axis, b, d, None),
+            Placed::Moving(g, o) => g.max_distance(axis, b, d, *o),
         }
     }
 
@@ -492,21 +557,22 @@ impl Placed {
                     }
                 }
             }
+            Placed::Moving(g, o) => g.for_ys(o[1], f),
         }
     }
 }
 
 /// Fixed-capacity collider list that spills to the heap only for huge queries.
-pub(crate) struct Colliders {
-    buf: [Placed; INLINE],
+pub(crate) struct Colliders<M: GridRef = NoMoving> {
+    buf: [Placed<M>; INLINE],
     len: usize,
-    spill: Vec<Placed>,
+    spill: Vec<Placed<M>>,
 }
 
 const INLINE: usize = 48;
 
-impl Colliders {
-    pub(crate) fn new() -> Colliders {
+impl<M: GridRef> Colliders<M> {
+    pub(crate) fn new() -> Colliders<M> {
         Colliders {
             buf: [Placed::Border; INLINE],
             len: 0,
@@ -515,7 +581,7 @@ impl Colliders {
     }
 
     #[inline]
-    pub(crate) fn push(&mut self, p: Placed) {
+    pub(crate) fn push(&mut self, p: Placed<M>) {
         if self.len < INLINE {
             self.buf[self.len] = p;
             self.len += 1;
@@ -536,7 +602,7 @@ impl Colliders {
     }
 
     #[inline]
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &Placed> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Placed<M>> {
         self.buf[..self.len].iter().chain(self.spill.iter())
     }
 }
@@ -544,7 +610,7 @@ impl Colliders {
 /// `Shapes.collide(axis, box, shapes, distance)`.
 #[inline]
 pub(crate) fn shapes_collide(
-    shapes: &Colliders,
+    shapes: &Colliders<impl GridRef>,
     border: &Border,
     axis: usize,
     b: &Aabb,
@@ -560,7 +626,12 @@ pub(crate) fn shapes_collide(
 }
 
 /// `Entity.collideWithShapes(movement, box, shapes)`.
-pub(crate) fn collide_with_shapes(m: V3, b: &Aabb, shapes: &Colliders, border: &Border) -> V3 {
+pub(crate) fn collide_with_shapes(
+    m: V3,
+    b: &Aabb,
+    shapes: &Colliders<impl GridRef>,
+    border: &Border,
+) -> V3 {
     if shapes.is_empty() {
         return m;
     }
@@ -591,8 +662,25 @@ pub(crate) trait Extra: Copy {
     /// The tick of a vehicle (a boat), not of the player: no step height, no edge back-off, the
     /// boat's fall check, non-living bounce and block effects.
     const VEHICLE: bool = false;
+    /// The moving piston blocks' shapes collide (moving-piston blocks read [`Extra::moving`]).
+    const MOVING: bool = false;
+    /// The moving shapes' collider type ([`NoMoving`]: none).
+    type M<'q>: GridRef
+    where
+        Self: 'q;
     /// Boxes of the entities the player collides with (`canBeCollidedWith`).
     fn entities(&self) -> &[Aabb];
+    /// Calls `f` with the moving shapes at block `pos` (corner `o`) in order; `false` when `f`
+    /// stopped ([`Extra::MOVING`] only).
+    #[inline(always)]
+    fn moving<'q>(
+        &'q self,
+        _pos: [i32; 3],
+        _o: [f64; 3],
+        _f: &mut impl FnMut(Placed<Self::M<'q>>) -> bool,
+    ) -> bool {
+        true
+    }
 }
 
 /// The plain player: no extensions.
@@ -600,6 +688,10 @@ pub(crate) trait Extra: Copy {
 pub(crate) struct Plain;
 
 impl Extra for Plain {
+    type M<'q>
+        = NoMoving
+    where
+        Self: 'q;
     const ON: bool = false;
     #[inline(always)]
     fn entities(&self) -> &[Aabb] {
@@ -612,6 +704,10 @@ impl Extra for Plain {
 pub(crate) struct Ents<'a>(pub &'a [Aabb]);
 
 impl Extra for Ents<'_> {
+    type M<'q>
+        = NoMoving
+    where
+        Self: 'q;
     const ON: bool = true;
     #[inline(always)]
     fn entities(&self) -> &[Aabb] {
@@ -624,11 +720,53 @@ impl Extra for Ents<'_> {
 pub(crate) struct Vehicle<'a>(pub &'a [Aabb]);
 
 impl Extra for Vehicle<'_> {
+    type M<'q>
+        = NoMoving
+    where
+        Self: 'q;
     const ON: bool = true;
     const VEHICLE: bool = true;
     #[inline(always)]
     fn entities(&self) -> &[Aabb] {
         self.0
+    }
+}
+
+/// The extended tick among moving piston blocks: the entity boxes and the moving blocks' shapes.
+#[derive(Clone, Copy)]
+pub(crate) struct Moving<'a> {
+    pub ents: &'a [Aabb],
+    pub shapes: &'a MovingShapes,
+}
+
+impl Extra for Moving<'_> {
+    type M<'q>
+        = &'q Grid
+    where
+        Self: 'q;
+    const ON: bool = true;
+    const MOVING: bool = true;
+    #[inline(always)]
+    fn entities(&self) -> &[Aabb] {
+        self.ents
+    }
+    fn moving<'q>(
+        &'q self,
+        pos: [i32; 3],
+        o: [f64; 3],
+        f: &mut impl FnMut(Placed<&'q Grid>) -> bool,
+    ) -> bool {
+        for part in self.shapes.at(pos) {
+            let shape = match part {
+                Part::Cube => Placed::Cube(o),
+                Part::Table(r) => Placed::Shape(r, None, o),
+                Part::Grid(g) => Placed::Moving(g, o),
+            };
+            if !f(shape) {
+                return false;
+            }
+        }
+        true
     }
 }
 
@@ -677,12 +815,12 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
     /// Vanilla's `BlockCollisions` over `query`: calls `f(x, y, z, state, shape)` for every block
     /// shape that collides, in cursor order; `f` returns `false` to stop.
     #[inline]
-    pub(crate) fn each_collision(
-        &self,
+    pub(crate) fn each_collision<'q>(
+        &'q self,
         query: &Aabb,
         ctx: Option<&ShapeCtx>,
         only_suffocating: bool,
-        mut f: impl FnMut(i32, i32, i32, Placed) -> bool,
+        mut f: impl FnMut(i32, i32, i32, Placed<E::M<'q>>) -> bool,
     ) {
         let x0 = floor(query.min_x - EPSILON) - 1;
         let x1 = floor(query.max_x + EPSILON) + 1;
@@ -718,6 +856,18 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
                     {
                         continue;
                     }
+                    if E::MOVING && fl & sf::MOVING_PISTON != 0 {
+                        // `MovingPistonBlock.getCollisionShape`: the block entity's shape (none
+                        // without one).
+                        let o = [f64::from(x), f64::from(y), f64::from(z)];
+                        let go = self.ext.moving([x, y, z], o, &mut |shape| {
+                            !placed_intersects(&shape, query) || f(x, y, z, shape)
+                        });
+                        if !go {
+                            return;
+                        }
+                        continue;
+                    }
                     // Empty context-free shapes never collide (context / offset shapes are
                     // resolved below).
                     if fl & (sf::EMPTY | sf::CONTEXT) == sf::EMPTY {
@@ -732,8 +882,9 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
                         }
                         Placed::Shape(r, sh, o) => shape_intersects(r, sh, o, query),
                         Placed::Border => false,
+                        Placed::Moving(n, _) => match n {},
                     };
-                    if hit && !f(x, y, z, shape) {
+                    if hit && !f(x, y, z, shape.widen()) {
                         return;
                     }
                 }
@@ -774,6 +925,7 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
                         }
                         Placed::Shape(r, sh, o) => shape_intersects(r, sh, o, query),
                         Placed::Border => false,
+                        Placed::Moving(n, _) => match n {},
                     };
                     if hit {
                         return true;
@@ -829,7 +981,13 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
     /// `collectColliders(entity, [], box)` without the entity shapes (they come first; the
     /// extended [`collide`] keeps them in their own list): the border shape when the entity is
     /// inside and close to it, then every block shape.
-    pub(crate) fn colliders(&self, src: [f64; 3], query: &Aabb, ctx: &ShapeCtx, c: &mut Colliders) {
+    pub(crate) fn colliders<'q>(
+        &'q self,
+        src: [f64; 3],
+        query: &Aabb,
+        ctx: &ShapeCtx,
+        c: &mut Colliders<E::M<'q>>,
+    ) {
         c.clear();
         if self.border.inside_close(src[0], src[2], query) {
             c.push(Placed::Border);
@@ -926,11 +1084,12 @@ pub(crate) fn placed_shape<R: Rules>(
 
 /// `Shapes.joinIsNotEmpty(shape, Shapes.create(query), AND)` of a placed block shape.
 #[inline]
-pub(crate) fn placed_intersects(shape: &Placed, query: &Aabb) -> bool {
+pub(crate) fn placed_intersects<M: GridRef>(shape: &Placed<M>, query: &Aabb) -> bool {
     match *shape {
         Placed::Cube(o) => intersects(query, o[0], o[1], o[2], o[0] + 1.0, o[1] + 1.0, o[2] + 1.0),
         Placed::Shape(r, sh, o) => shape_intersects(r, sh, o, query),
         Placed::Border => false,
+        Placed::Moving(g, o) => g.intersects(query, o),
     }
 }
 
@@ -1167,7 +1326,7 @@ fn collide_with_entities_and_shapes(
     m: V3,
     b: &Aabb,
     ents: &[Aabb],
-    shapes: &Colliders,
+    shapes: &Colliders<impl GridRef>,
     border: &Border,
 ) -> V3 {
     if ents.is_empty() {

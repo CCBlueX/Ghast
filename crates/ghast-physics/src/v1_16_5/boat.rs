@@ -724,3 +724,29 @@ fn block_contacts<W: BlockView<State = BlockState>>(b: &mut Boat, w: &W) {
         }
     }
 }
+
+/// Whether a boat item may put a boat where its ray hit (vanilla `BoatItem.use`: a boat at the
+/// hit point, its box shrunk by 0.1, needs `isSpaceEmpty`): no block collision shape (in the
+/// boat's shape context), no world-border wall and none of `entities` overlap (the boxes of the
+/// entities a boat collides with, `isCollidable` or `isPushable`: the player's own box unless it
+/// climbs, see [`super::is_climbing`]).
+#[must_use]
+pub fn boat_item_fits<W: BlockView<State = BlockState>>(
+    w: &W,
+    hit: [f64; 3],
+    entities: &[Aabb],
+) -> bool {
+    let bb = boat_box(hit[0], hit[1], hit[2]);
+    let query = super::collide::expand(&bb, -0.1);
+    let border = BorderShape::new(&w.world_border());
+    Collider {
+        w,
+        border: &border,
+        ctx: ShapeCtx {
+            min_y: hit[1],
+            descending: false,
+        },
+        entities,
+    }
+    .is_space_empty(&bb, &query)
+}

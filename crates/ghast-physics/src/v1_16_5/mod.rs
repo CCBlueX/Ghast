@@ -13,21 +13,25 @@ mod fluid;
 mod minecart;
 mod piston;
 mod piston_shapes;
+mod piston_updates;
 mod player;
 
 pub use blocks::{CollisionContext, state_collides};
-pub use boat::{BOAT_HEIGHT, BOAT_WIDTH, Boat, BoatLocation, tick_boat};
+pub use boat::{BOAT_HEIGHT, BOAT_WIDTH, Boat, BoatLocation, boat_item_fits, tick_boat};
 pub use entity::{
-    OtherEntity, PushKind, Pusher, Surroundings, collides, push_by, push_kind, query_reaches,
+    OtherEntity, PushKind, Pusher, Surroundings, climbing_at, collides, hits_pushable, push_by,
+    push_kind, pushable, query_reaches, step_height,
 };
 pub use ext::PlayerExt;
 /// The 1.16.5 block state the world view returns (re-exported from `ghast-data`).
 pub use ghast_data::v1_16_5::BlockState;
 pub use minecart::{MINECART_HEIGHT, MINECART_WIDTH, Minecart, tick_minecart};
 pub use piston::{
-    Edits, Facing, MovingBlock, Pistons, edits_need_shape_updates, follows_neighbours,
+    Edits, Facing, MovingBlock, PistonCarry, PistonEntity, Pistons, PlayerPlace, search_finds,
     tick_player_among_pistons, tick_with_pistons,
 };
+#[allow(deprecated)]
+pub use piston::{edits_need_shape_updates, follows_neighbours};
 pub use player::{
     Effects, Enchantments, MovementInput, PlayerState, Pose, STEP_HEIGHT, SentState,
     SpeedModifiers, WIDTH, box_at, in_water_or_rain, is_climbing, riptide, rocket_boost, tick,

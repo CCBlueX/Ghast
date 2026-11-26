@@ -60,6 +60,7 @@ fn inputs() -> Vec<PathBuf> {
             repo_root().join("oracle/cache/26.1/fuzz-border"),
             repo_root().join("oracle/cache/26.1/fuzz-boats"),
             repo_root().join("oracle/cache/26.1/fuzz-minecarts"),
+            repo_root().join("oracle/cache/26.1/fuzz-pistons"),
             repo_root().join("oracle/cache/26.2/fuzz"),
             repo_root().join("oracle/cache/26.2/fuzz-edges"),
             repo_root().join("oracle/cache/26.2/fuzz-extras"),
@@ -72,6 +73,7 @@ fn inputs() -> Vec<PathBuf> {
             repo_root().join("oracle/cache/26.2/fuzz-border"),
             repo_root().join("oracle/cache/26.2/fuzz-boats"),
             repo_root().join("oracle/cache/26.2/fuzz-minecarts"),
+            repo_root().join("oracle/cache/26.2/fuzz-pistons"),
         ],
     };
     let mut files = Vec::new();
@@ -110,6 +112,28 @@ fn row_path(path: &std::path::Path) -> String {
 
 fn replay_any(path: &std::path::Path) -> Summary {
     let name = row_path(path);
+    #[cfg(feature = "v26_1")]
+    if name.contains("fuzz-pistons") && (name.contains("26.1") || name.contains("26.2")) {
+        #[cfg(feature = "v26_2")]
+        let p = if name.contains("26.2") {
+            common::pistons26::replay_file_26_2(path)
+        } else {
+            common::pistons26::replay_file_26_1(path)
+        };
+        #[cfg(not(feature = "v26_2"))]
+        let p = common::pistons26::replay_file_26_1(path);
+        eprintln!(
+            "{}: {} cut at another entity, {} with a push",
+            path.file_name().unwrap().to_string_lossy(),
+            p.cut,
+            p.pushed
+        );
+        return Summary {
+            cases: p.cases,
+            ticks: p.ticks,
+            failures: p.failures,
+        };
+    }
     #[cfg(all(feature = "v26_1", feature = "v26_2"))]
     if name.contains("26.2") {
         return common::v261::replay_file_with::<ghast_physics::modern::V26_2>(path);

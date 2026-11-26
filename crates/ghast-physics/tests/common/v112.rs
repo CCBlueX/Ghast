@@ -529,6 +529,9 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
     let mut snapshot = watch.as_ref().map(|w| watch_snapshot(&world, w));
     // The client world's time (advanced after each tick, set by time packets).
     let mut world_time: i64 = 0;
+    // Other entities' piston state carried between ticks: on the ground, in a web, budget.
+    let mut piston_carry: std::collections::HashMap<i64, (bool, bool, v1_12::PistonCarry)> =
+        std::collections::HashMap::new();
     // A rocket in the hand: `FireworkItem.use` never starts an item use.
     let rocket_hand = x.and_then(|x| x.get("hand")).and_then(Value::as_str) == Some("fireworks");
     for rec in &case.ticks[1..] {
@@ -590,7 +593,16 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
                             None,
                         );
                     }
-                    "spawn" | "entity_move" | "entity_rel_move" | "remove_entity" => {}
+                    // `onGround` of the moved entity's client copy.
+                    "entity_move" | "entity_rel_move" => {
+                        let c = piston_carry.entry(e["id"].as_i64().unwrap()).or_insert((
+                            false,
+                            false,
+                            Default::default(),
+                        ));
+                        c.0 = e.get("on_ground").is_some_and(b);
+                    }
+                    "spawn" | "remove_entity" => {}
                     "tab" | "team" => rules.apply(e),
                     "shared_flags" => {
                         let x = ext.as_mut().expect("shared flags need the extended tick");
@@ -699,27 +711,6 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
             }
             None => rec,
         };
-        // Not modelled: a piston moving a solid entity (boat, shulker) in this tick, which the
-        // player's own piston move may then hit at its new place. The case ends there.
-        if let Some(mid) = rec
-            .get("pistons")
-            .and_then(|x| x.get("entities_mid"))
-            .and_then(Value::as_array)
-        {
-            let moved_solid = rec["entities"].as_array().unwrap().iter().any(|e| {
-                e.get("player").is_none()
-                    && e.get("post").is_some()
-                    && v1_12::collides(e["type"].as_str().unwrap())
-                    && mid
-                        .iter()
-                        .find(|m| m["id"] == e["id"])
-                        .is_some_and(|m| m["post"] != e["post"])
-            });
-            if moved_solid {
-                eprintln!("{name}: ends at tick {t} (a piston moved a solid entity)");
-                return Ok((t - 1) as usize);
-            }
-        }
         let ent = entity_inputs(rec_ent, &rules, boat.is_some() || cart.is_some(), &world);
         // What the piston moves collide with: the solid entities after their ticks.
         let be_solid: Vec<ghast_physics::math::Aabb> = rec_ent["entities"]
@@ -820,11 +811,153 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
             }
         }
         break_lily_pads(&mut world, &ent.boats_after);
-        // The moving blocks tick after every entity.
+        // The moving blocks tick after every entity and push the other entities too; the
+        // player's piston moves collide with the solid entities as they are then.
         if watch.is_some() {
             edits.clear();
             let x = ext.as_mut().expect("piston cases run the extended tick");
-            pistons.tick_after_entities(&mut p, x, &world, &be_solid, world_time, &mut edits);
+            let mid = rec
+                .get("pistons")
+                .and_then(|x| x.get("entities_mid"))
+                .and_then(Value::as_array);
+            match mid {
+                None => pistons
+                    .tick_after_entities(&mut p, x, &world, &be_solid, world_time, &mut edits),
+                Some(mid) => {
+                    let query: Vec<i64> = rec["pistons"]["query"]
+                        .as_array()
+                        .map(|q| q.iter().map(|v| v.as_i64().unwrap()).collect())
+                        .unwrap_or_default();
+                    // (query place, id, entity)
+                    let mut others: Vec<(usize, i64, v1_12::PistonEntity)> = Vec::new();
+                    for m in mid {
+                        let id = m["id"].as_i64().unwrap();
+                        let Some(e) = rec["entities"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find(|e| e["id"].as_i64() == Some(id))
+                        else {
+                            continue;
+                        };
+                        let Some(q) = query.iter().position(|&v| v == id) else {
+                            continue;
+                        };
+                        let name = e["type"].as_str().unwrap();
+                        let living = !matches!(name, "boat" | "item" | "minecart");
+                        let alive = e.get("removed").is_none() && e.get("alive").is_none_or(b);
+                        let pos = f3(&m["pos"]);
+                        let bb = aabb_of(&m["post"]);
+                        let carry =
+                            piston_carry
+                                .entry(id)
+                                .or_insert((false, false, Default::default()));
+                        let pe = v1_12::PistonEntity {
+                            bb,
+                            pos,
+                            on_ground: carry.0,
+                            in_web: carry.1,
+                            step_height: v1_12::step_height(name, living),
+                            moved: m["piston"] == 0,
+                            collidable: v1_12::collides(name) && (name == "boat" || alive),
+                            pushable: v1_12::blocks_boat(
+                                name,
+                                living,
+                                alive,
+                                v1_12::entity_climbing(&world, pos, bb.min_y),
+                                false,
+                            ),
+                            hits_pushable: v1_12::hits_pushable(name),
+                            section: m
+                                .get("section")
+                                .map_or([0; 3], |v| [i(&v[0]), i(&v[1]), i(&v[2])]),
+                            carry: carry.2,
+                        };
+                        // The client's own state of the entity, as the oracle saw it.
+                        let what = [
+                            ("on_ground", Value::Bool(pe.on_ground)),
+                            ("in_web", Value::Bool(pe.in_web)),
+                            ("step", jf32(pe.step_height)),
+                            ("collidable", Value::Bool(pe.collidable)),
+                            ("pushable", Value::Bool(pe.pushable)),
+                        ];
+                        for (k, got) in what {
+                            let same = match (&m[k], &got) {
+                                (Value::Array(a), Value::Array(c)) => a.get(1) == c.get(1),
+                                (a, c) => a == c,
+                            };
+                            if !same {
+                                return Err(mm(
+                                    t,
+                                    (
+                                        format!("entities_mid {id} {name} {k}"),
+                                        m[k].to_string(),
+                                        got.to_string(),
+                                    ),
+                                ));
+                            }
+                        }
+                        others.push((q, id, pe));
+                    }
+                    others.sort_by_key(|c| c.0);
+                    let rank = query
+                        .iter()
+                        .position(|&v| v == 1)
+                        .map_or(others.len(), |at| {
+                            others.iter().filter(|c| c.0 < at).count()
+                        });
+                    let ids: Vec<i64> = others.iter().map(|c| c.1).collect();
+                    let mut list: Vec<v1_12::PistonEntity> =
+                        others.into_iter().map(|c| c.2).collect();
+                    let filed = p.pos;
+                    // The solid entities are among the others.
+                    pistons.tick_after_entities_among(
+                        &mut p,
+                        x,
+                        &world,
+                        &[],
+                        &mut list,
+                        v1_12::PlayerPlace {
+                            rank,
+                            section: rec["pistons"].get("player_section").map_or(
+                                [
+                                    ghast_physics::math::floor(filed[0]) >> 4,
+                                    (ghast_physics::math::floor(filed[1]) >> 4).clamp(0, 15),
+                                    ghast_physics::math::floor(filed[2]) >> 4,
+                                ],
+                                |v| [i(&v[0]), i(&v[1]), i(&v[2])],
+                            ),
+                        },
+                        world_time,
+                        &mut edits,
+                    );
+                    for (id, o) in ids.iter().zip(&list) {
+                        piston_carry.insert(*id, (o.on_ground, o.in_web, o.carry));
+                        let want = rec["entities"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find(|e| e["id"].as_i64() == Some(*id));
+                        if let Some(w) = want.filter(|w| w.get("post").is_some()) {
+                            let got = json!([
+                                jf64(o.bb.min_x),
+                                jf64(o.bb.min_y),
+                                jf64(o.bb.min_z),
+                                jf64(o.bb.max_x),
+                                jf64(o.bb.max_y),
+                                jf64(o.bb.max_z)
+                            ]);
+                            if let Some(d) = diff(&format!("entity {id} post"), &w["post"], &got) {
+                                return Err(mm(t, d));
+                            }
+                            let got = json!([jf64(o.pos[0]), jf64(o.pos[1]), jf64(o.pos[2])]);
+                            if let Some(d) = diff(&format!("entity {id} pos"), &w["pos"], &got) {
+                                return Err(mm(t, d));
+                            }
+                        }
+                    }
+                }
+            }
             for &([x, y, z], st) in &edits {
                 world.set_raw(x, y, z, st.raw());
             }
@@ -890,6 +1023,11 @@ pub fn replay(case: &Case) -> Result<usize, Mismatch> {
             }
             let mut got = json!({"moving": moving, "changes": changes});
             // The entity snapshot is replay input, not a result.
+            for k in ["query", "player_section"] {
+                if let Some(m) = want.get(k) {
+                    got[k] = m.clone();
+                }
+            }
             if let Some(m) = want.get("entities_mid") {
                 got["entities_mid"] = m.clone();
             }

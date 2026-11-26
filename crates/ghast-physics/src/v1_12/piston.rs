@@ -348,7 +348,13 @@ impl Pistons {
         edits: &mut Edits,
     ) {
         if !self.is_empty() {
-            tick_moving(None, world, time, self, edits);
+            let mut a = Actors {
+                p: None,
+                others: &mut [],
+                player_rank: 0,
+                player_section: None,
+            };
+            tick_moving(&mut a, world, time, self, edits);
         }
     }
 
@@ -967,14 +973,165 @@ impl Pistons {
         edits: &mut Edits,
     ) {
         if !self.is_empty() {
-            tick_moving(Some((p, x, entities)), world, time, self, edits);
+            let mut a = Actors {
+                p: Some((p, x, entities)),
+                others: &mut [],
+                player_rank: 0,
+                player_section: None,
+            };
+            tick_moving(&mut a, world, time, self, edits);
+        }
+    }
+
+    /// [`Pistons::tick_after_entities`] with the other entities of the client world, which the
+    /// moving blocks push too (vanilla moves them on the client: `Entity.move` with the piston
+    /// move type, their own step height, collision boxes and per-world-tick budget). `others`
+    /// is in `World.getEntitiesIn` order (chunk entity lists); `player` is the player's place in
+    /// it and its entity section. Their boxes, positions and states are updated in place. The
+    /// player's piston moves collide with `entities` (entities not in `others`) and the
+    /// collidable `others` as they are at that moment. Searches find an entity by the section
+    /// it is filed in ([`PistonEntity::section`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_after_entities_among<W: BlockView<State = BlockState>>(
+        &mut self,
+        p: &mut PlayerState,
+        x: &mut PlayerExt,
+        world: &W,
+        entities: &[Aabb],
+        others: &mut [PistonEntity],
+        player: PlayerPlace,
+        time: i64,
+        edits: &mut Edits,
+    ) {
+        if !self.is_empty() {
+            let mut a = Actors {
+                p: Some((p, x, entities)),
+                others,
+                player_rank: player.rank,
+                player_section: Some(player.section),
+            };
+            tick_moving(&mut a, world, time, self, edits);
+        }
+    }
+}
+
+/// Another entity of the client world as the moving blocks see it
+/// ([`Pistons::tick_after_entities_among`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PistonEntity {
+    /// Its box (updated by the pushes).
+    pub bb: Aabb,
+    /// Its position (the box's bottom centre after a move).
+    pub pos: [f64; 3],
+    /// `onGround` on the client (a move sets it; the step-up reads it).
+    pub on_ground: bool,
+    /// `isInWeb` (a cobweb it touched slows its next move).
+    pub in_web: bool,
+    /// `stepHeight`.
+    pub step_height: f32,
+    /// `getPushReaction` is not `IGNORE` and it is not a spectator: pistons move it.
+    pub moved: bool,
+    /// `getCollisionBoundingBox` is not null (boats, live shulkers): every entity's moves stop
+    /// at it.
+    pub collidable: bool,
+    /// `canBePushed` (live, non-climbing living entities, boats, minecarts).
+    pub pushable: bool,
+    /// Its moves stop at pushable entities too (`getCollisionBox(entity)`: boats, minecarts).
+    pub hits_pushable: bool,
+    /// The chunk entity list it is filed in: chunk x, section y (0..16), chunk z (where its
+    /// last tick left it; a search finds it there).
+    pub section: [i32; 3],
+    /// The per-world-tick budget its moves carry from tick to tick.
+    pub carry: PistonCarry,
+}
+
+/// The player's place among the others ([`Pistons::tick_after_entities_among`]): how many of
+/// them come before it in `getEntitiesIn` order, and its entity section (chunk x, section y,
+/// chunk z).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlayerPlace {
+    /// The number of others before the player.
+    pub rank: usize,
+    /// Its chunk entity list.
+    pub section: [i32; 3],
+}
+
+/// `true` when a search over `q` (`World.getEntitiesIn`: the chunks and entity lists of `q`
+/// grown by 2) meets an entity filed in `section`.
+#[must_use]
+pub fn search_finds(section: [i32; 3], q: &Aabb) -> bool {
+    let f = |v: f64| crate::math::floor(v / 16.0);
+    let (x0, x1) = (f(q.min_x - 2.0), f(q.max_x + 2.0));
+    let (z0, z1) = (f(q.min_z - 2.0), f(q.max_z + 2.0));
+    let (y0, y1) = (f(q.min_y - 2.0).clamp(0, 15), f(q.max_y + 2.0).clamp(0, 15));
+    (x0..=x1).contains(&section[0])
+        && (y0..=y1).contains(&section[1])
+        && (z0..=z1).contains(&section[2])
+}
+
+/// `pistonDeltas` / `pistonDeltasGameTime` of an entity.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PistonCarry {
+    delta: [f64; 3],
+    delta_time: i64,
+}
+
+type PlayerRef<'a, 'b> = (&'a mut PlayerState, &'a mut PlayerExt, &'b [Aabb]);
+
+/// The entities a moving block can push: the player (absent while it rides) and the others.
+struct Actors<'a, 'b, 'c> {
+    p: Option<PlayerRef<'a, 'b>>,
+    others: &'c mut [PistonEntity],
+    player_rank: usize,
+    /// The player's entity list (`None`: searches always find it).
+    player_section: Option<[i32; 3]>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Actor {
+    Player,
+    Other(usize),
+}
+
+impl Actors<'_, '_, '_> {
+    /// Every actor in `getEntitiesIn` order.
+    fn order(&self) -> impl Iterator<Item = Actor> + use<> {
+        let n = self.others.len();
+        let rank = self.p.as_ref().map(|_| self.player_rank.min(n));
+        (0..=n).filter_map(move |k| match rank {
+            Some(r) if k == r => Some(Actor::Player),
+            Some(r) if k > r => Some(Actor::Other(k - 1)),
+            _ if k < n => Some(Actor::Other(k)),
+            _ => None,
+        })
+    }
+
+    fn bb(&self, a: Actor) -> Aabb {
+        match a {
+            Actor::Player => self.p.as_ref().expect("player").0.bb,
+            Actor::Other(k) => self.others[k].bb,
+        }
+    }
+
+    /// A search over `q` meets the actor's entity list.
+    fn found(&self, a: Actor, q: &Aabb) -> bool {
+        match a {
+            Actor::Player => self.player_section.is_none_or(|s| search_finds(s, q)),
+            Actor::Other(k) => search_finds(self.others[k].section, q),
+        }
+    }
+
+    fn movable(&self, a: Actor) -> bool {
+        match a {
+            Actor::Player => !self.p.as_ref().expect("player").0.spectator,
+            Actor::Other(k) => self.others[k].moved,
         }
     }
 }
 
 /// The block-entity half of the tick.
 fn tick_moving<W: BlockView<State = BlockState>>(
-    mut p: Option<(&mut PlayerState, &mut PlayerExt, &[Aabb])>,
+    a: &mut Actors<'_, '_, '_>,
     world: &W,
     time: i64,
     pistons: &mut Pistons,
@@ -1007,12 +1164,12 @@ fn tick_moving<W: BlockView<State = BlockState>>(
         } else {
             let f = m.progress + 0.5;
             let m = *m;
-            if let Some((p, x, ents)) = p.as_mut() {
+            if a.p.is_some() {
                 let view = Layered {
                     w: world,
                     edits: &edits[start..],
                 };
-                push(p, x, ents, &Distinct(&view), time, pistons, &m, f);
+                push(a, &Distinct(&view), time, pistons, &m, f);
             }
             let m = &mut pistons.blocks[i - 1];
             m.progress = f;
@@ -1082,12 +1239,10 @@ fn union(a: &Aabb, b: &Aabb) -> Aabb {
     )
 }
 
-/// `method_13758(f)` for the player: `f` is the progress after this tick (not yet clamped).
-#[allow(clippy::too_many_arguments)]
+/// `method_13758(f)`: `f` is the progress after this tick (not yet clamped). The entities in the
+/// swept area are listed first, then moved one by one with their boxes as they are then.
 fn push<W: BlockView<State = BlockState>>(
-    p: &mut PlayerState,
-    x: &mut PlayerExt,
-    ents: &[Aabb],
+    a: &mut Actors<'_, '_, '_>,
     world: &W,
     time: i64,
     pistons: &mut Pistons,
@@ -1116,30 +1271,37 @@ fn push<W: BlockView<State = BlockState>>(
     }
     let bx = place(&hull);
     let query = union(&swept_face(&bx, dir, d), &bx);
-    if p.spectator || !p.bb.intersects(&query) {
-        return;
-    }
+    let members: Vec<Actor> = a
+        .order()
+        .filter(|&x| a.movable(x) && a.found(x, &query) && a.bb(x).intersects(&query))
+        .collect();
     let od = offset(dir);
-    if m.pushed.block().id() == SLIME {
-        let k = axis_index(dir);
-        p.vel[k] = f64::from(od[k]);
-    }
-    let mut e: f64 = 0.0;
-    for b in list.as_slice() {
-        let b2 = swept_face(&place(b), dir, d);
-        if b2.intersects(&p.bb) {
-            e = e.max(reach(&b2, dir, &p.bb));
-            if e >= d {
-                break;
+    for x in members {
+        if m.pushed.block().id() == SLIME
+            && let Actor::Player = x
+        {
+            // Other entities get the velocity too, which their client copies never use.
+            let k = axis_index(dir);
+            a.p.as_mut().expect("player").0.vel[k] = f64::from(od[k]);
+        }
+        let mut e: f64 = 0.0;
+        for b in list.as_slice() {
+            let b2 = swept_face(&place(b), dir, d);
+            let bb = a.bb(x);
+            if b2.intersects(&bb) {
+                e = e.max(reach(&b2, dir, &bb));
+                if e >= d {
+                    break;
+                }
             }
         }
-    }
-    #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    if !(e <= 0.0) {
-        let e = e.min(d) + 0.01;
-        move_by_piston(p, x, ents, world, time, pistons, dir, dir, e);
-        if !m.extending && m.source {
-            pull_back(p, x, ents, world, time, pistons, m, dir, d);
+        #[allow(clippy::neg_cmp_op_on_partial_ord)]
+        if !(e <= 0.0) {
+            let e = e.min(d) + 0.01;
+            move_by_piston(a, x, world, time, pistons, dir, dir, e);
+            if !m.extending && m.source {
+                pull_back(a, x, world, time, pistons, m, dir, d);
+            }
         }
     }
 }
@@ -1147,9 +1309,8 @@ fn push<W: BlockView<State = BlockState>>(
 /// `method_13754`: a retracting head pulls an entity that overlaps its base's cell back.
 #[allow(clippy::too_many_arguments)]
 fn pull_back<W: BlockView<State = BlockState>>(
-    p: &mut PlayerState,
-    x: &mut PlayerExt,
-    ents: &[Aabb],
+    a: &mut Actors<'_, '_, '_>,
+    x: Actor,
     world: &W,
     time: i64,
     pistons: &mut Pistons,
@@ -1157,7 +1318,7 @@ fn pull_back<W: BlockView<State = BlockState>>(
     dir: Facing,
     d: f64,
 ) {
-    let bb = p.bb;
+    let bb = a.bb(x);
     let cell = Aabb::FULL.offset(
         f64::from(m.pos[0]),
         f64::from(m.pos[1]),
@@ -1179,17 +1340,38 @@ fn pull_back<W: BlockView<State = BlockState>>(
     let f = reach(&cell, back, &inter) + 0.01;
     if (e - f).abs() < 0.01 {
         let e = e.min(d) + 0.01;
-        move_by_piston(p, x, ents, world, time, pistons, back, dir, e);
+        move_by_piston(a, x, world, time, pistons, back, dir, e);
     }
+}
+
+/// The per-world-tick limit of `Entity.move(PISTON, ..)`: only the first non-zero axis is
+/// limited (a piston moves along one axis). `None`: nothing left to move.
+fn piston_budget(
+    delta: &mut [f64; 3],
+    delta_time: &mut i64,
+    time: i64,
+    mut d: [f64; 3],
+) -> Option<[f64; 3]> {
+    if time != *delta_time {
+        *delta = [0.0; 3];
+        *delta_time = time;
+    }
+    let k = [0, 1, 2].into_iter().find(|&k| d[k] != 0.0)?;
+    let v = (d[k] + delta[k]).clamp(-0.51, 0.51);
+    d[k] = v - delta[k];
+    delta[k] = v;
+    if d[k].abs() <= f64::from(1.0e-5f32) {
+        return None;
+    }
+    Some(d)
 }
 
 /// `entity.move(PISTON, e * dir)` with the per-world-tick limit (`pushing`: the thread-local
 /// direction the collision query leaves out).
 #[allow(clippy::too_many_arguments)]
 fn move_by_piston<W: BlockView<State = BlockState>>(
-    p: &mut PlayerState,
-    x: &mut PlayerExt,
-    ents: &[Aabb],
+    a: &mut Actors<'_, '_, '_>,
+    who: Actor,
     world: &W,
     time: i64,
     pistons: &mut Pistons,
@@ -1197,37 +1379,89 @@ fn move_by_piston<W: BlockView<State = BlockState>>(
     pushing: Facing,
     e: f64,
 ) {
-    if p.no_clip {
-        let o = offset(dir);
-        let d = [
-            e * f64::from(o[0]),
-            e * f64::from(o[1]),
-            e * f64::from(o[2]),
-        ];
-        piston_move(p, x, ents, world, pistons, pushing, d);
-        return;
-    }
-    if time != pistons.delta_time {
-        pistons.delta = [0.0; 3];
-        pistons.delta_time = time;
-    }
     let o = offset(dir);
-    let mut d = [
+    let d = [
         e * f64::from(o[0]),
         e * f64::from(o[1]),
         e * f64::from(o[2]),
     ];
-    // Only the first non-zero axis is limited (a piston moves along one axis).
-    let Some(k) = [0, 1, 2].into_iter().find(|&k| d[k] != 0.0) else {
-        return;
-    };
-    let v = (d[k] + pistons.delta[k]).clamp(-0.51, 0.51);
-    d[k] = v - pistons.delta[k];
-    pistons.delta[k] = v;
-    if d[k].abs() <= f64::from(1.0e-5f32) {
-        return;
+    match who {
+        Actor::Player => {
+            let collidable = a.others.iter().any(|o| o.collidable);
+            let mut boxes: Vec<Aabb> = Vec::new();
+            let (p, x, ents) = a.p.as_mut().expect("player");
+            let ents: &[Aabb] = if collidable {
+                // `getCollisionBoxes`: the entities in the lists of the swept box grown by 0.25.
+                let q = p.bb.stretch(d[0], d[1], d[2]).grow(0.25, 0.25, 0.25);
+                boxes.extend_from_slice(ents);
+                boxes.extend(
+                    a.others
+                        .iter()
+                        .filter(|o| o.collidable && search_finds(o.section, &q))
+                        .map(|o| o.bb),
+                );
+                &boxes
+            } else {
+                ents
+            };
+            if p.no_clip {
+                piston_move(p, x, ents, world, pistons, pushing, d);
+                return;
+            }
+            let Some(d) = piston_budget(&mut pistons.delta, &mut pistons.delta_time, time, d)
+            else {
+                return;
+            };
+            piston_move(p, x, ents, world, pistons, pushing, d);
+        }
+        Actor::Other(k) => {
+            let mut o = a.others[k];
+            let Some(d) = piston_budget(&mut o.carry.delta, &mut o.carry.delta_time, time, d)
+            else {
+                a.others[k] = o;
+                return;
+            };
+            // `World.getCollisionBoxes(entity, ..)`: the others' collision boxes, and the
+            // pushable ones' boxes for a boat or minecart, in query order.
+            let player_pushable = a.p.as_ref().is_some_and(|(p, _, _)| {
+                !p.spectator
+                    && !super::player::climbing_at(
+                        world,
+                        crate::math::floor(p.pos[0]),
+                        crate::math::floor(p.bb.min_y),
+                        crate::math::floor(p.pos[2]),
+                    )
+            });
+            let q = o.bb.stretch(d[0], d[1], d[2]).grow(0.25, 0.25, 0.25);
+            let boxes: Vec<Aabb> = a
+                .order()
+                .filter(|&b| a.found(b, &q))
+                .filter(|&b| match b {
+                    Actor::Player => o.hits_pushable && player_pushable,
+                    Actor::Other(j) => {
+                        j != k && {
+                            let t = &a.others[j];
+                            t.collidable || (o.hits_pushable && t.pushable)
+                        }
+                    }
+                })
+                .map(|b| a.bb(b))
+                .collect();
+            super::player::other_piston_move(
+                &mut o.bb,
+                &mut o.pos,
+                &mut o.on_ground,
+                &mut o.in_web,
+                o.step_height,
+                &boxes,
+                world,
+                pistons,
+                pushing,
+                d,
+            );
+            a.others[k] = o;
+        }
     }
-    piston_move(p, x, ents, world, pistons, pushing, d);
 }
 
 #[cfg(test)]

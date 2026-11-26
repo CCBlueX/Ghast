@@ -113,6 +113,26 @@ pub fn blocks_boat(
     }
 }
 
+/// `stepHeight` of a 1.12 entity type (`living`: a `LivingEntity`; `"player"` for other
+/// players); a ridden pig steps higher, which this does not know.
+#[must_use]
+pub fn step_height(name: &str, living: bool) -> f32 {
+    match name {
+        "horse" | "donkey" | "mule" | "skeleton_horse" | "zombie_horse" | "llama" | "enderman"
+        | "player" => 1.0,
+        "pig" => 0.5,
+        _ if living => 0.6,
+        _ => 0.0,
+    }
+}
+
+/// `true` when the entity's own moves stop at pushable entities as well as at collision boxes
+/// (`getHardCollisionBox` of a boat or a minecart).
+#[must_use]
+pub fn hits_pushable(name: &str) -> bool {
+    name == "boat" || name.ends_with("minecart")
+}
+
 /// `LivingEntity.isClimbing` of another entity at `pos` whose box starts at `min_y`: a ladder or
 /// vine at its feet, or an open trapdoor above a ladder with the same facing.
 #[must_use]

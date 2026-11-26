@@ -18,7 +18,7 @@
 use ghast_data::v1_8::{Block, BlockState};
 
 use super::blocks::{is_valid_pos, state_at};
-use super::player::{Options, PlayerState, push_move, tick_with_moving};
+use super::player::{Options, PlayerState, other_push_move, push_move, tick_with_moving};
 use crate::input::{Packets, TickInput};
 use crate::math::{Aabb, BoxOps, sorted_box};
 use crate::world::{BlockView, WorldBorder};
@@ -185,6 +185,14 @@ pub struct Pistons {
     /// The shared bounds of the piston head block: 0..=5 the plate of that facing (a crosshair
     /// ray passed a head), 6 the full cube (any collision query that met a head).
     head: std::cell::Cell<u8>,
+    /// A push met an entity the caller does not follow ([`PistonEntity::followed`]), or its
+    /// outcome depended on head bounds this model does not know.
+    unmodelled: bool,
+    /// The head bounds' history is not known ([`Pistons::forget_head_bounds`]): the model takes
+    /// the full cube, vanilla may hold the plate of any facing in this mask (bit = facing).
+    head_unknown: std::cell::Cell<u8>,
+    /// [`Pistons::set_ray_needed`].
+    ray_needed: std::cell::Cell<bool>,
 }
 
 impl Default for Pistons {
@@ -196,6 +204,9 @@ impl Default for Pistons {
 /// The unit cube.
 const FULL: [f64; 6] = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 const HEAD_FULL: u8 = 6;
+/// The full cube, and the caller wants the ray traced on every tick
+/// ([`Pistons::set_ray_needed`]).
+const HEAD_FULL_RAY: u8 = 7;
 
 /// The head plate bounds by facing (`PistonHeadBlock.setHeadBoundingBox`).
 const HEAD_PLATE: [[f64; 6]; 6] = [
@@ -214,6 +225,9 @@ impl Pistons {
         Pistons {
             blocks: Vec::new(),
             head: std::cell::Cell::new(HEAD_FULL),
+            unmodelled: false,
+            head_unknown: std::cell::Cell::new(0),
+            ray_needed: std::cell::Cell::new(false),
         }
     }
 
@@ -228,13 +242,23 @@ impl Pistons {
         }
     }
 
-    /// `true` while the head bounds are a plate: the player's ticks must then take
-    /// [`tick_with_pistons`] (which tracks the collision queries that reset them) even when
-    /// nothing moves.
+    /// `true` while the head bounds are a plate or the ray is wanted
+    /// ([`Pistons::set_ray_needed`]): the player's ticks must then take [`tick_with_pistons`]
+    /// (which tracks the collision queries that reset them) and trace the crosshair ray
+    /// ([`Pistons::crosshair`]) even when nothing moves.
     #[inline]
     #[must_use]
     pub fn head_bounds_set(&self) -> bool {
         self.head.get() != HEAD_FULL
+    }
+
+    /// Piston heads are within the crosshair's reach (`on`): the caller keeps tracing the ray on
+    /// every tick ([`Pistons::head_bounds_set`] stays `true`), so the shared bounds stay known.
+    pub fn set_ray_needed(&self, on: bool) {
+        self.ray_needed.set(on);
+        if matches!(self.head.get(), HEAD_FULL | HEAD_FULL_RAY) {
+            self.head.set(if on { HEAD_FULL_RAY } else { HEAD_FULL });
+        }
     }
 
     /// The crosshair ray of a client tick (`GameRenderer.updateTargetedEntity(1.0F)`, before the
@@ -259,7 +283,22 @@ impl Pistons {
         });
         if let Some(f) = last {
             self.head.set(f);
+            self.head_unknown.set(0);
         }
+    }
+
+    /// The head bounds' history since the last [`Pistons::crosshair`] is not known (ticks
+    /// without the ray, e.g. the plain ticks): vanilla's crosshair ray may have left the plate
+    /// of a head it passed since, or a collision query the full cube. `facings`: the plates it
+    /// may hold (bit `1 << facing`; `0x3f` when nothing is known about the heads it passed).
+    /// Until a ray passes a head or a collision query meets one, a push whose outcome would
+    /// differ with one of them, or with the full cube while the model holds a plate, is reported
+    /// by [`Pistons::take_unmodelled`], and so is the player's move touching a moving head
+    /// ([`Pistons::head_unknown_touching`]); the model goes on with its own bounds.
+    pub fn forget_head_bounds(&self, facings: u8) {
+        let full = u8::from(!matches!(self.head.get(), HEAD_FULL | HEAD_FULL_RAY)) << 6;
+        self.head_unknown
+            .set(self.head_unknown.get() | (facings & 0x3f) | full);
     }
 
     /// `true` when a live moving block whose 1.8 box comes from bounds this crate does not track
@@ -283,11 +322,48 @@ impl Pistons {
         })
     }
 
+    /// `true` (once) when a push since the last call met another entity that
+    /// [`Pistons::tick_after_entities_among`] was told not to follow
+    /// ([`PistonEntity::followed`]: boats, minecarts, riders, ...): vanilla moved it, this model
+    /// did not.
+    pub fn take_unmodelled(&mut self) -> bool {
+        std::mem::take(&mut self.unmodelled)
+    }
+
+    /// `true` while the head bounds' history is not known ([`Pistons::forget_head_bounds`]) and
+    /// the player's move from box `before` to box `after` (grown by the step height) touches a
+    /// moving piston head's full-cube box: its collision there may have met a plate vanilla
+    /// holds and this model does not (a plate box lies inside the full one).
+    #[must_use]
+    pub fn head_unknown_touching(&self, before: &Aabb, after: &Aabb) -> bool {
+        if self.head_unknown.get() == 0 {
+            return false;
+        }
+        let swept = Aabb::new(
+            before.min_x.min(after.min_x) - 0.01,
+            before.min_y.min(after.min_y) - 0.01,
+            before.min_z.min(after.min_z) - 0.01,
+            before.max_x.max(after.max_x) + 0.01,
+            before.max_y.max(after.max_y) + 0.61,
+            before.max_z.max(after.max_z) + 0.01,
+        );
+        self.iter().any(|m| {
+            m.pushed.block().id() == PISTON_HEAD
+                && m.collision_box_with(FULL)
+                    .is_some_and(|b| b.intersects(&swept))
+        })
+    }
+
     /// A collision query met a piston head (`PistonHeadBlock.appendCollisionBoxes` leaves the
     /// full cube in the shared bounds).
     #[inline]
     pub(super) fn head_queried(&self) {
-        self.head.set(HEAD_FULL);
+        self.head.set(if self.ray_needed.get() {
+            HEAD_FULL_RAY
+        } else {
+            HEAD_FULL
+        });
+        self.head_unknown.set(0);
     }
 
     /// `true` when nothing moves (the plain tick applies).
@@ -352,7 +428,59 @@ impl Pistons {
     /// pushes of riders are not modelled): the blocks advance and finished ones are placed.
     pub fn tick_blocks<W: BlockView<State = BlockState>>(&mut self, world: &W, edits: &mut Edits) {
         if !self.is_empty() {
-            tick_moving(None, world, &Options::default(), self, edits);
+            tick_moving(None, world, &Options::default(), self, &mut [], &[], edits);
+        }
+    }
+
+    /// [`Pistons::tick_blocks`] with the other entities of the client world (see
+    /// [`Pistons::tick_after_entities_among`]); the player (riding) is not pushed.
+    pub fn tick_blocks_among<W: BlockView<State = BlockState>>(
+        &mut self,
+        world: &W,
+        options: &Options,
+        others: &mut [PistonEntity],
+        solids: &[(Aabb, [i32; 3])],
+        edits: &mut Edits,
+    ) {
+        if !self.is_empty() {
+            tick_moving(None, world, options, self, others, solids, edits);
+        }
+    }
+
+    /// The block-entity half of a client tick (`World.tickEntities` after every entity): every
+    /// moving block advances and pushes the player; finished blocks are placed (appended to
+    /// `edits`). Run it after [`tick_player_among_pistons`] and the other entities' ticks.
+    pub fn tick_after_entities<W: BlockView<State = BlockState>>(
+        &mut self,
+        p: &mut PlayerState,
+        world: &W,
+        options: &Options,
+        edits: &mut Edits,
+    ) {
+        if !self.is_empty() {
+            tick_moving(Some(p), world, options, self, &mut [], &[], edits);
+        }
+    }
+
+    /// [`Pistons::tick_after_entities`] with the other entities of the client world, which the
+    /// moving blocks push too (vanilla moves them on the client with `Entity.move`: their own
+    /// step height, the blocks, the moving blocks and the solid entities `solids` — boats' boxes
+    /// with the chunk entity section they are filed in). Their boxes, positions and states are
+    /// updated in place; a search finds an entity by the section it is filed in
+    /// ([`PistonEntity::section`]). A push that meets an entity that is not
+    /// [`PistonEntity::followed`] leaves it as it is and is reported by
+    /// [`Pistons::take_unmodelled`].
+    pub fn tick_after_entities_among<W: BlockView<State = BlockState>>(
+        &mut self,
+        p: &mut PlayerState,
+        world: &W,
+        options: &Options,
+        others: &mut [PistonEntity],
+        solids: &[(Aabb, [i32; 3])],
+        edits: &mut Edits,
+    ) {
+        if !self.is_empty() {
+            tick_moving(Some(p), world, options, self, others, solids, edits);
         }
     }
 
@@ -390,6 +518,44 @@ impl Pistons {
         self.drop_removed();
         r
     }
+}
+
+/// Another entity of the client world as the moving blocks see it
+/// ([`Pistons::tick_after_entities_among`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PistonEntity {
+    /// Its box (updated by the pushes).
+    pub bb: Aabb,
+    /// Its position (the box's bottom centre after a move).
+    pub pos: [f64; 3],
+    /// `onGround` on the client (a move sets it; the step-up reads it).
+    pub on_ground: bool,
+    /// `inWeb` (a cobweb it touched slows its next move; only a move clears it).
+    pub in_web: bool,
+    /// `stepHeight` (living entities 0.6, other players 0, endermen 1, horses 0.5).
+    pub step_height: f32,
+    /// Another player that sneaks: its move keeps to the block edges.
+    pub sneaking: bool,
+    /// Searches find it (not a spectator).
+    pub moved: bool,
+    /// The caller follows its moves. A push that meets an entity with `false` leaves it as it
+    /// is and raises [`Pistons::take_unmodelled`].
+    pub followed: bool,
+    /// The chunk entity list it is filed in: chunk x, section y (0..16), chunk z.
+    pub section: [i32; 3],
+}
+
+/// `true` when a search over `q` (`World.getEntitiesIn`: the chunks and entity lists of `q`
+/// grown by 2) meets an entity filed in `section` (chunk x, section y, chunk z).
+#[must_use]
+pub fn search_finds(section: [i32; 3], q: &Aabb) -> bool {
+    let f = |v: f64| crate::math::floor(v / 16.0);
+    let (x0, x1) = (f(q.min_x - 2.0), f(q.max_x + 2.0));
+    let (z0, z1) = (f(q.min_z - 2.0), f(q.max_z + 2.0));
+    let (y0, y1) = (f(q.min_y - 2.0).clamp(0, 15), f(q.max_y + 2.0).clamp(0, 15));
+    (x0..=x1).contains(&section[0])
+        && (y0..=y1).contains(&section[1])
+        && (z0..=z1).contains(&section[2])
 }
 
 /// A world view with changes not yet applied on top (later changes win).
@@ -881,7 +1047,22 @@ pub fn tick_with_pistons<W: BlockView<State = BlockState>>(
     // keep a single caller each and stay inlined there (measured: +4 % instructions otherwise).
     let view = Distinct(world);
     tick_with_moving(p, input, &view, options, pistons, out);
-    tick_moving(Some(p), world, options, pistons, edits);
+    tick_moving(Some(p), world, options, pistons, &mut [], &[], edits);
+}
+
+/// The player's half of [`tick_with_pistons`]: its tick with the moving blocks' collision.
+/// Vanilla ticks every other entity after it and the moving blocks last: run those, then
+/// [`Pistons::tick_after_entities`] (or [`Pistons::tick_after_entities_among`]).
+pub fn tick_player_among_pistons<W: BlockView<State = BlockState>>(
+    p: &mut PlayerState,
+    input: &TickInput,
+    world: &W,
+    options: &Options,
+    pistons: &Pistons,
+    out: &mut Packets,
+) {
+    let view = Distinct(world);
+    tick_with_moving(p, input, &view, options, pistons, out);
 }
 
 /// The world seen through another type (see [`tick_with_pistons`]).
@@ -912,6 +1093,8 @@ fn tick_moving<W: BlockView<State = BlockState>>(
     world: &W,
     options: &Options,
     pistons: &mut Pistons,
+    others: &mut [PistonEntity],
+    solids: &[(Aabb, [i32; 3])],
     edits: &mut Edits,
 ) {
     let border = world.world_border();
@@ -937,8 +1120,22 @@ fn tick_moving<W: BlockView<State = BlockState>>(
         m.last_progress = m.progress;
         if m.last_progress >= 1.0 {
             let m = *m;
-            if let Some(p) = p.as_deref_mut() {
-                push(p, world, options, pistons, &edits[start..], &m, 1.0, 0.25);
+            if p.is_some() || !others.is_empty() {
+                let mut a = Pushes {
+                    p: p.as_deref_mut(),
+                    others,
+                    solids,
+                };
+                push(
+                    &mut a,
+                    world,
+                    options,
+                    pistons,
+                    &edits[start..],
+                    &m,
+                    1.0,
+                    0.25,
+                );
             }
             pistons.blocks[i - 1].removed = true;
             let mut ov = Overlay {
@@ -956,12 +1153,15 @@ fn tick_moving<W: BlockView<State = BlockState>>(
                 m.progress = 1.0;
             }
             let m = *m;
-            if m.extending
-                && let Some(p) = p.as_deref_mut()
-            {
+            if m.extending && (p.is_some() || !others.is_empty()) {
                 let distance = m.progress - m.last_progress + 0.0625;
+                let mut a = Pushes {
+                    p: p.as_deref_mut(),
+                    others,
+                    solids,
+                };
                 push(
-                    p,
+                    &mut a,
                     world,
                     options,
                     pistons,
@@ -976,13 +1176,22 @@ fn tick_moving<W: BlockView<State = BlockState>>(
     pistons.drop_removed();
 }
 
-/// `pushEntities(progress, distance)` for the player.
+/// The entities a push can move: the player and the others.
+struct Pushes<'a, 'b, 'c> {
+    p: Option<&'a mut PlayerState>,
+    others: &'b mut [PistonEntity],
+    solids: &'c [(Aabb, [i32; 3])],
+}
+
+/// `pushEntities(progress, distance)`. The entities found are moved one by one; their moves do
+/// not meet each other (players and mobs are not solid for a move; boats are, but a boat in a
+/// push is not followed), so the player goes first.
 #[allow(clippy::too_many_arguments)]
 fn push<W: BlockView<State = BlockState>>(
-    p: &mut PlayerState,
+    a: &mut Pushes<'_, '_, '_>,
     world: &W,
     options: &Options,
-    pistons: &Pistons,
+    pistons: &mut Pistons,
     edits: &[([i32; 3], BlockState)],
     m: &MovingBlock,
     progress: f32,
@@ -996,24 +1205,116 @@ fn push<W: BlockView<State = BlockState>>(
     let Some(bx) = shrunk_box(m.pushed, m.pos, progress, m.facing, pistons.head_bounds()) else {
         return;
     };
+    let o = offset(m.facing);
+    let slime = m.pushed.block().id() == SLIME && m.extending;
+    let d = [
+        f64::from(distance * o[0] as f32),
+        f64::from(distance * o[1] as f32),
+        f64::from(distance * o[2] as f32),
+    ];
+    let view = Layered { w: world, edits };
+    if m.pushed.block().id() == PISTON_HEAD && pistons.head_unknown.get() != 0 {
+        plate_check(a, pistons, m, progress, &bx);
+    }
     // Spectators are not pushed (the entity query skips them).
-    if p.spectator || !p.bb.intersects(&bx) {
+    if let Some(p) = a.p.as_deref_mut()
+        && !p.spectator
+        && p.bb.intersects(&bx)
+    {
+        if slime {
+            let axis = axis(m.facing) as usize;
+            // Direction axes: 0 = y, 1 = z, 2 = x.
+            let i = [1, 2, 0][axis];
+            p.vel[i] = f64::from(o[i]);
+        } else {
+            push_move(p, &view, options, pistons, d);
+        }
+    }
+    if a.others.is_empty() {
         return;
     }
-    let o = offset(m.facing);
-    if m.pushed.block().id() == SLIME && m.extending {
-        let axis = axis(m.facing) as usize;
-        // Direction axes: 0 = y, 1 = z, 2 = x.
-        let i = [1, 2, 0][axis];
-        p.vel[i] = f64::from(o[i]);
-    } else {
-        let d = [
-            f64::from(distance * o[0] as f32),
-            f64::from(distance * o[1] as f32),
-            f64::from(distance * o[2] as f32),
-        ];
-        let view = Layered { w: world, edits };
-        push_move(p, &view, options, pistons, d);
+    push_others(a, &view, options, pistons, &bx, slime, d);
+}
+
+/// A moving head pushes while its bounds are not known: the push is reported when some plate
+/// would push a different set of entities than the full cube `bx` does.
+#[cold]
+#[inline(never)]
+fn plate_check(
+    a: &Pushes<'_, '_, '_>,
+    pistons: &mut Pistons,
+    m: &MovingBlock,
+    progress: f32,
+    bx: &Aabb,
+) {
+    let mask = pistons.head_unknown.get();
+    for (f, plate) in HEAD_PLATE.into_iter().chain([FULL]).enumerate() {
+        if mask & (1 << f) == 0 {
+            continue;
+        }
+        let alt = shrunk_box(m.pushed, m.pos, progress, m.facing, plate);
+        let differs = |bb: &Aabb| bb.intersects(bx) != alt.is_some_and(|b| bb.intersects(&b));
+        let player =
+            a.p.as_deref()
+                .is_some_and(|p| !p.spectator && differs(&p.bb));
+        let other = a
+            .others
+            .iter()
+            .any(|e| e.moved && search_finds(e.section, bx) && differs(&e.bb));
+        if player || other {
+            pistons.unmodelled = true;
+            return;
+        }
+    }
+}
+
+/// The other entities' part of [`push`] (`bx`: the moving block's box).
+#[cold]
+#[inline(never)]
+fn push_others<W: BlockView<State = BlockState>>(
+    a: &mut Pushes<'_, '_, '_>,
+    world: &W,
+    options: &Options,
+    pistons: &mut Pistons,
+    bx: &Aabb,
+    slime: bool,
+    d: [f64; 3],
+) {
+    let mut solids: Vec<Aabb> = Vec::new();
+    for e in a.others.iter_mut() {
+        if !e.moved || !search_finds(e.section, bx) || !e.bb.intersects(bx) {
+            continue;
+        }
+        if !e.followed {
+            pistons.unmodelled = true;
+            continue;
+        }
+        if slime {
+            // Only the velocity, which the client copy does not move by.
+            continue;
+        }
+        // `World.doesBoxCollide`: the boats in the lists of the swept box grown by 0.25.
+        let q = e.bb.stretch(d[0], d[1], d[2]).grow(0.25, 0.25, 0.25);
+        solids.clear();
+        solids.extend(
+            a.solids
+                .iter()
+                .filter(|s| search_finds(s.1, &q))
+                .map(|s| s.0),
+        );
+        other_push_move(
+            &mut e.bb,
+            &mut e.pos,
+            &mut e.on_ground,
+            &mut e.in_web,
+            e.sneaking,
+            e.step_height,
+            &solids,
+            world,
+            options,
+            pistons,
+            d,
+        );
     }
 }
 

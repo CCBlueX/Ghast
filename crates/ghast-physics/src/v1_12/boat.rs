@@ -676,6 +676,24 @@ fn gather<W: BlockView<State = BlockState>>(
 
 const STONE: BlockState = ghast_data::v1_12::Block::STONE.default_state();
 
+/// `BoatItem` (use in the air) after its ray: a new boat at `pos` (the hit, 0.12 lower in water)
+/// has room when `World.doesBoxCollide` finds nothing in its box shrunk by 0.1: no block box (the
+/// boat's own scan), no world-border wall and none of `entities` (the boxes the boat collides
+/// with: the pushable ones, e.g. the player's own box unless it climbs).
+#[must_use]
+pub fn boat_item_fits<W: BlockView<State = BlockState>>(
+    w: &W,
+    pos: [f64; 3],
+    entities: &[Aabb],
+) -> bool {
+    let mut b = Boat::new(pos, 0.0, 0.0);
+    let query = b.bb.grow(-0.1, -0.1, -0.1);
+    let border = w.world_border();
+    let mut boxes = BoxList::new();
+    gather(&mut b, w, &border, entities, query, &mut boxes);
+    boxes.as_slice().is_empty()
+}
+
 /// `Entity.move(SELF, …)` of the boat: no step-up (step height 0), no sneak guard, no stepping
 /// effects (`canClimb` is false); the boat's own fall.
 fn boat_move<W: BlockView<State = BlockState>>(

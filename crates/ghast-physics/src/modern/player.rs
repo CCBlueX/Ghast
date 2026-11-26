@@ -9,7 +9,9 @@
 use super::rules::shared::{BlockKind, block_flags as bf, state_flags as sf};
 
 use super::attr::{Attribute, ModifierId, SPRINT_AMOUNT, sprinting_id};
-use super::collide::{Border, Ents, Extra, Placed, Plain, ShapeCtx, World, collide, make_box};
+use super::collide::{
+    Border, Ents, Extra, Moving, Placed, Plain, ShapeCtx, World, collide, make_box,
+};
 use super::ext::{self, PlayerExt};
 use super::fluid::kind;
 use super::inside::{Movement, Visited, axis_order, for_each_block_between};
@@ -809,6 +811,119 @@ pub fn tick_in<R: Rules, W: BlockView<State = R::State>>(
     x.fall_flying = g.fall_flying;
     x.auto_spin_ticks = g.auto_spin_ticks;
     x.tick_rockets(p, |cx, cz| world.is_chunk_loaded(cx, cz));
+}
+
+/// [`tick_in`] among moving piston blocks: their shapes collide (`shapes`).
+pub(crate) fn tick_among_moving<R: Rules, W: BlockView<State = R::State>>(
+    p: &mut PlayerState,
+    x: &mut PlayerExt,
+    around: &super::Surroundings<'_>,
+    input: &TickInput,
+    world: &W,
+    shapes: &super::moving::MovingShapes,
+    out: &mut Packets,
+) {
+    let mut g = Glide {
+        fall_flying: x.fall_flying,
+        glider: x.glider,
+        spin_attack: x.spin_attack,
+        auto_spin_ticks: x.auto_spin_ticks,
+        riding: None,
+        last_yd: 0.0,
+        ..Glide::with_attributes(x)
+    };
+    let pending = x.pending_move.take();
+    let ext = Moving {
+        ents: around.entities,
+        shapes,
+    };
+    tick_core::<R, W, Moving<'_>>(p, &mut g, pending, ext, input, world, out);
+    x.fall_flying = g.fall_flying;
+    x.auto_spin_ticks = g.auto_spin_ticks;
+    x.tick_rockets(p, |cx, cz| world.is_chunk_loaded(cx, cz));
+}
+
+/// A piston moves the player (`PistonMovingBlockEntity.moveEntityByPiston`): `delta` is already
+/// within the piston budget of the world tick; `ents` are the entity boxes the move collides with,
+/// `shapes` the moving blocks as this move sees them (the pushing direction's left out).
+pub(crate) fn move_player_by_piston<R: Rules, W: BlockView<State = R::State>>(
+    p: &mut PlayerState,
+    x: &PlayerExt,
+    ents: &[Aabb],
+    world: &W,
+    shapes: &super::moving::MovingShapes,
+    delta: [f64; 3],
+) {
+    let cache = TickCache::new(world, floor(p.pos[0]), floor(p.pos[1]), floor(p.pos[2]));
+    let border = Border::new(&world.world_border());
+    let w = World::<R, TickCache<'_, W>, Moving<'_>> {
+        w: &cache,
+        border: &border,
+        min_y: p.level.min_y,
+        max_y: p.level.min_y + p.level.height - 1,
+        ext: Moving { ents, shapes },
+        _r: core::marker::PhantomData,
+    };
+    let mut t = Ctx {
+        p,
+        x: Glide {
+            fall_flying: x.fall_flying,
+            glider: x.glider,
+            spin_attack: x.spin_attack,
+            auto_spin_ticks: x.auto_spin_ticks,
+            riding: None,
+            last_yd: 0.0,
+            ..Glide::with_attributes(x)
+        },
+        w: &w,
+        old_pos: V3::ZERO,
+        moves: [None; 4],
+        using_item: false,
+    };
+    t.move_by_piston(V3::new(delta[0], delta[1], delta[2]));
+}
+
+/// `Entity.collide(delta)` of another entity of the client level (a piston moves it): its box,
+/// position and step height, the collidable entity boxes `ents`, the moving blocks `shapes` as
+/// this move sees them. Returns the movement.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn collide_other<R: Rules, W: BlockView<State = R::State>>(
+    world: &W,
+    level: &LevelInfo,
+    pos: [f64; 3],
+    bb: &Aabb,
+    delta: [f64; 3],
+    on_ground: bool,
+    step: f32,
+    ents: &[Aabb],
+    shapes: &super::moving::MovingShapes,
+) -> [f64; 3] {
+    let border = Border::new(&world.world_border());
+    let w = World::<R, W, Moving<'_>> {
+        w: world,
+        border: &border,
+        min_y: level.min_y,
+        max_y: level.min_y + level.height - 1,
+        ext: Moving { ents, shapes },
+        _r: core::marker::PhantomData,
+    };
+    // The entity's collision context (no fall distance, not descending: a mob's client copy).
+    let ctx = ShapeCtx {
+        feet_y: pos[1],
+        descending: false,
+        fall_distance: 0.0,
+        leather_boots: false,
+    };
+    collide::<R, W, Moving<'_>>(
+        &w,
+        pos,
+        bb,
+        V3::new(delta[0], delta[1], delta[2]),
+        on_ground,
+        step,
+        &ctx,
+    )
+    .arr()
 }
 
 /// The part of [`PlayerExt`] the player's own tick reads and writes (kept small so a plain
@@ -1941,8 +2056,37 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
     }
 
     /// `Entity.move(SELF, delta)`.
-    #[allow(clippy::too_many_lines)]
+    #[inline(always)]
     pub(super) fn entity_move(&mut self, delta: V3) {
+        self.entity_move_as::<false>(delta);
+    }
+
+    /// `LocalPlayer.move(PISTON, delta)` with `delta` within the piston budget of the world tick
+    /// (`limitPistonMovement`, the caller's): the entity move without the stuck multiplier and the
+    /// edge back-off, auto-jump, then, as `PistonMovingBlockEntity.moveEntityByPiston` does, the
+    /// block effects of that one move at once (its recorded movement is dropped again).
+    pub(super) fn move_by_piston(&mut self, delta: V3) {
+        let from = self.pos();
+        let (x, z) = (self.p.pos[0], self.p.pos[2]);
+        self.entity_move_as::<true>(delta);
+        let dx = (self.p.pos[0] - x) as f32;
+        let dz = (self.p.pos[2] - z) as f32;
+        self.update_auto_jump(dx, dz);
+        let to = self.pos();
+        self.apply_effects_of(&[Some(Movement {
+            from,
+            to,
+            axis_dependent: None,
+        })]);
+        // removeLatestMovementRecording
+        if let Some(i) = self.moves.iter().rposition(Option::is_some) {
+            self.moves[i] = None;
+        }
+    }
+
+    /// `Entity.move(SELF or PISTON, delta)`.
+    #[allow(clippy::too_many_lines)]
+    fn entity_move_as<const PISTON: bool>(&mut self, delta: V3) {
         if self.p.no_physics {
             let p = self.pos();
             let n = p.add(delta);
@@ -1957,11 +2101,14 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
         let mut delta = delta;
         let sm = V3::of(self.p.stuck_multiplier);
         if sm.length_sqr() > 1.0e-7 {
-            delta = delta.mul(sm.x, sm.y, sm.z);
+            if !PISTON {
+                delta = delta.mul(sm.x, sm.y, sm.z);
+            }
             self.p.stuck_multiplier = [0.0; 3];
             self.set_vel(V3::ZERO);
         }
-        if !E::VEHICLE {
+        // Player.maybeBackOffFromEdge: SELF and PLAYER moves only.
+        if !E::VEHICLE && !PISTON {
             delta = self.back_off_from_edge(delta);
         }
         let ctx = self.ctx();
@@ -2341,6 +2488,48 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
         self.w.no_collision(self.p.pos, &q, &self.ctx())
     }
 
+    /// `applyEffectsFromBlocks(movements)`: step-on effects, then the inside-block sweep.
+    fn apply_effects_of(&mut self, list: &[Option<Movement>]) {
+        if self.p.no_physics {
+            return;
+        }
+        if self.p.on_ground {
+            let ep = self.on_pos(0.2);
+            let s = self.w.state(ep[0], ep[1], ep[2]);
+            if R::phys(s).kind() == BlockKind::SlimeBlock as u8 {
+                let v = self.vel();
+                let ad = v.y.abs();
+                if ad < 0.1 && !self.p.shift() {
+                    let k = 0.4 + ad * 0.2;
+                    self.set_vel(V3::new(v.x * k, v.y, v.z * k));
+                }
+            }
+        }
+        let mut visited = Visited::default();
+        for mvt in list.iter().flatten() {
+            let mut budget = 16i32;
+            let delta = mvt.to.sub(mvt.from);
+            match mvt.axis_dependent {
+                Some(orig) if delta.length_sqr() > 0.0 => {
+                    let mut pos = mvt.from;
+                    for axis in axis_order(orig) {
+                        let am = delta.get(axis);
+                        if am != 0.0 {
+                            let to = pos.with(axis, pos.get(axis) + am);
+                            budget -= self.check_inside(pos, to, &mut visited, budget);
+                            pos = to;
+                        }
+                    }
+                }
+                _ => budget -= self.check_inside(mvt.from, mvt.to, &mut visited, 16),
+            }
+            if budget <= 0 {
+                self.check_inside(mvt.to, mvt.to, &mut visited, 1);
+            }
+        }
+        visited.clear();
+    }
+
     /// `applyEffectsFromBlocks()`: step-on effects, then the inside-block sweep.
     pub(super) fn apply_effects_from_blocks(&mut self) {
         let mut list = [None; 5];
@@ -2478,6 +2667,7 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
                 m::collided_along(&at_from, to.sub(from), boxes[..n].iter().copied())
             }
             Some(Placed::Border) => false,
+            Some(Placed::Moving(n, _)) => match n {},
         }
     }
 

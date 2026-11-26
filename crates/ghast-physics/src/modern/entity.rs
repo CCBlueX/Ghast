@@ -153,9 +153,13 @@ pub fn push_by<R: Rules, W: BlockView<State = R::State>>(
     if other.kind == PushKind::Boat && !(b.min_y <= other.bb.min_y) {
         return false;
     }
-    // Entity.push(entity): the player moves away from the other entity.
-    let mut xa = p.pos[0] - other.pos[0];
-    let mut za = p.pos[2] - other.pos[2];
+    // Entity.push(entity): the player moves away from the other entity. A mob pushes through
+    // `player.push(mob)` (the player gets `-(mob - player)`), a boat through `boat.push(player)`
+    // (the player gets `player - boat`): the same value, but a zero keeps its sign.
+    let (mut xa, mut za) = match other.kind {
+        PushKind::Living => (other.pos[0] - p.pos[0], other.pos[2] - p.pos[2]),
+        PushKind::Boat => (p.pos[0] - other.pos[0], p.pos[2] - other.pos[2]),
+    };
     let mut dd = xa.abs().max(za.abs());
     if !(dd >= f64::from(0.01f32)) {
         return false;
@@ -170,6 +174,9 @@ pub fn push_by<R: Rules, W: BlockView<State = R::State>>(
     za *= f64::from(0.05f32);
     if !(xa.is_finite() && za.is_finite()) {
         return false;
+    }
+    if other.kind == PushKind::Living {
+        (xa, za) = (-xa, -za);
     }
     let v = V3::of(p.vel).add(V3::new(xa, 0.0, za));
     if v.is_finite() {

@@ -200,3 +200,35 @@ fn torch_bounds(meta: u8) -> RayShape {
     let b = b.map(f64::from);
     RayShape::Bounds(Aabb::new(b[0], b[1], b[2], b[3], b[4], b[5]))
 }
+
+/// `Block.getCollisionBox(world, pos, state) == null` (the jar's classes: fluids, air, plants,
+/// rails, torches, signs, banners, buttons, levers, pressure plates, redstone, fire, portals,
+/// vines, cobwebs, sugar cane, tripwire, the moving piston without its block entity, open fence
+/// gates); checked for every registered state against the oracle's `nobox` facts of
+/// `tests/golden/1.8.9/air_use.jsonl.gz`. A ray that leaves blocks without a box out (a filled
+/// bucket's) passes these.
+#[must_use]
+pub fn no_collision_box(s: BlockState) -> bool {
+    const NONE: &[u8] = &[
+        0, 6, 8, 9, 10, 11, 27, 28, 30, 31, 32, 36, 37, 38, 39, 40, 50, 51, 55, 59, 63, 66, 68, 69,
+        70, 72, 75, 76, 77, 83, 90, 104, 105, 106, 115, 131, 132, 141, 142, 143, 147, 148, 157,
+        175, 176, 177,
+    ];
+    let id = s.block().id();
+    match id {
+        // fence gates: open
+        107 | 183..=187 => s.meta() & 4 != 0,
+        _ => NONE.contains(&id) || !s.is_registered(),
+    }
+}
+
+/// [`no_collision_box`] of the block at `(x, y, z)` (air outside the valid range).
+#[must_use]
+pub fn no_collision_box_at<W: BlockView<State = BlockState>>(
+    w: &W,
+    x: i32,
+    y: i32,
+    z: i32,
+) -> bool {
+    no_collision_box(state_at(w, x, y, z))
+}

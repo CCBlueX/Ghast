@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 
 // `v1_12_2`: the ghast-client name of the feature (its engine replays include this module;
 // `unexpected_cfgs` is allowed for that at the top).
+#[cfg(feature = "v26_1")]
+pub mod pistons26;
 #[cfg(any(feature = "v1_12", feature = "v1_12_2"))]
 pub mod v112;
 #[cfg(feature = "v1_16_5")]

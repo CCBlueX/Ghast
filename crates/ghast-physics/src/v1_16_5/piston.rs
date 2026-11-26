@@ -13,8 +13,11 @@
 //! offset by the progress (re-simplified into boxes, like vanilla's shape union), and the entity a
 //! piston pushes ignores blocks moving its way.
 //!
-//! Shape updates of neighbours do not change any block the piston palette uses on the client
-//! (turning a block into air is server-only), so world changes are the piston's own writes.
+//! The client runs the 1.13+ shape updates of its writes too (`piston_updates`): connecting
+//! neighbours (fences, panes, walls, stairs, fence gates, snowy grass, chests, mushroom blocks,
+//! attached stems, campfires, chorus plants, concrete powder) recompute their state, a
+//! finished move places the moved block's post-processed state; kinds of blocks the model does
+//! not cover are reported by [`Pistons::take_unmodelled`].
 //!
 //! [`Pistons`] holds the moving blocks in vanilla's ticking order; world changes are returned as
 //! [`Edits`] (apply them in order). [`tick_with_pistons`] replaces the player tick while any
@@ -22,8 +25,12 @@
 
 use ghast_data::v1_16_5::{Block, BlockState, Property};
 
+use super::blocks::ShapeCtx;
 use super::blocks::{Shape, collision_shape};
+use super::collide::{BorderShape, Collider, WithMoving};
+use super::fluid::V3;
 use super::piston_shapes::SOURCE_SHAPES;
+use super::piston_updates::{UpdateView, face_covers, neighbor_update, side};
 use super::player::{PlayerState, PlayerStepCtx, piston_move, tick_with_moving};
 use super::{PlayerExt, Surroundings};
 use crate::input::{Packets, TickInput};
@@ -37,6 +44,8 @@ pub type Facing = u8;
 const PUSH_LIMIT: usize = 12;
 /// Client ticks a finished block keeps moving before it is placed.
 const CLIENT_HOLD: u8 = 5;
+/// `World.setBlockState`'s default maximum update depth.
+const MAX_DEPTH: u32 = 512;
 
 /// Block offset of a direction id.
 #[inline]
@@ -79,6 +88,10 @@ const FACING_NAMES: [&str; 6] = ["down", "up", "north", "south", "west", "east"]
 /// (`getStateForNeighborUpdate` changing a property: fences, panes, iron bars, walls, stairs,
 /// fence gates in walls, snowy grass, chests, vines, redstone wire, rails, ...), or turns into
 /// air without support (carpets, snow layers).
+#[deprecated(
+    since = "0.4.9",
+    note = "the client's shape updates are modelled; see `Pistons::take_unmodelled`"
+)]
 #[must_use]
 pub fn follows_neighbours(b: Block) -> bool {
     const SHAPED: [&str; 10] = [
@@ -100,6 +113,14 @@ pub fn follows_neighbours(b: Block) -> bool {
 /// (vanilla `setBlockState` flag 3 updates the neighbours' shapes on the client too, and a
 /// finished move places `Block.postProcessState` of the pushed state). The client's world may
 /// then hold other states than this model's until the server's block updates arrive.
+///
+/// Since 0.4.9 the edits a block event or tick returns include the client's shape updates; what
+/// the model does not cover is reported by [`Pistons::take_unmodelled`].
+#[deprecated(
+    since = "0.4.9",
+    note = "the edits include the client's shape updates; use `Pistons::take_unmodelled`"
+)]
+#[allow(deprecated)]
 #[must_use]
 pub fn edits_need_shape_updates<W: BlockView<State = BlockState>>(
     world: &W,
@@ -326,6 +347,7 @@ pub struct Pistons {
     blocks: Vec<MovingBlock>,
     delta: [f64; 3],
     delta_time: i64,
+    unmodelled: bool,
 }
 
 impl Pistons {
@@ -336,6 +358,7 @@ impl Pistons {
             blocks: Vec::new(),
             delta: [0.0; 3],
             delta_time: 0,
+            unmodelled: false,
         }
     }
 
@@ -344,6 +367,15 @@ impl Pistons {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.blocks.is_empty()
+    }
+
+    /// `true` (once: the call clears it) when a block event or moving-block tick since the last
+    /// call made the client run a shape update this model does not cover (a neighbour that is
+    /// redstone wire, a vine, fire, bamboo, ...; see the module docs): the client's
+    /// world may then hold other states than this model's until the server's block updates
+    /// arrive.
+    pub fn take_unmodelled(&mut self) -> bool {
+        std::mem::take(&mut self.unmodelled)
     }
 
     /// The live moving blocks in ticking order.
@@ -367,24 +399,16 @@ impl Pistons {
         })
     }
 
-    /// `true` when a moving stairs or trapdoor is within one block of `bb`: the oracle fuzz
-    /// shows rare push differences with these shapes (4 of 10,000 cases) that this model does
-    /// not explain yet, so a bot there may differ from the client.
+    /// Always `false` since 0.4.9. It flagged moving stairs / trapdoors next to the player,
+    /// whose pushes differed from vanilla in rare cases: moved multi-box blocks now collide with
+    /// vanilla's re-simplified union grid, which closed those cases.
+    #[deprecated(
+        since = "0.4.9",
+        note = "moving multi-box blocks are modelled; always false"
+    )]
     #[must_use]
-    pub fn untracked_near(&self, bb: &Aabb) -> bool {
-        let area = bb.grow(1.0, 1.0, 1.0);
-        self.iter().any(|m| {
-            let n = m.pushed.block().name();
-            (n.ends_with("_stairs") || n.ends_with("_trapdoor"))
-                && area.intersects(&Aabb::new(
-                    f64::from(m.pos[0]) - 1.0,
-                    f64::from(m.pos[1]) - 1.0,
-                    f64::from(m.pos[2]) - 1.0,
-                    f64::from(m.pos[0]) + 2.0,
-                    f64::from(m.pos[1]) + 2.0,
-                    f64::from(m.pos[2]) + 2.0,
-                ))
-        })
+    pub fn untracked_near(&self, _bb: &Aabb) -> bool {
+        false
     }
 
     /// The live moving block at a position.
@@ -474,7 +498,13 @@ impl Pistons {
         edits: &mut Edits,
     ) {
         if !self.is_empty() {
-            tick_moving(None, world, time, self, edits);
+            let mut cx = Actors {
+                p: None,
+                others: &mut [],
+                player_rank: 0,
+                player_section: None,
+            };
+            tick_moving(&mut cx, world, time, self, edits);
         }
     }
 }
@@ -484,6 +514,7 @@ impl Pistons {
 #[derive(Default)]
 pub(crate) struct MovingShapes {
     shapes: Vec<([i32; 3], Placed)>,
+    unions: Vec<UnionShape>,
 }
 
 /// A moving block's shape: built here, a static block shape, or a dumped piston part.
@@ -491,6 +522,116 @@ pub(crate) struct MovingShapes {
 enum Placed {
     Owned(OwnedShape),
     Static(VoxelShape<'static>, bool),
+    /// A multi-box shape: index into [`MovingShapes::unions`].
+    Union(usize),
+}
+
+/// The shape `VoxelShapes.union(empty, shape.offset(..))` gives a moved block with more than
+/// one box: the union simplifies, so the shifted shape's boxes are combined one by one into a
+/// new grid. Every box adds its own boundaries (a box that fits a power-of-two grid adds that
+/// whole grid, as `VoxelShapes.cuboid` makes it a simple shape); the merged grid can have
+/// boundaries inside a box, which stop an entity that already overlaps the shape.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct UnionShape {
+    pts: [Vec<f64>; 3],
+    cells: Vec<u64>,
+}
+
+impl UnionShape {
+    /// The union of `boxes` (block-local); `None` when all are empty.
+    fn of(boxes: impl Iterator<Item = Aabb> + Clone) -> Option<UnionShape> {
+        const EPS: f64 = 1.0e-7;
+        let lo = |b: &Aabb, a: usize| [b.min_x, b.min_y, b.min_z][a];
+        let hi = |b: &Aabb, a: usize| [b.max_x, b.max_y, b.max_z][a];
+        // `findRequiredBitResolution`.
+        let res = |l: f64, h: f64| -> Option<u32> {
+            if l < -EPS || h > 1.000_000_1 {
+                return None;
+            }
+            (0..=3).find(|&i| {
+                let k = f64::from(1u32 << i);
+                let (d, e) = (l * k, h * k);
+                (d - d.floor()).abs() < EPS && (e - e.floor()).abs() < EPS
+            })
+        };
+        let mut pts: [Vec<f64>; 3] = Default::default();
+        let mut used: Vec<Aabb> = Vec::new();
+        for b in boxes {
+            let r = [
+                res(b.min_x, b.max_x),
+                res(b.min_y, b.max_y),
+                res(b.min_z, b.max_z),
+            ];
+            match r {
+                [Some(0), Some(0), Some(0)] => {
+                    // The full cube, or the empty shape (adds nothing to an OR).
+                    let inside = (0..3).all(|a| 0.5 >= lo(&b, a) && 0.5 < hi(&b, a));
+                    if !inside {
+                        continue;
+                    }
+                    for p in &mut pts {
+                        p.extend([0.0, 1.0]);
+                    }
+                }
+                [Some(i), Some(j), Some(k)] => {
+                    for (a, n) in [i, j, k].into_iter().enumerate() {
+                        let n = 1u32 << n;
+                        pts[a].extend((0..=n).map(|q| f64::from(q) / f64::from(n)));
+                    }
+                }
+                _ => {
+                    for (a, p) in pts.iter_mut().enumerate() {
+                        p.extend([lo(&b, a), hi(&b, a)]);
+                    }
+                }
+            }
+            used.push(b);
+        }
+        if used.is_empty() {
+            return None;
+        }
+        // The merge of ascending boundary lists (`SimplePairList`: a value within 1e-7 of the
+        // last kept one collapses into it).
+        for p in &mut pts {
+            p.sort_by(f64::total_cmp);
+            let mut kept: Vec<f64> = Vec::with_capacity(p.len());
+            for &v in p.iter() {
+                if kept.last().is_none_or(|&l| l < v - EPS) {
+                    kept.push(v);
+                }
+            }
+            *p = kept;
+        }
+        let index = |a: usize, v: f64, p: &[Vec<f64>; 3]| {
+            p[a].iter().rposition(|&q| q <= v + EPS).unwrap_or(0)
+        };
+        let n = [pts[0].len() - 1, pts[1].len() - 1, pts[2].len() - 1];
+        let mut cells = vec![0u64; (n[0] * n[1] * n[2]).div_ceil(64)];
+        for b in &used {
+            let r: [(usize, usize); 3] =
+                std::array::from_fn(|a| (index(a, lo(b, a), &pts), index(a, hi(b, a), &pts)));
+            for x in r[0].0..r[0].1 {
+                for y in r[1].0..r[1].1 {
+                    for z in r[2].0..r[2].1 {
+                        let i = (x * n[1] + y) * n[2] + z;
+                        cells[i / 64] |= 1 << (i % 64);
+                    }
+                }
+            }
+        }
+        Some(UnionShape { pts, cells })
+    }
+
+    fn view(&self) -> VoxelShape<'_> {
+        VoxelShape {
+            axes: [
+                Points::Explicit(&self.pts[0]),
+                Points::Explicit(&self.pts[1]),
+                Points::Explicit(&self.pts[2]),
+            ],
+            cells: &self.cells,
+        }
+    }
 }
 
 /// A single-box shape as `VoxelShapes.cuboid` builds it.
@@ -668,18 +809,25 @@ impl MovingShapes {
             f64::from(o[1] as f32 * f),
             f64::from(o[2] as f32 * f),
         );
-        for b in state.collision().boxes {
-            let shifted = Aabb::new(
+        let boxes = state.collision().boxes;
+        let shift = |b: &Aabb| {
+            Aabb::new(
                 b.min_x + d,
                 b.min_y + e,
                 b.min_z + g,
                 b.max_x + d,
                 b.max_y + e,
                 b.max_z + g,
-            );
-            if let Some(s) = OwnedShape::cuboid(&shifted) {
+            )
+        };
+        if let [b] = boxes {
+            if let Some(s) = OwnedShape::cuboid(&shift(b)) {
                 self.shapes.push((m.pos, Placed::Owned(s)));
             }
+        } else if let Some(u) = UnionShape::of(boxes.iter().map(shift)) {
+            self.unions.push(u);
+            self.shapes
+                .push((m.pos, Placed::Union(self.unions.len() - 1)));
         }
     }
 
@@ -691,6 +839,7 @@ impl MovingShapes {
             .map(|(_, s)| match s {
                 Placed::Owned(o) => (o.view(), o.full),
                 Placed::Static(v, full) => (*v, *full),
+                Placed::Union(i) => (self.unions[*i].view(), false),
             })
     }
 }
@@ -751,9 +900,10 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
         v.block(p[0], p[1], p[2])
     }
 
-    /// The client world's `setBlockState` (no shape update changes a block of the piston
-    /// palette on the client).
-    fn set(&mut self, p: [i32; 3], s: BlockState) {
+    /// The client world's `setBlockState(p, s, flags)` (maximum update depth `depth`): without
+    /// flag 16 the neighbours' shape updates follow (`updateNeighbors`; `neighborUpdate`, flag
+    /// 1, runs only on the server).
+    fn set(&mut self, p: [i32; 3], s: BlockState, flags: u32, depth: u32) {
         if !valid(p) || !self.w.is_chunk_loaded(p[0] >> 4, p[2] >> 4) {
             return;
         }
@@ -768,6 +918,71 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
             self.pistons.blocks[i].removed = true;
         }
         self.edits.push((p, s));
+        if flags & 16 == 0 && depth > 0 {
+            // `prepare` (old and new state) acts only for redstone wire.
+            if old.block() == Block::REDSTONE_WIRE || s.block() == Block::REDSTONE_WIRE {
+                self.pistons.unmodelled = true;
+            }
+            self.update_neighbors(p, s, flags & !33, depth - 1);
+        }
+    }
+
+    /// `BlockState.updateNeighbors`: every neighbour of `p` recomputes its state for `s`
+    /// (`Block.replace`: an air result is dropped on the client).
+    fn update_neighbors(&mut self, p: [i32; 3], s: BlockState, flags: u32, depth: u32) {
+        for d in 0..6 {
+            let q = step(p, d, 1);
+            let n = self.get(q);
+            let new = match neighbor_update(self, n, opposite(d), s, q, p) {
+                Ok(v) => v,
+                Err(v) => {
+                    self.pistons.unmodelled = true;
+                    v
+                }
+            };
+            if new != n && !new.is_air() {
+                self.set(q, new, flags & !32, depth);
+            }
+        }
+    }
+
+    /// `Block.postProcessState`: `s` recomputed against its six neighbours at `p`.
+    fn post_process(&mut self, s: BlockState, p: [i32; 3]) -> BlockState {
+        let mut out = s;
+        for d in 0..6 {
+            let q = step(p, d, 1);
+            let n = self.get(q);
+            out = match neighbor_update(self, out, d, n, p, q) {
+                Ok(v) => v,
+                Err(v) => {
+                    self.pistons.unmodelled = true;
+                    v
+                }
+            };
+        }
+        out
+    }
+
+    /// `World.removeBlock(p, false)`: the fluid's block (air here) with flags 3.
+    fn remove(&mut self, p: [i32; 3]) {
+        let s = self.get(p);
+        if s.fluid().is_some() {
+            // A waterlogged block leaves water: not modelled.
+            self.pistons.unmodelled = true;
+        }
+        self.set(p, BlockState::AIR, 3, MAX_DEPTH);
+    }
+
+    /// The collision shape of the moving block at `p` (none without a live block entity: an
+    /// empty shape), as `f` sees it.
+    fn with_moving_shape<T>(&self, p: [i32; 3], f: impl FnOnce(Option<&VoxelShape<'_>>) -> T) -> T {
+        let Some(m) = self.pistons.at(p) else {
+            return f(None);
+        };
+        let mut shapes = MovingShapes::default();
+        shapes.add_block(m, None);
+        let first = shapes.at(p).next().map(|v| v.0);
+        f(first.as_ref())
     }
 
     fn add_moving(
@@ -794,7 +1009,8 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
         });
     }
 
-    /// `PistonBlockEntity.finish` on the client (always runs there): a source leaves air.
+    /// `PistonBlockEntity.finish` on the client (always runs there): a source leaves air, a
+    /// moved block its `postProcessState` (air too when it lost its support).
     fn finish(&mut self, i: usize) {
         let b = self.pistons.blocks[i];
         let m = &mut self.pistons.blocks[i];
@@ -802,7 +1018,12 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
         m.last_progress = 1.0;
         m.removed = true;
         if self.get(b.pos).block() == Block::MOVING_PISTON {
-            self.set(b.pos, if b.source { BlockState::AIR } else { b.pushed });
+            let s = if b.source {
+                BlockState::AIR
+            } else {
+                self.post_process(b.pushed, b.pos)
+            };
+            self.set(b.pos, s, 3, MAX_DEPTH);
         }
     }
 
@@ -829,19 +1050,21 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
                 if !self.move_blocks(pos, facing, true, sticky) {
                     return true;
                 }
-                self.set(pos, with(state, "extended", "true"));
+                self.set(pos, with(state, "extended", "true"), 67, MAX_DEPTH);
             }
             1 | 2 => {
                 if let Some(i) = self.pistons.index_at(step(pos, facing, 1)) {
                     self.finish(i);
                 }
-                self.set(pos, Self::moving_state(facing, sticky));
+                let moving = Self::moving_state(facing, sticky);
+                self.set(pos, moving, 20, MAX_DEPTH);
                 let base = with(
                     state.block().default_state(),
                     "facing",
                     FACING_NAMES[(data & 7) as usize % 6],
                 );
                 self.add_moving(pos, base, facing, false, true);
+                self.update_neighbors(pos, moving, 2, MAX_DEPTH);
                 if sticky {
                     let p2 = step(pos, facing, 2);
                     let b = self.get(p2);
@@ -861,13 +1084,13 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
                             || !self.movable(b, p2, opposite(facing), false, facing)
                             || (behaviour(id) != Behaviour::Normal && !is_piston(b.block()))
                         {
-                            self.set(step(pos, facing, 1), BlockState::AIR);
+                            self.remove(step(pos, facing, 1));
                         } else {
                             self.move_blocks(pos, facing, false, sticky);
                         }
                     }
                 } else {
-                    self.set(step(pos, facing, 1), BlockState::AIR);
+                    self.remove(step(pos, facing, 1));
                 }
             }
             _ => {}
@@ -920,28 +1143,37 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
     fn move_blocks(&mut self, pos: [i32; 3], facing: Facing, extend: bool, sticky: bool) -> bool {
         let head_pos = step(pos, facing, 1);
         if !extend && self.get(head_pos).block() == Block::PISTON_HEAD {
-            self.set(head_pos, BlockState::AIR);
+            self.set(head_pos, BlockState::AIR, 20, MAX_DEPTH);
         }
         let mut h = Handler::new(pos, facing, extend);
         if !h.calculate(self) {
             return false;
         }
         let states: Vec<BlockState> = h.moved.iter().map(|&m| self.get(m)).collect();
-        // The vacated cells (the moved blocks' old positions not refilled).
-        let mut vacated: Vec<[i32; 3]> = h.moved.clone();
+        // The vacated cells (the moved blocks' old positions not refilled) with their states.
+        let mut vacated: Vec<([i32; 3], BlockState)> = h
+            .moved
+            .iter()
+            .copied()
+            .zip(states.iter().copied())
+            .collect();
         let push = if extend { facing } else { opposite(facing) };
         for &b in h.broken.iter().rev() {
-            self.set(b, BlockState::AIR);
+            if self.get(b).block() == Block::REDSTONE_WIRE {
+                // Its `prepare` after the move.
+                self.pistons.unmodelled = true;
+            }
+            self.set(b, BlockState::AIR, 18, MAX_DEPTH);
         }
         for (k, &m) in h.moved.iter().enumerate().rev() {
             let dst = step(m, push, 1);
-            vacated.retain(|v| *v != dst);
-            self.set(dst, Self::moving_state(facing, false));
+            vacated.retain(|v| v.0 != dst);
+            self.set(dst, Self::moving_state(facing, false), 68, MAX_DEPTH);
             self.add_moving(dst, states[k], facing, extend, false);
         }
         if extend {
-            vacated.retain(|v| *v != head_pos);
-            self.set(head_pos, Self::moving_state(facing, sticky));
+            vacated.retain(|v| v.0 != head_pos);
+            self.set(head_pos, Self::moving_state(facing, sticky), 68, MAX_DEPTH);
             let mut head = with(
                 Block::PISTON_HEAD.default_state(),
                 "facing",
@@ -952,11 +1184,92 @@ impl<W: BlockView<State = BlockState>> Overlay<'_, W> {
             }
             self.add_moving(head_pos, head, facing, true, true);
         }
-        for v in vacated {
-            self.set(v, BlockState::AIR);
+        // Vanilla keeps the vacated cells in a `HashMap<BlockPos, BlockState>` and walks it
+        // in its iteration order: first all become air (no updates), then each one's
+        // neighbours update.
+        let order = hash_map_order(&h.moved, &vacated).unwrap_or_else(|| {
+            self.pistons.unmodelled = true;
+            (0..vacated.len()).collect()
+        });
+        for &k in &order {
+            self.set(vacated[k].0, BlockState::AIR, 82, MAX_DEPTH);
+        }
+        for &k in &order {
+            if vacated[k].1.block() == Block::REDSTONE_WIRE {
+                self.pistons.unmodelled = true;
+            }
+            self.update_neighbors(vacated[k].0, BlockState::AIR, 2, MAX_DEPTH);
         }
         true
     }
+}
+
+impl<W: BlockView<State = BlockState>> UpdateView for Overlay<'_, W> {
+    fn state(&self, p: [i32; 3]) -> BlockState {
+        self.get(p)
+    }
+
+    fn side_solid(&self, p: [i32; 3], s: BlockState, face: Facing) -> Option<bool> {
+        if s.block() == Block::MOVING_PISTON {
+            // Dynamic bounds: the face of the block entity's current shape.
+            return Some(self.with_moving_shape(p, |sh| {
+                sh.is_some_and(|sh| face_covers(sh, face, [0.0, 0.0, 1.0, 1.0], true))
+            }));
+        }
+        if s.has_dynamic_bounds() {
+            return None;
+        }
+        Some(s.side_solid_full_square(side(face)))
+    }
+
+    fn down_face_covers(&self, p: [i32; 3], s: BlockState, rect: [f64; 4]) -> Option<bool> {
+        if s.block() == Block::MOVING_PISTON {
+            return Some(
+                self.with_moving_shape(p, |sh| {
+                    sh.is_some_and(|sh| face_covers(sh, 0, rect, false))
+                }),
+            );
+        }
+        if s.has_dynamic_bounds() {
+            return None;
+        }
+        Some(match collision_shape(s, p[0], p[1], p[2], None) {
+            Shape::Grid { shape, .. } => face_covers(&shape, 0, rect, false),
+            Shape::Empty => false,
+        })
+    }
+}
+
+/// The order a `java.util.HashMap<BlockPos, _>` (16 buckets: at most 12 entries) walks the
+/// `left` entries after `moved` were put in order: by bucket of the spread `BlockPos` hash,
+/// then by insertion. Returns indices into `left`; `None` when a bucket would grow long enough
+/// for the map to restructure itself.
+fn hash_map_order(moved: &[[i32; 3]], left: &[([i32; 3], BlockState)]) -> Option<Vec<usize>> {
+    let bucket = |p: [i32; 3]| {
+        let h = (p[1].wrapping_add(p[2].wrapping_mul(31)))
+            .wrapping_mul(31)
+            .wrapping_add(p[0]);
+        let spread = h ^ ((h as u32) >> 16) as i32;
+        (spread & 15) as usize
+    };
+    let mut counts = [0usize; 16];
+    for &p in moved {
+        counts[bucket(p)] += 1;
+    }
+    if counts.iter().any(|&c| c >= 8) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(left.len());
+    for b in 0..16 {
+        for &p in moved {
+            if bucket(p) == b
+                && let Some(k) = left.iter().position(|v| v.0 == p)
+            {
+                out.push(k);
+            }
+        }
+    }
+    Some(out)
 }
 
 /// `PistonHandler`.
@@ -1187,7 +1500,156 @@ impl Pistons {
         edits: &mut Edits,
     ) {
         if !self.is_empty() {
-            tick_moving(Some((p, x, around)), world, time, self, edits);
+            let mut cx = Actors {
+                p: Some((p, x, around)),
+                others: &mut [],
+                player_rank: 0,
+                player_section: None,
+            };
+            tick_moving(&mut cx, world, time, self, edits);
+        }
+    }
+
+    /// [`Pistons::tick_after_entities`] with the other entities of the client world, which the
+    /// moving blocks push too (vanilla moves them on the client: `Entity.move` with the piston
+    /// move type, their own step height, collisions and per-world-tick budget). `others` is in
+    /// `World.getOtherEntities` order (chunk entity sections); `player` is the player's place in
+    /// it and its entity section. Their boxes, positions and states are updated in place. The
+    /// player's piston moves collide with `around`'s entity boxes (entities not in `others`) and
+    /// the collidable `others` as they are at that moment. Searches find an entity by the
+    /// section it is filed in ([`PistonEntity::section`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_after_entities_among<W: BlockView<State = BlockState>>(
+        &mut self,
+        p: &mut PlayerState,
+        x: &mut PlayerExt,
+        around: &Surroundings<'_>,
+        others: &mut [PistonEntity],
+        player: PlayerPlace,
+        world: &W,
+        time: i64,
+        edits: &mut Edits,
+    ) {
+        if !self.is_empty() {
+            let mut cx = Actors {
+                p: Some((p, x, around)),
+                others,
+                player_rank: player.rank,
+                player_section: Some(player.section),
+            };
+            tick_moving(&mut cx, world, time, self, edits);
+        }
+    }
+}
+
+/// Another entity of the client world as the moving blocks see it
+/// ([`Pistons::tick_after_entities_among`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PistonEntity {
+    /// Its box (updated by the pushes).
+    pub bb: Aabb,
+    /// Its position (`getPos`; the box's bottom centre after a move).
+    pub pos: [f64; 3],
+    /// `isOnGround` on the client (a honey block drags only what stands on it; a move sets it).
+    pub on_ground: bool,
+    /// `stepHeight`.
+    pub step_height: f32,
+    /// `getPistonBehavior` is not `IGNORE` and it is not a spectator: pistons move it.
+    pub moved: bool,
+    /// `isCollidable` (boats, live shulkers): every entity's moves stop at it.
+    pub collidable: bool,
+    /// `isPushable` (live, non-climbing living entities, boats, minecarts).
+    pub pushable: bool,
+    /// Its moves stop at pushable entities too (`BoatEntity.method_30959`: boats, minecarts).
+    pub hits_pushable: bool,
+    /// A living entity (sweet berry bushes slow it).
+    pub living: bool,
+    /// The chunk entity section it is filed in: chunk x, section y (0..16), chunk z (where its
+    /// last tick left it; a search finds it there).
+    pub section: [i32; 3],
+    /// The state its moves carry from tick to tick.
+    pub carry: PistonCarry,
+}
+
+/// The player's place among the others ([`Pistons::tick_after_entities_among`]): how many of
+/// them come before it in `getOtherEntities` order, and its entity section (chunk x, section y,
+/// chunk z).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlayerPlace {
+    /// The number of others before the player.
+    pub rank: usize,
+    /// Its chunk entity section.
+    pub section: [i32; 3],
+}
+
+/// `true` when a search over `q` (`World.getOtherEntities`: the chunks and sections of `q`
+/// grown by 2) meets an entity filed in `section`.
+#[must_use]
+pub fn search_finds(section: [i32; 3], q: &Aabb) -> bool {
+    let f = |v: f64| crate::math::floor(v / 16.0);
+    let (x0, x1) = (f(q.min_x - 2.0), f(q.max_x + 2.0));
+    let (z0, z1) = (f(q.min_z - 2.0), f(q.max_z + 2.0));
+    let (y0, y1) = (f(q.min_y - 2.0).clamp(0, 15), f(q.max_y + 2.0).clamp(0, 15));
+    (x0..=x1).contains(&section[0])
+        && (y0..=y1).contains(&section[1])
+        && (z0..=z1).contains(&section[2])
+}
+
+/// What an entity's piston moves carry over: the per-world-tick budget
+/// (`pistonMovementDelta` / `pistonMovementTick`) and the `movementMultiplier` a cobweb or a
+/// sweet berry bush left for its next move.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PistonCarry {
+    delta: [f64; 3],
+    delta_time: i64,
+    multiplier: [f64; 3],
+}
+
+/// The entities a moving block can push: the player (absent while it rides) and the others.
+struct Actors<'a, 'b, 'c> {
+    p: Option<PlayerRef<'a, 'b>>,
+    others: &'c mut [PistonEntity],
+    player_rank: usize,
+    /// The player's entity section (`None`: searches always find it).
+    player_section: Option<[i32; 3]>,
+}
+
+/// One of [`Actors`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Actor {
+    Player,
+    Other(usize),
+}
+
+impl Actors<'_, '_, '_> {
+    /// Every actor in `getOtherEntities` order.
+    fn order(&self) -> impl Iterator<Item = Actor> + use<> {
+        let n = self.others.len();
+        let rank = if self.p.is_some() {
+            Some(self.player_rank.min(n))
+        } else {
+            None
+        };
+        (0..=n).filter_map(move |k| match rank {
+            Some(r) if k == r => Some(Actor::Player),
+            Some(r) if k > r => Some(Actor::Other(k - 1)),
+            _ if k < n => Some(Actor::Other(k)),
+            _ => None,
+        })
+    }
+
+    fn bb(&self, a: Actor) -> Aabb {
+        match a {
+            Actor::Player => self.p.as_ref().expect("player").0.bb,
+            Actor::Other(k) => self.others[k].bb,
+        }
+    }
+
+    /// A search over `q` meets the actor's entity section.
+    fn found(&self, a: Actor, q: &Aabb) -> bool {
+        match a {
+            Actor::Player => self.player_section.is_none_or(|s| search_finds(s, q)),
+            Actor::Other(k) => search_finds(self.others[k].section, q),
         }
     }
 }
@@ -1196,7 +1658,7 @@ type PlayerRef<'a, 'b> = (&'a mut PlayerState, &'a mut PlayerExt, &'a Surroundin
 
 /// The block-entity half of the tick.
 fn tick_moving<W: BlockView<State = BlockState>>(
-    mut p: Option<PlayerRef<'_, '_>>,
+    actors: &mut Actors<'_, '_, '_>,
     world: &W,
     time: i64,
     pistons: &mut Pistons,
@@ -1227,21 +1689,26 @@ fn tick_moving<W: BlockView<State = BlockState>>(
                 pistons,
             };
             if ov.get(m.pos).block() == Block::MOVING_PISTON {
-                ov.set(m.pos, m.pushed);
+                let s = ov.post_process(m.pushed, m.pos);
+                if s.is_air() {
+                    // Placed without updates; the break that follows is server-only.
+                    ov.set(m.pos, m.pushed, 84, MAX_DEPTH);
+                } else {
+                    let s = s.with(prop("waterlogged"), "false").unwrap_or(s);
+                    ov.set(m.pos, s, 67, MAX_DEPTH);
+                }
             }
         } else {
             let f = m.progress + 0.5;
             let m = *m;
-            if let Some((p, x, around)) = p.as_mut() {
+            if actors.p.is_some() {
                 let view = Layered {
                     w: world,
                     edits: &edits[start..],
                 };
                 let view = Distinct(&view);
                 let mut cx = PushCx {
-                    p,
-                    x,
-                    around,
+                    a: actors,
                     world: &view,
                     time,
                     pistons,
@@ -1296,17 +1763,43 @@ fn union(a: &Aabb, b: &Aabb) -> Aabb {
     )
 }
 
-/// The player while a moving block pushes it.
-struct PushCx<'a, 'b, W> {
-    p: &'a mut PlayerState,
-    x: &'a mut PlayerExt,
-    around: &'a Surroundings<'b>,
+/// `adjustMovementForPiston`: the move `d` within the budget of the current world tick (`None`:
+/// nothing left).
+fn piston_budget(
+    delta: &mut [f64; 3],
+    delta_time: &mut i64,
+    time: i64,
+    d: [f64; 3],
+) -> Option<[f64; 3]> {
+    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= 1.0e-7 {
+        // A tiny movement passes unchanged.
+        return Some(d);
+    }
+    if time != *delta_time {
+        *delta = [0.0; 3];
+        *delta_time = time;
+    }
+    let k = [0, 1, 2].into_iter().find(|&k| d[k] != 0.0)?;
+    let v = (d[k] + delta[k]).clamp(-0.51, 0.51);
+    let mv = v - delta[k];
+    delta[k] = v;
+    if mv.abs() <= f64::from(1.0e-5f32) {
+        return None;
+    }
+    let mut out = [0.0; 3];
+    out[k] = mv;
+    Some(out)
+}
+
+/// The entities while a moving block pushes them.
+struct PushCx<'a, 'b, 'c, 'd, W> {
+    a: &'a mut Actors<'b, 'c, 'd>,
     world: &'a W,
     time: i64,
     pistons: &'a mut Pistons,
 }
 
-impl<W: BlockView<State = BlockState>> PushCx<'_, '_, W> {
+impl<W: BlockView<State = BlockState>> PushCx<'_, '_, '_, '_, W> {
     /// `offsetHeadBox`.
     fn place(m: &MovingBlock, b: &Aabb) -> Aabb {
         let d = f64::from(m.shift(m.progress));
@@ -1318,7 +1811,16 @@ impl<W: BlockView<State = BlockState>> PushCx<'_, '_, W> {
         )
     }
 
-    /// `pushEntities(f)` for the player.
+    /// Pistons move this actor (not a spectator, not `IGNORE`).
+    fn movable(&self, a: Actor) -> bool {
+        match a {
+            Actor::Player => !self.a.p.as_ref().expect("player").0.spectator,
+            Actor::Other(k) => self.a.others[k].moved,
+        }
+    }
+
+    /// `pushEntities(f)`: the entities in the swept area (listed first, then moved one by one
+    /// with their boxes as they are then).
     fn push(&mut self, m: &MovingBlock, f: f32) {
         let dir = m.moves();
         let d = f64::from(f - m.progress);
@@ -1332,36 +1834,46 @@ impl<W: BlockView<State = BlockState>> PushCx<'_, '_, W> {
         }
         let bx = Self::place(m, &hull);
         let query = union(&stretch(&bx, dir, d), &bx);
-        if self.p.spectator || !self.p.bb.intersects(&query) {
-            return;
-        }
-        if m.pushed.block() == Block::SLIME_BLOCK {
-            let k = axis_index(dir);
-            self.p.vel[k] = f64::from(offset(dir)[k]);
-        }
-        let mut h: f64 = 0.0;
-        for b in boxes {
-            let b3 = stretch(&Self::place(m, b), dir, d);
-            if b3.intersects(&self.p.bb) {
-                h = h.max(reach(&b3, dir, &self.p.bb));
-                if h >= d {
-                    break;
+        let list: Vec<Actor> = self
+            .a
+            .order()
+            .filter(|&a| {
+                self.movable(a) && self.a.found(a, &query) && self.a.bb(a).intersects(&query)
+            })
+            .collect();
+        for a in list {
+            if m.pushed.block() == Block::SLIME_BLOCK
+                && let Actor::Player = a
+            {
+                // Other entities get the velocity too, which their client copies never use.
+                let k = axis_index(dir);
+                self.a.p.as_mut().expect("player").0.vel[k] = f64::from(offset(dir)[k]);
+            }
+            let mut h: f64 = 0.0;
+            for b in boxes {
+                let b3 = stretch(&Self::place(m, b), dir, d);
+                let bb = self.a.bb(a);
+                if b3.intersects(&bb) {
+                    h = h.max(reach(&b3, dir, &bb));
+                    if h >= d {
+                        break;
+                    }
                 }
             }
-        }
-        #[allow(clippy::neg_cmp_op_on_partial_ord)]
-        if !(h <= 0.0) {
-            let h = h.min(d) + 0.01;
-            self.move_by_piston(dir, dir, h);
-            if !m.extending && m.source {
-                self.pull_back(m, dir, d);
+            #[allow(clippy::neg_cmp_op_on_partial_ord)]
+            if !(h <= 0.0) {
+                let h = h.min(d) + 0.01;
+                self.move_by_piston(a, dir, dir, h);
+                if !m.extending && m.source {
+                    self.pull_back(a, m, dir, d);
+                }
             }
         }
     }
 
     /// `push(entity, direction, amount)`: a retracting head pulls back what overlaps its cell.
-    fn pull_back(&mut self, m: &MovingBlock, dir: Facing, amount: f64) {
-        let bb = self.p.bb;
+    fn pull_back(&mut self, a: Actor, m: &MovingBlock, dir: Facing, amount: f64) {
+        let bb = self.a.bb(a);
         let cell = Aabb::FULL.offset(
             f64::from(m.pos[0]),
             f64::from(m.pos[1]),
@@ -1383,7 +1895,7 @@ impl<W: BlockView<State = BlockState>> PushCx<'_, '_, W> {
         let e = reach(&cell, back, &inter) + 0.01;
         if (d - e).abs() < 0.01 {
             let d = d.min(amount) + 0.01;
-            self.move_by_piston(dir, back, d);
+            self.move_by_piston(a, dir, back, d);
         }
     }
 
@@ -1408,56 +1920,176 @@ impl<W: BlockView<State = BlockState>> PushCx<'_, '_, W> {
             &Aabb::new(0.0, top, 0.0, 1.0, 1.500_000_099_999_999_8, 1.0),
         );
         let e = f64::from(f - m.progress);
-        let p = &*self.p;
-        if p.spectator
-            || !p.on_ground
-            || !p.bb.intersects(&bx)
-            || !(p.pos[0] >= bx.min_x && p.pos[0] <= bx.max_x)
-            || !(p.pos[2] >= bx.min_z && p.pos[2] <= bx.max_z)
-        {
-            return;
+        let stands = |bb: &Aabb, pos: [f64; 3], on_ground: bool| {
+            on_ground
+                && bb.intersects(&bx)
+                && pos[0] >= bx.min_x
+                && pos[0] <= bx.max_x
+                && pos[2] >= bx.min_z
+                && pos[2] <= bx.max_z
+        };
+        let list: Vec<Actor> = self
+            .a
+            .order()
+            .filter(|&a| {
+                self.movable(a)
+                    && self.a.found(a, &bx)
+                    && match a {
+                        Actor::Player => {
+                            let p = &*self.a.p.as_ref().expect("player").0;
+                            stands(&p.bb, p.pos, p.on_ground)
+                        }
+                        Actor::Other(k) => {
+                            let o = &self.a.others[k];
+                            stands(&o.bb, o.pos, o.on_ground)
+                        }
+                    }
+            })
+            .collect();
+        for a in list {
+            self.move_by_piston(a, dir, dir, e);
         }
-        self.move_by_piston(dir, dir, e);
     }
 
     /// `entity.move(PISTON, e * dir)` with the per-world-tick limit (`pushing`: the thread-local
     /// direction the collision query leaves out).
-    fn move_by_piston(&mut self, pushing: Facing, dir: Facing, e: f64) {
+    fn move_by_piston(&mut self, a: Actor, pushing: Facing, dir: Facing, e: f64) {
         let o = offset(dir);
-        let mut d = [
+        let d = [
             e * f64::from(o[0]),
             e * f64::from(o[1]),
             e * f64::from(o[2]),
         ];
-        if self.p.no_clip {
+        match a {
+            Actor::Player => self.move_player(pushing, d),
+            Actor::Other(k) => self.move_other(k, pushing, d),
+        }
+    }
+
+    fn move_player(&mut self, pushing: Facing, d: [f64; 3]) {
+        let time = self.time;
+        let pistons = &mut *self.pistons;
+        let (p, x, around) = self.a.p.as_mut().expect("player");
+        if p.no_clip {
             return;
         }
-        if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= 1.0e-7 {
-            // `adjustMovementForPiston` returns a tiny movement unchanged.
+        let Some(d) = piston_budget(&mut pistons.delta, &mut pistons.delta_time, time, d) else {
+            return;
+        };
+        let shapes = MovingShapes::of(pistons, Some(pushing));
+        // The collidable others as they are now, after `around`'s boxes.
+        let mut boxes: Vec<Aabb>;
+        let around = if self.a.others.iter().any(|o| o.collidable) {
+            // `getEntityCollisions`: the entities in the sections of the swept box.
+            let q = super::collide::stretch(&p.bb, V3::new(d[0], d[1], d[2]))
+                .grow(1.0e-7, 1.0e-7, 1.0e-7);
+            boxes = around.entities.to_vec();
+            boxes.extend(
+                self.a
+                    .others
+                    .iter()
+                    .filter(|o| o.collidable && search_finds(o.section, &q))
+                    .map(|o| o.bb),
+            );
+            Surroundings::new()
+                .with_entities(&boxes)
+                .with_others(around.others)
         } else {
-            if self.time != self.pistons.delta_time {
-                self.pistons.delta = [0.0; 3];
-                self.pistons.delta_time = self.time;
-            }
-            let Some(k) = [0, 1, 2].into_iter().find(|&k| d[k] != 0.0) else {
-                return;
-            };
-            let v = (d[k] + self.pistons.delta[k]).clamp(-0.51, 0.51);
-            let mv = v - self.pistons.delta[k];
-            self.pistons.delta[k] = v;
-            if mv.abs() <= f64::from(1.0e-5f32) {
-                return;
-            }
-            d = [0.0; 3];
-            d[k] = mv;
-        }
-        let shapes = MovingShapes::of(self.pistons, Some(pushing));
+            **around
+        };
         let cx = PlayerStepCtx {
-            x: self.x,
-            around: self.around,
+            x,
+            around: &around,
             shapes: &shapes,
         };
-        piston_move(self.p, cx, self.world, d);
+        piston_move(p, cx, self.world, d);
+    }
+
+    /// `Entity.move(PISTON, d)` of another entity (no sneak guard; its own step height; the
+    /// entities it collides with as they are now).
+    fn move_other(&mut self, k: usize, pushing: Facing, d: [f64; 3]) {
+        let time = self.time;
+        let o = self.a.others[k];
+        let mut carry = o.carry;
+        let Some(mut m) = piston_budget(&mut carry.delta, &mut carry.delta_time, time, d) else {
+            self.a.others[k].carry = carry;
+            return;
+        };
+        let mm = carry.multiplier;
+        if mm[0] * mm[0] + mm[1] * mm[1] + mm[2] * mm[2] > 1.0e-7 {
+            m = [m[0] * mm[0], m[1] * mm[1], m[2] * mm[2]];
+            carry.multiplier = [0.0; 3];
+        }
+        // `getEntityCollisions`: the entities it collides with, in query order.
+        let player_pushable = self.a.p.as_ref().is_some_and(|(p, _, _)| {
+            !p.spectator
+                && !super::blocks::is_climbable_at(
+                    self.world,
+                    crate::math::floor(p.pos[0]),
+                    crate::math::floor(p.pos[1]),
+                    crate::math::floor(p.pos[2]),
+                )
+        });
+        let q =
+            super::collide::stretch(&o.bb, V3::new(m[0], m[1], m[2])).grow(1.0e-7, 1.0e-7, 1.0e-7);
+        let boxes: Vec<Aabb> = self
+            .a
+            .order()
+            .filter(|&b| self.a.found(b, &q))
+            .filter(|&b| match b {
+                Actor::Player => o.hits_pushable && player_pushable,
+                Actor::Other(j) => {
+                    j != k && {
+                        let t = &self.a.others[j];
+                        t.collidable || (o.hits_pushable && t.pushable)
+                    }
+                }
+            })
+            .map(|b| self.a.bb(b))
+            .collect();
+        let shapes = MovingShapes::of(self.pistons, Some(pushing));
+        let border = BorderShape::new(&self.world.world_border());
+        let col = Collider {
+            w: self.world,
+            border: &border,
+            ctx: ShapeCtx {
+                min_y: o.pos[1],
+                descending: false,
+            },
+            entities: WithMoving {
+                ents: &boxes,
+                shapes: &shapes,
+            },
+        };
+        let mv = V3::new(m[0], m[1], m[2]);
+        let v = col.adjust(mv, &o.bb, o.on_ground, o.step_height);
+        let t = &mut self.a.others[k];
+        if v.length_sq() > 1.0e-7 {
+            t.bb = t.bb.offset(v.x, v.y, v.z);
+            t.pos = [
+                (t.bb.min_x + t.bb.max_x) / 2.0,
+                t.bb.min_y,
+                (t.bb.min_z + t.bb.max_z) / 2.0,
+            ];
+        }
+        t.on_ground = mv.y != v.y && mv.y < 0.0;
+        // `checkBlockCollision`: a cobweb or a sweet berry bush slows its next move.
+        let c = t.bb;
+        let lo = |v: f64| crate::math::floor(v + 0.001);
+        let hi = |v: f64| crate::math::floor(v - 0.001);
+        for x in lo(c.min_x)..=hi(c.max_x) {
+            for y in lo(c.min_y)..=hi(c.max_y) {
+                for z in lo(c.min_z)..=hi(c.max_z) {
+                    let b = self.world.block(x, y, z).block();
+                    if b == Block::COBWEB {
+                        carry.multiplier = [0.25, f64::from(0.05f32), 0.25];
+                    } else if b == Block::SWEET_BERRY_BUSH && t.living {
+                        carry.multiplier = [f64::from(0.8f32), 0.75, f64::from(0.8f32)];
+                    }
+                }
+            }
+        }
+        t.carry = carry;
     }
 }
 
@@ -1510,6 +2142,57 @@ mod tests {
             n += 1;
         }
         assert_eq!(n, 54);
+    }
+
+    /// Moved multi-box blocks collide with the grid vanilla's re-simplified union gives
+    /// (`moving_shapes.jsonl.gz`: every distinct movable multi-box shape, each facing, both
+    /// directions, progress 0 / 0.5 / 1).
+    #[test]
+    fn moving_shapes_match_oracle_dump() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/golden/1.16.5/moving_shapes.jsonl.gz");
+        let mut text = String::new();
+        flate2::read::GzDecoder::new(std::fs::File::open(path).expect("moving shapes"))
+            .read_to_string(&mut text)
+            .expect("gzip");
+        let bits = |v: &serde_json::Value| u64::from_str_radix(v[1].as_str().unwrap(), 16).unwrap();
+        let mut n = 0;
+        for line in text.lines() {
+            let v: serde_json::Value = serde_json::from_str(line).unwrap();
+            let progress = f32::from_bits(bits(&v["progress"]) as u32);
+            let m = MovingBlock {
+                pos: [0, 0, 0],
+                pushed: BlockState::from_id(v["state"].as_u64().unwrap() as u16).unwrap(),
+                facing: v["facing"].as_u64().unwrap() as Facing,
+                extending: v["extending"].as_bool().unwrap(),
+                source: false,
+                progress,
+                last_progress: progress,
+                hold: 0,
+                removed: false,
+            };
+            let mut shapes = MovingShapes::default();
+            shapes.add_block(&m, None);
+            let got: Vec<_> = shapes.at([0, 0, 0]).collect();
+            assert_eq!(got.len(), 1, "{line}");
+            let shape = got[0].0;
+            for (a, axis) in ["x", "y", "z"].into_iter().enumerate() {
+                let want: Vec<u64> = v[format!("points_{axis}")]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(bits)
+                    .collect();
+                let p = shape.axes[a];
+                let got: Vec<u64> = (0..=p.cells()).map(|i| p.get(i).to_bits()).collect();
+                assert_eq!(got, want, "{axis}: {line}");
+            }
+            for (i, c) in v["filled"].as_str().unwrap().chars().enumerate() {
+                assert_eq!(shape.cells[i / 64] >> (i % 64) & 1 == 1, c == '1', "{line}");
+            }
+            n += 1;
+        }
+        assert!(n > 2000);
     }
 
     /// The handler's block tables equal the oracle's dump (`piston_facts.jsonl.gz`, per block).

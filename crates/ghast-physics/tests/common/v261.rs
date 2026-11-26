@@ -538,7 +538,7 @@ fn angle_byte(deg: f32) -> f32 {
 }
 
 /// Packet names ghast-physics produces for 26.1.
-const PACKETS_26: [&str; 10] = [
+pub const PACKETS_26: [&str; 10] = [
     "vehicle_move",
     "steer_boat",
     "player_loaded",
@@ -639,7 +639,7 @@ impl UseKey {
     }
 }
 
-fn aabb_of(v: &Value) -> ghast_physics::math::Aabb {
+pub fn aabb_of(v: &Value) -> ghast_physics::math::Aabb {
     ghast_physics::math::Aabb::new(
         f64_of(&v[0]),
         f64_of(&v[1]),

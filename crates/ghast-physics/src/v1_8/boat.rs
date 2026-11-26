@@ -553,6 +553,41 @@ fn boat_tick<W: BlockView<State = BlockState>, T: JavaTrig>(
     b.pitch %= 360.0;
 }
 
+/// `BoatItem.onStartUse`'s room test for a boat at `pos` (the block hit plus `(0.5, 1, 0.5)`): its
+/// box shrunk by 0.1 on every side must meet no block box (the boat's own collision rules: lily
+/// pads have none for it, the world border's substitute stone) and no box of an entity near it;
+/// `player` is the user's own box (`getHardCollisionBox`: a boat collides with any entity's box).
+/// Other entities are the caller's business.
+#[must_use]
+pub fn boat_item_fits<W: BlockView<State = BlockState>>(
+    world: &W,
+    pos: [f64; 3],
+    player: &Aabb,
+) -> bool {
+    let mut b = Boat::new(pos, 0.0, 0.0);
+    let bb = b.bb;
+    let query = Aabb::new(
+        bb.min_x + 0.1,
+        bb.min_y + 0.1,
+        bb.min_z + 0.1,
+        bb.max_x - 0.1,
+        bb.max_y - 0.1,
+        bb.max_z - 0.1,
+    );
+    let mut out = BoxList::new();
+    let border = world.world_border();
+    gather(
+        &mut b,
+        world,
+        &border,
+        &Options::default(),
+        player,
+        query,
+        &mut out,
+    );
+    out.is_empty()
+}
+
 /// `World.doesBoxCollide` for the boat: the block boxes intersecting `query` (the 1.8 scan; outside
 /// the world border blocks collide like stone while the boat is inside the world; lily pads have
 /// no box for a boat), then its rider's box (`getHardCollisionBox`: any entity's box; 1.8 does

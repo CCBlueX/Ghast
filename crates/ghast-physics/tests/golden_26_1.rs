@@ -136,3 +136,28 @@ fn player_pose_dimensions_26_1() {
         assert_eq!((f(&d[0]), f(&d[1]), f(&d[2])), (w, h, e), "pose {name}");
     }
 }
+
+/// Pistons around the player (hand cases + driven fuzz): the player, the moving blocks and the
+/// watched blocks every tick.
+#[test]
+fn pistons_26_1() {
+    let path = repo_root().join("tests/golden/26.1/pistons.jsonl.gz");
+    let s = common::pistons26::replay_file_26_1(&path);
+    for f in s.failures.iter().take(40) {
+        eprintln!("MISMATCH {f}");
+    }
+    eprintln!(
+        "pistons: {} cases, {} ticks matched, {} cut at another entity, {} with a push, {} differ",
+        s.cases,
+        s.ticks,
+        s.cut,
+        s.pushed,
+        s.failures.len()
+    );
+    assert!(
+        s.failures.is_empty(),
+        "{} of {} piston cases differ",
+        s.failures.len(),
+        s.cases
+    );
+}
