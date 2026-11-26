@@ -29,6 +29,8 @@ struct Probe {
     track: bool,
     /// Ticks `piston_uncertain` was raised.
     uncertain: u32,
+    /// `TRACK=1`: the number of other (non-player) entities last logged.
+    others: usize,
 }
 
 impl Behavior for Probe {
@@ -47,6 +49,28 @@ impl Behavior for Probe {
     fn tick(&mut self, ctx: &mut TickContext<'_>) {
         if ctx.piston_uncertain() {
             self.uncertain += 1;
+        }
+        if self.track
+            && let Some(es) = ctx.entities()
+        {
+            let others = es.iter().filter(|e| !e.is_player()).count();
+            if others != self.others || (others > 0 && ctx.tick() % 40 == 0) {
+                self.others = others;
+                let list: Vec<String> = es
+                    .iter()
+                    .filter(|e| !e.is_player())
+                    .map(|e| {
+                        let d = e.drawn_position();
+                        format!("{} {:.4} {:.4} {:.4}", e.id(), d[0], d[1], d[2])
+                    })
+                    .collect();
+                log::info!(
+                    "tick {}: {} other entities: {}",
+                    ctx.tick(),
+                    others,
+                    list.join("; ")
+                );
+            }
         }
         for m in &ctx.events().chat {
             let t = m.plain();
@@ -187,6 +211,7 @@ fn main() {
             limit: opts.limit(),
             track: std::env::var("TRACK").is_ok_and(|v| !v.is_empty()),
             uncertain: 0,
+            others: 0,
         };
         let shutdown = async {
             let _ = tokio::signal::ctrl_c().await;

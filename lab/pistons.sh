@@ -55,7 +55,7 @@ base=3; [ "$FAMILY" = 1.12 ] && base=4; [ "$FAMILY" = 1.16 ] && base=3
 
 # layout <name>: sets setup (commands), on / off (the clock's two states), tp (bot start), mode.
 layout() {
-  setup=(); after=(); on=(); off=(); mode=stand; turn=40; track=
+  setup=(); after=(); on=(); off=(); named=(); mode=stand; turn=40; track=
   local y=4 z=-10 zc=-9.5
   case "$1" in
     up)        setup=("setblock 2 3 $z $(st $P 1)"); on=("setblock 2 2 $z $RB"); off=("setblock 2 2 $z minecraft:dirt")
@@ -84,11 +84,16 @@ layout() {
     honey-ride) # 1.16: standing on a honey block a sticky piston pushes sideways and pulls back (drag)
                setup=("setblock 2 $y $z $(st $S 5)" "setblock 3 $y $z minecraft:honey_block"); on=("setblock 1 $y $z $RB")
                off=("setblock 1 $y $z minecraft:air"); tp="3.5 5 $zc 90 0" ;;
-    mobs) Z="cow"
+    mobs)      # Named armor stands: the labs run with spawn-animals / spawn-monsters off, and CraftBukkit
+               # cancels every non-plugin spawn of an animal or monster then, `summon` included (1.12
+               # says "Unable to summon object", 1.16 says "Summoned" but the mob is gone at once).
+               # Armor stands are neither, so they stay. Summoned once the bot is there (a summon into an
+               # unloaded chunk fails).
                setup=("setblock 2 $y $z $(st $P 5)" "setblock 4 3 $z $(st $P 1)")
-               # Summoned once the bot is there (a summon into an unloaded chunk fails).
-               after=("summon $Z 3.5 4 $zc {NoAI:1b,Silent:1b,PersistenceRequired:1b}"
-                      "summon $Z 4.5 4 $zc {NoAI:1b,Silent:1b,PersistenceRequired:1b}")
+               local stand=armor_stand n1='{CustomName:"gm1"}' n2='{CustomName:"gm2"}'
+               [ "$FAMILY" = 1.8 ] && stand=ArmorStand
+               states && { n1="{CustomName:'\"gm1\"'}"; n2="{CustomName:'\"gm2\"'}"; }
+               after=("summon $stand 3.5 4 $zc $n1" "summon $stand 4.5 4 $zc $n2"); named=(gm1 gm2)
                on=("setblock 1 $y $z $RB" "setblock 4 2 $z $RB"); off=("setblock 1 $y $z minecraft:air" "setblock 4 2 $z minecraft:dirt")
                tp="3.5 4 -7.5 180 20"; track=1 ;;
     *) echo "unknown layout $1" >&2; return 1 ;;
@@ -131,6 +136,40 @@ run() {
     # The bot's view of what the server has, at the query's (last) teleport.
     had=$(grep -a "teleport [0-9]*:" "$log" | tail -1 | sed -E 's/.*server had ([-0-9. ]+), now.*/\1/')
   fi
+  # Named entities (mobs): the server's position per name, after the bot left (the clock is off, they
+  # rest), next to the client's drawn copy nearest to it (the probe's end lines).
+  local n q
+  for n in "${named[@]}"; do
+    if states; then
+      q=$(CMD_WAIT=0.5 "$here/console.sh" "$VER" "data get entity @e[name=$n,limit=1] Pos" | grep -aoE 'entity data: \[[-0-9.Ed, ]+\]' | tail -1 | sed -E 's/.*\[//; s/\]//; s/d//g; s/,//g')
+    else
+      q=$(CMD_WAIT=0.5 "$here/console.sh" "$VER" "tp @e[name=$n] ~ ~ ~" | grep -aoE 'Teleported [A-Za-z0-9_]+ to [-0-9.E, ]+' | tail -1 | sed -E 's/.* to //; s/,//g')
+    fi
+    table+=("$VER $l: $n server ${q:-none}; $(python3 - "$q" "$log" <<'PY'
+import re, sys
+try:
+    s = list(map(float, sys.argv[1].split()))
+except ValueError:
+    s = []
+best = None
+for line in open(sys.argv[2], errors="replace"):
+    m = re.search(r"entity (\d+) drawn ([-0-9.]+) ([-0-9.]+) ([-0-9.]+) server ([-0-9.]+) ([-0-9.]+) ([-0-9.]+)", line)
+    if m and len(s) == 3:
+        v = list(map(float, m.groups()[1:]))
+        d = sum((a - b) ** 2 for a, b in zip(v[:3], s))
+        if best is None or d < best[0]:
+            best = (d, m.group(1), v)
+if best is None:
+    print("no tracked copy")
+else:
+    _, i, v = best
+    print("entity %s drawn %.5f %.5f %.5f (diff %s), last sent %.5f %.5f %.5f (diff %s)" % (
+        i, *v[:3], " ".join("%.5f" % (a - b) for a, b in zip(s, v[:3])),
+        *v[3:], " ".join("%.5f" % (a - b) for a, b in zip(s, v[3:]))))
+PY
+)")
+    echo "${table[-1]}"
+  done
   diff=$(python3 -c "import sys; a=list(map(float,sys.argv[1].split())); b=list(map(float,sys.argv[2].split())); print(' '.join('%.5f' % (x-y) for x,y in zip(a,b)))" "$srv" "$had" 2>/dev/null || echo "?")
   local flags tps al
   flags=$("$here/alerts.sh" "$VER" --count --since "$since" | sed 's/^ *//' | paste -sd, -)
