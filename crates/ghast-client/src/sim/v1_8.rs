@@ -147,6 +147,7 @@ impl Sim18 {
     pub(crate) fn test_set_player(&mut self, pose: &mut Pose, p: ghast_physics::v1_8::PlayerState) {
         self.player = p;
         self.piston_uncertain_at = None;
+        self.pistons.forget_shared_bounds();
         sync_pose(pose, &self.player);
     }
 
@@ -253,6 +254,11 @@ impl Sim18 {
         if let Some(r) = &mut self.rec {
             r.note_once("moving pistons not representable");
         }
+        // The shared bounds of slabs, stairs, fences, ... (moving boxes are built from them)
+        // are followed from here on, known once a query or ray sets them; ticks this model did
+        // not follow, or entities that move or trace rays of their own on the client, may
+        // have changed them.
+        self.pistons.begin_bounds_tick(self.player.ticks_alive);
         // The crosshair ray before the world tick: a ray through a piston head leaves its plate
         // in the head block's shared bounds, which moving heads' boxes are built from. Only
         // traced here (while blocks move, the bounds are a plate or a head is within reach);
@@ -280,6 +286,10 @@ impl Sim18 {
                 reach,
             );
         }
+        // Vanilla may tick such entities between the ray and the player.
+        if self.bounds_movers() {
+            self.pistons.forget_shared_bounds();
+        }
         // The player's half; vanilla ticks the other entities between the player and the moving
         // blocks, which push them too (with entity tracking the blocks' half runs from
         // `tick_entities`).
@@ -295,6 +305,7 @@ impl Sim18 {
         // The player's own collision with a moving head whose bounds may be a plate this model
         // does not know.
         let head_unknown = self.pistons.head_unknown_touching(&before, &self.player.bb);
+        self.pistons.end_bounds_tick(self.player.ticks_alive);
         if self.entities.is_some() && !self.pistons.is_empty() {
             self.piston_phase = true;
         } else {
@@ -424,6 +435,29 @@ impl Sim18 {
         }
     }
 
+    /// `true` when the client world holds an entity that vanilla moves (`Entity.move`) or that
+    /// traces block rays on the client: items, orbs, projectiles, falling blocks, TNT, boats,
+    /// minecarts, ... Their collision queries and rays change the shared bounds of slabs,
+    /// stairs, fences, ... that moving boxes are built from, which this model does not follow.
+    /// Players, mobs, armor stands, paintings, item frames, leash knots and end crystals do
+    /// neither on the client.
+    #[cold]
+    #[inline(never)]
+    fn bounds_movers(&self) -> bool {
+        use ghast_entity::EntityType;
+        self.entities.as_ref().is_some_and(|t| {
+            t.iter().any(|e| {
+                !matches!(
+                    e.entity_type(),
+                    EntityType::Player
+                        | EntityType::LegacyMob(_)
+                        | EntityType::Painting
+                        | EntityType::LegacyObject(51 | 71 | 77 | 78)
+                )
+            })
+        })
+    }
+
     /// Not modelled: moving boxes from bounds the model does not track next to the player;
     /// a push that met an entity the view does not follow or whose outcome depends on head
     /// bounds a ray on a tick without moving blocks may have left (plain ticks do not trace the
@@ -446,6 +480,10 @@ impl Sim18 {
         use ghast_physics::math::Aabb;
         use ghast_physics::v1_8 as phys;
         self.piston_phase = false;
+        // Vanilla ticks the other entities before the moving blocks.
+        if self.bounds_movers() {
+            self.pistons.forget_shared_bounds();
+        }
         let mut others: Vec<(i32, phys::PistonEntity)> = Vec::new();
         let mut solids: Vec<(Aabb, [i32; 3])> = Vec::new();
         if let Some(t) = self.entities.as_ref().filter(|t| t.tracks_client_motion()) {
@@ -785,6 +823,8 @@ impl Sim18 {
     #[cold]
     #[inline(never)]
     fn step_ride(&mut self, input: &ghast_physics::TickInput) {
+        // The ride's ticks follow neither the ray nor the queries that set shared bounds.
+        self.pistons.forget_shared_bounds();
         // The ride's ticks do not trace the crosshair ray.
         if self.head_watch && self.heads_near() {
             self.ray_missed = true;
@@ -1048,6 +1088,7 @@ impl Sim for Sim18 {
         let food = self.player.food_level;
         self.player = ghast_physics::v1_8::PlayerState::new([0.0; 3], 0.0, 0.0);
         self.piston_uncertain_at = None;
+        self.pistons.forget_shared_bounds();
         self.player.abilities = abilities;
         self.player.food_level = food;
         self.ride = None;
@@ -1355,6 +1396,8 @@ impl Sim for Sim18 {
     }
 
     fn air_use(&self, q: &crate::sim::predict::AirQuery<'_>) -> crate::sim::predict::AirAnswer {
+        // Some uses trace a ray of their own, which sets shared bounds moving boxes read.
+        self.pistons.note_use_ray();
         #[cfg(test)]
         let vaporizes = self.vaporizes || self.world.dimension() == -1;
         #[cfg(not(test))]
