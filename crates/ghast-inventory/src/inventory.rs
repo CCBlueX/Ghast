@@ -2384,6 +2384,69 @@ impl Inventory {
         true
     }
 
+    /// 1.16.5 `ItemUsage.exchangeStack` (Yarn `method_30270`) on the client, after an item use
+    /// in the air of the main hand (or the off hand) turned one item into `output` (a bucket
+    /// filled, a bottle filled, a map drawn; no packet): outside creative one item is used up;
+    /// the last one becomes `output`, else `output` goes into the inventory
+    /// (`PlayerInventory.insertStack`). In creative with `creative_keeps` the hand keeps its
+    /// stack and `output` goes in only when no stack of its item is there yet; in creative what
+    /// does not fit is gone. Returns whether `output` did not fit outside creative (vanilla drops
+    /// it: the client swings its main hand).
+    pub fn exchange_hand(
+        &mut self,
+        off_hand: bool,
+        output: Stack,
+        creative: bool,
+        creative_keeps: bool,
+    ) -> bool {
+        let k = if off_hand {
+            40
+        } else {
+            usize::from(self.m.selected.min(8))
+        };
+        self.events.player_changed = true;
+        if creative && creative_keeps {
+            let id = output.id;
+            if !self.m.player.iter().flatten().any(|s| s.id == id) {
+                let _ = self.insert_player(output);
+            }
+            return false;
+        }
+        if !creative {
+            let _ = self.consume(k, 1);
+        }
+        if self.m.player[k].is_none() {
+            self.m.player[k] = Some(output);
+            return false;
+        }
+        self.insert_player(output) > 0 && !creative
+    }
+
+    /// Sets the main hand's (or the off hand's) stack on the client (no packet).
+    pub fn set_hand(&mut self, off_hand: bool, stack: Option<Stack>) {
+        let k = if off_hand {
+            40
+        } else {
+            usize::from(self.m.selected.min(8))
+        };
+        self.m.player[k] = stack;
+        self.events.player_changed = true;
+    }
+
+    /// `PlayerInventory.insertStack` into the player's own inventory; returns the count left.
+    fn insert_player(&mut self, s: Stack) -> i32 {
+        let lay = Layout::new(self.version, Screen::Player);
+        let mut sim = Sim {
+            v: self.version,
+            lay,
+            m: &mut self.m,
+            book: &self.book,
+            binding_curse: None,
+            tags: self.tags16.as_deref(),
+        };
+        sim.insert_stack(s)
+    }
+
     fn consume(&mut self, k: usize, n: u8) -> bool {
         let slot = &mut self.m.player[k];
         let Some(s) = slot.as_mut() else {

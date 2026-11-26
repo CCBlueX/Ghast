@@ -762,7 +762,10 @@ impl Sim<'_> {
                                 {
                                     self.set(g, Some(r.with_count(r.count + c.count)));
                                 }
-                                (_, Some(_)) => self.insert_stack(r.clone()), // or dropped
+                                (_, Some(_)) => {
+                                    // the rest is dropped
+                                    let _ = self.insert_stack(r.clone());
+                                }
                             }
                         }
                     }
@@ -1502,7 +1505,7 @@ impl Sim<'_> {
                 if displaced {
                     if empty.is_some() {
                         if let Some(h) = hot {
-                            self.insert_stack(h);
+                            let _ = self.insert_stack(h);
                         }
                         let _ = self.take(i, s.count);
                         self.set(i, None);
@@ -1563,14 +1566,14 @@ impl Sim<'_> {
                         // slot, the rest of the same object back through insertStack
                         self.set(i, Some(h.with_count(lim)));
                         self.on_take(i)?;
-                        self.insert_stack(s.with_count(h.count - lim));
+                        let _ = self.insert_stack(s.with_count(h.count - lim));
                     } else if h.count > lim {
                         h.count -= lim;
                         self.set(i, Some(h.with_count(lim)));
                         self.m.player[k] = Some(h);
                         self.on_take(i)?;
                         // what does not fit is dropped
-                        self.insert_stack(s);
+                        let _ = self.insert_stack(s);
                     } else {
                         self.set(i, Some(h));
                         self.m.player[k] = Some(s);
@@ -1583,34 +1586,36 @@ impl Sim<'_> {
     }
 
     /// `PlayerInventory.insertStack(stack)`; whatever does not
-    /// fit is dropped by the caller (no inventory effect).
-    fn insert_stack(&mut self, mut st: Stack) {
+    /// fit is dropped by the caller (no inventory effect). Returns the count left over.
+    pub(crate) fn insert_stack(&mut self, mut st: Stack) -> i32 {
         let v = self.v;
         match v {
             Version::V1_8 => {
                 if st.count == 0 || !v.known(st.id) {
-                    return;
+                    return 0;
                 }
             }
             Version::V1_12 | Version::V1_16_5 | Version::V26_1 | Version::V26_2 => {
                 if st.count <= 0 {
-                    return;
+                    return 0;
                 }
             }
         }
         if v.is_damaged(&st) {
             if let Some(j) = self.first_empty_main() {
                 self.m.player[j] = Some(st);
+                return 0;
             }
-            return;
+            return st.count;
         }
         for _ in 0..4096 {
             let before = st.count;
             st.count = self.add_stack(&st);
             if !(st.count > 0 && st.count < before) {
-                return;
+                break;
             }
         }
+        st.count
     }
 
     /// One round of `insertStack`: the slot with room (1.16.5: selected slot, then offhand,
