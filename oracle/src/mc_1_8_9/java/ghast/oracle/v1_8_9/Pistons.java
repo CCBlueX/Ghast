@@ -695,6 +695,17 @@ final class Pistons {
             extend(nf, 3, -2, 64, 0, EAST, false);
             l.add(nf);
         }
+        // The crosshair ray passes stairs (facing and half by meta): the shared stairs bounds keep
+        // the sub-cube of its last pass, which then is the box of stairs pushed into the player
+        // (standing where some sub-cubes miss it).
+        for (int meta = 0; meta < 5; meta++) {
+            Scenario st = piston("push_stairs_after_ray_" + meta).block(-2, 64, 0, pi, EAST).block(-1, 64, 0, Blocks.OAK_STAIRS, 0)
+                    .block(0, 63, 0, pi, UP).block(0, 64, 0, Blocks.AIR, 0).block(-1, 65, 0, Blocks.OAK_STAIRS, meta)
+                    .desc("the crosshair ray passes stairs (meta " + meta + ") above a piston that pushes stairs into the player")
+                    .spawn(0.5, 64, 0.85, 90, 0).run(3, 0).run(25, FORWARD);
+            extend(st, 3, -2, 64, 0, EAST, false);
+            l.add(st);
+        }
         return l;
     }
 
