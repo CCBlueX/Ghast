@@ -349,13 +349,16 @@ where
             }
             // The stacks in the hands (the client's own changes at a finish, before the server's
             // slot updates).
+            // The oracle's damage: 1.8 / 1.12 the metadata, 1.16.5 the `Damage` tag.
+            let inv_version = e.core.inv.version();
             let mine = |st: Option<&ghast_inventory::Stack>| {
                 st.map(|st| {
-                    (
-                        i64::from(st.id()),
-                        i64::from(st.count()),
-                        i64::from(st.damage()),
-                    )
+                    let damage = if inv_version == ghast_inventory::Version::V1_16_5 {
+                        i64::from(st.damage_value(inv_version))
+                    } else {
+                        i64::from(st.damage())
+                    };
+                    (i64::from(st.id()), i64::from(st.count()), damage)
                 })
             };
             let theirs = |v: &Value| {

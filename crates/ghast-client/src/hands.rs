@@ -821,6 +821,8 @@ pub(crate) struct HandsIo<'a> {
     pub held: Option<HeldItem>,
     /// The held stack itself (sent with 1.8 placement packets).
     pub held_stack: Option<ghast_inventory::Stack>,
+    /// The inventory's version (stack identity for block breaking, `breakBlock`'s position).
+    pub inv_version: ghast_inventory::Version,
     /// Food level (food is only eaten below 20 unless always edible); -1: no food can be
     /// eaten (1.8 / 1.12 `canConsume` while invulnerable).
     pub food: i32,
@@ -910,7 +912,8 @@ pub struct Hands {
     hitting: bool,
     current: Option<BlockPos>,
     damage: f32,
-    hit_item: Option<u16>,
+    /// The main-hand stack of the last start (`selectedStack`).
+    hit_stack: Option<ghast_inventory::Stack>,
     hit_delay: u32,
     left_click_counter: u32,
     right_click_delay: u32,
@@ -1278,7 +1281,25 @@ impl Hands {
     }
 
     fn hitting_position(&self, pos: BlockPos, io: &HandsIo<'_>) -> bool {
-        self.hitting && self.current == Some(pos) && self.hit_item == io.held.map(|h| h.id)
+        self.hitting && self.breaking_at(pos, io)
+    }
+
+    /// `isCurrentlyBreaking(pos)`: the block and the stack of the last start (the same item,
+    /// equal tags / components, the same damage unless the item is damageable), whether or not
+    /// the breaking was aborted since.
+    fn breaking_at(&self, pos: BlockPos, io: &HandsIo<'_>) -> bool {
+        if self.current != Some(pos) {
+            return false;
+        }
+        match (&self.hit_stack, &io.held_stack) {
+            (None, None) => true,
+            (Some(was), Some(now)) => {
+                was.id() == now.id()
+                    && was.data() == now.data()
+                    && (now.is_damageable(io.inv_version) || was.damage() == now.damage())
+            }
+            _ => false,
+        }
     }
 
     /// `attackBlock`: START (aborting a previous block), instant break when fast enough;
@@ -1318,7 +1339,7 @@ impl Hands {
         }
         self.hitting = true;
         self.current = Some(pos);
-        self.hit_item = io.held.map(|h| h.id);
+        self.hit_stack.clone_from(&io.held_stack);
         self.damage = 0.0;
         true
     }
@@ -1350,9 +1371,8 @@ impl Hands {
         if io.creative_dig {
             return self.creative_dig(pos, face, io);
         }
-        // `isCurrentlyBreaking(pos)`: the block and the item of the last start, whether or not
-        // the breaking was aborted since (a held button back on that block goes on silently).
-        if !(self.current == Some(pos) && self.hit_item == io.held.map(|h| h.id)) {
+        // A held button back on the last start's block goes on silently, even after an abort.
+        if !self.breaking_at(pos, io) {
             return self.click_block(pos, face, io);
         }
         let Some(b) = io.solid(pos) else {
@@ -1375,10 +1395,15 @@ impl Hands {
         true
     }
 
-    /// `breakBlock`: air on the client; the current block moves to y = −1.
+    /// `breakBlock`: air on the client; 1.8 / 1.12 move the last start's block to y = −1
+    /// (1.16.5 keeps it: a held button on a block set back there goes on silently).
     fn destroyed(&mut self, pos: BlockPos, io: &mut HandsIo<'_>) {
         io.broken.push(pos);
-        if let Some(c) = self.current {
+        if matches!(
+            io.inv_version,
+            ghast_inventory::Version::V1_8 | ghast_inventory::Version::V1_12
+        ) && let Some(c) = self.current
+        {
             self.current = Some(BlockPos::new(c.x, -1, c.z));
         }
         self.broken += 1;
@@ -1870,6 +1895,7 @@ mod tests {
                         target: if t == 0 { None } else { hit },
                         held: None,
                         held_stack: None,
+                        inv_version: ghast_inventory::Version::V1_8,
                         food: 20,
                         modern,
                         off_held: None,
@@ -1919,6 +1945,7 @@ mod tests {
                 target: hit,
                 held,
                 held_stack: None,
+                inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
                 modern: true,
                 off_held: None,
@@ -1982,6 +2009,7 @@ mod tests {
                 target: hit,
                 held: Some(dirt),
                 held_stack: None,
+                inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
                 modern,
                 off_held: None,
@@ -2035,6 +2063,7 @@ mod tests {
                 target: hit,
                 held,
                 held_stack: None,
+                inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
                 modern,
                 off_held: None,
@@ -2106,6 +2135,7 @@ mod tests {
                     target: hit,
                     held: None,
                     held_stack: None,
+                    inv_version: ghast_inventory::Version::V1_8,
                     food: 20,
                     modern,
                     off_held: None,
@@ -2163,6 +2193,7 @@ mod tests {
                 target: hit,
                 held: None,
                 held_stack: None,
+                inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
                 modern,
                 off_held: None,
@@ -2218,6 +2249,7 @@ mod tests {
                 target,
                 held: None,
                 held_stack: None,
+                inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
                 modern: false,
                 off_held: None,
