@@ -6,6 +6,32 @@ Versioning: until 1.0, a **patch** release (0.y.Z) adds features and fixes witho
 public API; a **minor** release (0.Y.0) may break it and says how to migrate. 1.0 comes only when
 the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are met.
 
+## 0.4.11 — unreleased
+
+### Fixed
+
+- **1.8.9 pistons: moving slabs, stairs, fences, panes, trapdoors and walls are modelled**
+  (`ghast-physics`, `ghast-client`): the box of such a moving block follows the block's shared
+  bounds as the real client leaves them (set by collision queries and the crosshair ray), so
+  ticks next to them are no longer flagged `piston_uncertain` just for being near. A tick is
+  flagged only where those bounds are not known and would change the outcome. In the 10,000-case
+  piston cache the flagged cases drop from 1,528 to 545, still 0 differences.
+  New, additive: `v1_8::Pistons::{begin_bounds_tick, end_bounds_tick, forget_shared_bounds,
+  note_use_ray}`.
+- **1.8.9 pistons: bounds are not trusted across other entities' ticks** (`ghast-client`): a
+  dropped item, an arrow or another client-side moving entity can rewrite the shared bounds of a
+  piston head (present in 0.4.9 and 0.4.10) or of the block kinds above. Such ticks now raise
+  `piston_uncertain` instead of silently using a stale box; two oracle case families show the
+  old difference. **Without entity tracking the client cannot rule those entities out**, so
+  1.8.9 piston ticks are then flagged far more often: turn entity tracking on for exact 1.8.9
+  piston movement.
+
+### Notes
+
+- Lab: the piston `mobs` layout uses named armor stands (the lab servers refuse summoned
+  animals) and compares each one's final position with the server's; 1.8, 1.12 and 1.16 end
+  where the server has them.
+
 ## 0.4.10 — 2026-11-26
 
 ### Fixed
