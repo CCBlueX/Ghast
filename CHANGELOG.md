@@ -6,6 +6,83 @@ Versioning: until 1.0, a **patch** release (0.y.Z) adds features and fixes witho
 public API; a **minor** release (0.Y.0) may break it and says how to migrate. 1.0 comes only when
 the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are met.
 
+## 0.4.9 — unreleased
+
+### Added
+
+- **Item uses in the air follow oracle-proven rules on 1.8.9, 1.12.2 and 1.16.5** (`ghast-client`,
+  `ghast-data`, `ghast-physics`): a right click on nothing, or one no block took, is decided like
+  the real client. Covered: buckets, boats, glass bottles, lily pads, spawn eggs and ender eyes
+  with their own ray through fluids (`pick::{v1_8, v1_12}::item_ray`, `boat_item_fits`), bows
+  (and 1.16.5 crossbows) with their ammunition, food, drinks and potions, shields, swords (1.8.9),
+  books, empty maps, ender pearls, fireworks and the fishing rod's swing. The client's own block
+  and stack changes match vanilla: filled and emptied buckets, poured or drained fluids, filled
+  bottles, placed lily pads, used-up boats, drawn maps, and what does not fit in the inventory is
+  dropped. Per-item use facts come from each jar (`v1_8::item_use`, `v1_12::item_use`). Checked
+  packet by packet, with the hand in use, every inventory slot and the client's block changes:
+  3,000 committed cases and a 30,000-case cache per version, 0 differences. Still answered
+  "unknown" and left to the server: the writable book's screen, a boat item with other tracked
+  entities close by, adventure-mode stacks with placement restrictions; item cooldowns (ender
+  pearls held down) are not modelled.
+- **1.12.2**: lily pads clicked on a block are placed on still water or ice and refused elsewhere.
+- **1.16.5**: food block items (potatoes, carrots, sweet berries) are eaten when they cannot be
+  placed; seeds, crops, stems, nether wart and sweet berries are refused off their soil.
+- **Pistons on 26.1 and 26.2** (`ghast-physics` `modern::piston::{v26_1, v26_2}`, `ghast-entity`,
+  `ghast-client`): moving blocks push, carry and block the player (`Pistons`, `MovingBlock`,
+  `tick_player_among_pistons`, `tick_with_pistons`) and move the other entities' client copies
+  (`tick_after_entities_among`, `PistonEntity`, `PistonCarry`, `PlayerPlace`, `EntityFacts`;
+  `Tracker::client_pushed`, `Tracker::next_tick_seq`). The engine feeds them from block events,
+  block updates and chunk loads and raises `piston_uncertain` for what it does not model. Checked
+  against the real client: 206 committed cases and a 10,000-case / 1,000,000-tick cache per
+  version, 0 differences, in the physics replay and through the engine.
+- **Pistons move the other entities' client copies on 1.8.9, 1.12.2 and 1.16.5**, and the
+  crosshair picks them there (`Pistons::tick_after_entities_among`, `PistonEntity`,
+  `search_finds`; `Tracker::client_pushed`, `Entity::drawn_on_ground`, `Entity::drawn_in_web`;
+  1.16.5 `PistonCarry`, `PlayerPlace`, `step_height`, `pushable`, `hits_pushable`, `climbing_at`).
+  Entities are found by the chunk entity section they are filed in, as vanilla does.
+- **Client shape updates around moving pistons** (1.16.5, 26.x): fences, bars and panes, walls,
+  stairs, fence gates, snowy blocks, carpets, dead corals and mushroom blocks; 1.16.5 also chests,
+  attached stems, campfires, chorus plants and concrete powder. `Pistons::take_unmodelled` tells
+  which update kinds were left out (they raise `piston_uncertain`).
+
+### Changed
+
+- **1.8.9 `piston_uncertain` is raised more often**: vanilla shares one head-bounds state between
+  piston heads and the crosshair ray, so a push can depend on a ray of a tick the engine did not
+  trace. Such pushes and moves are flagged (`Pistons::head_unknown_touching`,
+  `forget_head_bounds`), and the ray is traced every tick while a piston head is within reach.
+- Deprecated on 1.16.5: `Pistons::untracked_near` (always false now), `edits_need_shape_updates`
+  and `follows_neighbours` (replaced by the shape updates above).
+
+### Fixed
+
+- **A held attack that comes back to a block whose breaking was aborted** goes on without a new
+  dig start, as vanilla's "currently breaking" test does (`ghast-client`, every version; proven by
+  the oracle on 1.8.9 and 1.12.2, read from the code on 1.16.5 and 26.x).
+- **Held food**: melon slices, carrots and potatoes are food in the hand on 1.8.9 and 1.12.2, the
+  melon block and cake are not, and 1.8.9 hunger points come from the jar. 1.16.5 honey bottles
+  are drunk at any hunger and cake is not food in the hand.
+- **1.12.2**: the fishing rod swings the hand; a bow without arrows does not start drawing.
+- **1.16.5**: charged crossbows, knowledge books and ender pearls change the hand's stack on the
+  client as in vanilla.
+- **1.16.5 moved multi-box blocks** (walls, stairs, fences) collide with vanilla's re-simplified
+  union of their boxes.
+- **Shulkers and minecarts after a piston push**: a shulker a piston moved pushes from there before
+  it sits back on its block (1.12.2, 1.16.5; with an attached block too); a legacy position set
+  rebuilds the drawn box from the position, also for a 1.8 / 1.12 minecart that is not
+  interpolating.
+- **26.x**: a mob's push on the player keeps the sign of a zero component; after a piston took the
+  player out of its entity section the player is listed last there.
+
+### Notes
+
+- New oracle kinds and committed vectors: `air_use` (1.8.9, 1.12.2, 1.16.5), `piston_entities`
+  (1.8.9, 1.12.2), modern `pistons` with its facts / entities / shapes dumps (26.1, 26.2), the
+  1.16.5 `moving-shapes` dump and `shape_update_*` hand cases. `lab/pistons.sh` runs on the 26.1
+  and 26.2 labs and has a `mobs` layout.
+- Not modelled and not flagged yet: 26.x moving pistons that arrive inside chunk data; items, XP
+  orbs, projectiles and hanging entities moved by pistons on 1.8.9 / 1.12.2.
+
 ## 0.4.8 — 2026-11-22
 
 ### Added
