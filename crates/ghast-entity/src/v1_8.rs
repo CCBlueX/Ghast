@@ -143,6 +143,22 @@ impl Tracker {
         self.store.knock(id, d);
     }
 
+    /// A moving piston moved entity `id` on the client itself (`Entity.move`): its new
+    /// position, box `[min_x, min_y, min_z, max_x, max_y, max_z]`, ground and web state. The
+    /// client view draws (and picks) it there until its next interpolation step moves it on
+    /// toward the server's position ([`Entity::drawn_on_ground`], [`Entity::drawn_in_web`]).
+    /// `false` when the client view ([`Tracker::track_client_motion`]) does not keep it.
+    pub fn client_pushed(
+        &mut self,
+        id: i32,
+        pos: [f64; 3],
+        bb: [f64; 6],
+        on_ground: bool,
+        in_web: bool,
+    ) -> bool {
+        self.store.legacy_pushed(id, pos, bb, on_ground, in_web)
+    }
+
     /// The shared store (also reachable through `Deref`), mutable for [`Entities::drain_events`].
     pub fn store_mut(&mut self) -> &mut Entities {
         &mut self.store

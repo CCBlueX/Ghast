@@ -183,6 +183,37 @@ impl Tracker {
         self.client.as_ref()?.motion.get(&id).map(|m| m.pos)
     }
 
+    /// `isOnGround` of the vanilla client's copy of entity `id` (the last move packet's flag, or
+    /// where a move the client made itself left it; see [`Tracker::client_position`]).
+    #[must_use]
+    pub fn client_on_ground(&self, id: i32) -> Option<bool> {
+        self.client.as_ref()?.motion.get(&id).map(|m| m.on_ground)
+    }
+
+    /// A move the vanilla client makes itself on entity `id` (a moving block pushes it with
+    /// `Entity.move`): its new position, box `[min_x, min_y, min_z, max_x, max_y, max_z]` and
+    /// ground state. The client view interpolates on from there toward the server's position.
+    /// `false` when the client view does not keep the entity.
+    pub fn client_pushed(&mut self, id: i32, pos: [f64; 3], bb: [f64; 6], on_ground: bool) -> bool {
+        let Some(c) = &mut self.client else {
+            return false;
+        };
+        if !c.pushed(id, pos, bb, on_ground) {
+            return false;
+        }
+        mirror(&mut self.store, c, id);
+        true
+    }
+
+    /// Where the client world files the bot's own player: `pos` is its position after its last
+    /// tick (`checkEntityChunkPos`; a new section puts it at the end of that section's list, see
+    /// [`Tracker::search_order`]). Call it once per client tick before [`Tracker::tick_client`].
+    pub fn self_filed(&mut self, pos: [f64; 3]) {
+        if let (Some(c), Some(me)) = (&mut self.client, self.store.self_id) {
+            c.self_filed(me, pos);
+        }
+    }
+
     /// The client view's search order of entity `id` (see [`Entity::search_order`]).
     #[must_use]
     pub fn search_order(&self, id: i32) -> Option<(i32, i32, i32, u32)> {
@@ -825,6 +856,7 @@ fn relative(
         } else if let Some(r) = r {
             c.looked(eid, r);
         }
+        c.ground(eid, on_ground);
     }
     s.event(Event::Moved(eid));
     Ok(true)
@@ -859,6 +891,7 @@ fn teleport(
         e.on_ground = on_ground;
         if let Some(c) = client {
             c.moved(eid, p, Some([e.yaw, e.pitch]));
+            c.ground(eid, on_ground);
         }
     }
     s.event(Event::Moved(eid));

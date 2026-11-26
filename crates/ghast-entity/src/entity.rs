@@ -730,6 +730,26 @@ impl Entity {
         }
     }
 
+    /// 1.8.9 / 1.12.2 client view: `onGround` of the client's copy — the last position packet's
+    /// flag ([`Entity::on_ground`]) unless a moving piston moved the copy since (its move sets
+    /// it). Without the client view: [`Entity::on_ground`].
+    #[must_use]
+    #[inline]
+    pub fn drawn_on_ground(&self) -> bool {
+        self.client
+            .as_deref()
+            .and_then(|c| c.ground)
+            .unwrap_or(self.on_ground)
+    }
+
+    /// 1.8.9 / 1.12.2 client view: `inWeb` of the client's copy (a moving piston's push into a
+    /// cobweb sets it, its next push uses and clears it). `false` without the client view.
+    #[must_use]
+    #[inline]
+    pub fn drawn_in_web(&self) -> bool {
+        self.client.as_deref().is_some_and(|c| c.in_web)
+    }
+
     /// The bounding box at [`Entity::drawn_position`] (1.16.5: the client view's box, which
     /// keeps its minimum corner after a growing resize until the next move), `[min_x, min_y,
     /// min_z, max_x, max_y, max_z]`. This is the box vanilla's crosshair pick tests.

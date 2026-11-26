@@ -408,6 +408,13 @@ impl Tracker {
             .filter(|_| self.member(id))
     }
 
+    /// The [`Tracker::tick_seq`] the next entity to start ticking gets: a clock of entries (an
+    /// entity whose `tick_seq` is below a value read earlier was ticking by then).
+    #[must_use]
+    pub fn next_tick_seq(&self) -> u64 {
+        u64::from(self.next_seq)
+    }
+
     /// Still in the level (removed entities leave the tick list; [`Tracker::tick`] purges them).
     fn member(&self, id: i32) -> bool {
         Some(id) == self.store.self_id
@@ -749,6 +756,24 @@ impl Tracker {
             self.early.push(id);
         }
         Some(e.pos)
+    }
+
+    /// A moving piston moved the client copy of entity `id` (`PistonMovingBlockEntity` moves the
+    /// client's copies itself, outside its packets): its position becomes `pos` and its ground
+    /// flag `on_ground` (a vertical piston move sets it). An interpolation in progress goes on
+    /// from there: its next step moves the target by the same delta when that is free, as
+    /// after any other move. `false`: not tracked.
+    pub fn client_pushed(&mut self, id: i32, pos: [f64; 3], on_ground: bool) -> bool {
+        let Some(e) = self.store.map.get_mut(&id) else {
+            return false;
+        };
+        if chunk_of(e.pos) != chunk_of(pos) {
+            self.order_dirty = true;
+        }
+        e.pos = pos;
+        e.on_ground = on_ground;
+        e.m.set_flag(st::SETTLED, false);
+        true
     }
 
     /// Applies one clientbound play packet.

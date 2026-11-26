@@ -75,8 +75,15 @@ pub(crate) struct Client {
     pub(crate) target_rot: [f32; 2],
     /// Remaining interpolation steps (`bodyTrackingIncrements`).
     pub(crate) steps: u8,
-    /// 1.16.5: the client box copied from the client view.
+    /// 1.16.5: the client box copied from the client view. 1.8.9 / 1.12.2: the box a moving
+    /// piston left (`Entity.move` offsets the box and takes the position from it) until the next
+    /// `setPosition` rebuilds it from the position.
     pub(crate) bb: Option<[f64; 6]>,
+    /// 1.8.9 / 1.12.2: `inWeb` (a piston's push into a cobweb sets it, the next push clears it).
+    pub(crate) in_web: bool,
+    /// 1.8.9 / 1.12.2: `onGround` as a piston's push left it (`None`: the last packet's flag,
+    /// [`Entity::on_ground`]); the next position packet sets it again.
+    pub(crate) ground: Option<bool>,
     /// Tick the entity spawned.
     pub(crate) spawned: u64,
     /// Tick of the last server position change.
@@ -143,6 +150,8 @@ impl Client {
             target_rot: [e.yaw, pitch],
             steps: 0,
             bb: None,
+            in_web: false,
+            ground: None,
             spawned: now,
             moved: now,
             from: e.pos,
@@ -259,12 +268,18 @@ impl Client {
     fn step_motion(&mut self, on_ground: bool) -> bool {
         match self.lerp {
             Lerp::Minecart | Lerp::Boat12 if self.steps > 0 => self.lerp_step(),
+            Lerp::Minecart => {
+                // `setPosition` at the same place: the box from the position again.
+                self.bb = None;
+                false
+            }
             Lerp::Boat if self.steps > 0 => self.lerp_step(),
             Lerp::Boat => {
                 // The empty boat's free move: position + velocity, then the drag.
                 for k in 0..3 {
                     self.pos[k] += self.vel[k];
                 }
+                self.bb = None;
                 if on_ground {
                     self.vel = self.vel.map(|v| v * 0.5);
                 }
@@ -297,6 +312,7 @@ impl Client {
                     as f32;
                 self.steps -= 1;
                 self.pos = p;
+                self.bb = None;
                 // setRotation: `% 360.0F`.
                 self.rot = [yaw % 360.0, pitch % 360.0];
                 self.steps == 0
@@ -304,6 +320,7 @@ impl Client {
             Lerp::Shulker if self.steps > 0 => {
                 let [x, y, z] = self.to;
                 self.pos = [x.floor() + 0.5, y.floor(), z.floor() + 0.5];
+                self.bb = None;
                 self.steps = 0;
                 true
             }
@@ -344,6 +361,7 @@ impl Client {
             as f32;
         self.steps -= 1;
         self.pos = p;
+        self.bb = None;
         self.rot = [yaw % 360.0, pitch % 360.0];
         self.steps == 0
     }
@@ -353,8 +371,36 @@ impl Client {
     #[inline]
     fn fixed_move(&mut self, pos: [f64; 3], rot: [f32; 2]) {
         self.pos = pos;
+        self.bb = None;
         self.rot = rot;
         self.order_pending = true;
+    }
+}
+
+impl Client {
+    /// A moving piston moved the entity on the client (`Entity.move`): its new position, box,
+    /// ground and web state (`sits_back`: a 1.12 shulker with an attached block, which its tick
+    /// puts back there). Returns the change of the store's count of busy entities (its next
+    /// tick checks its chunk section).
+    pub(crate) fn legacy_pushed(
+        &mut self,
+        pos: [f64; 3],
+        bb: [f64; 6],
+        on_ground: bool,
+        in_web: bool,
+        sits_back: bool,
+    ) -> i32 {
+        let idle = !self.busy();
+        self.pos = pos;
+        self.bb = Some(bb);
+        self.ground = Some(on_ground);
+        self.in_web = in_web;
+        self.order_pending = true;
+        if self.lerp == Lerp::Shulker && sits_back {
+            // Its next tick puts it back on its block (the server's position's block centre).
+            self.steps = 1;
+        }
+        self.lerp_delta(idle)
     }
 }
 
@@ -510,6 +556,7 @@ pub(crate) fn relative(e: &mut Entity, rotated: bool, now: u64) -> i32 {
     };
     let idle = !c.busy();
     c.server_moved(pos, now);
+    c.ground = None;
     match c.lerp {
         Lerp::Player | Lerp::Living => {
             let rot = if rotated { rot } else { c.rot };
@@ -542,6 +589,7 @@ pub(crate) fn teleport(e: &mut Entity, now: u64) -> i32 {
     };
     let idle = !c.busy();
     c.server_moved(pos, now);
+    c.ground = None;
     match c.lerp {
         Lerp::Player | Lerp::Living => {}
         Lerp::Shulker => {
@@ -566,6 +614,7 @@ pub(crate) fn teleport(e: &mut Entity, now: u64) -> i32 {
         // BoatEntity.updateTrackedPositionAndAngles with `interpolate` (a teleport) and a rider:
         // there at once, the interpolation and both velocities zeroed.
         c.pos = target;
+        c.bb = None;
         c.rot = rot;
         c.steps = 0;
         c.vel = [0.0; 3];

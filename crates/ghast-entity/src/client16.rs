@@ -255,6 +255,9 @@ pub(crate) struct Motion {
     attached: Option<[i32; 3]>,
     /// Living: the last health the server sent is not above 0 (`isAlive` is false).
     pub(crate) dead: bool,
+    /// `isOnGround` of the client copy: set by the server's move packets and by moves the
+    /// client makes itself (a piston's push).
+    pub(crate) on_ground: bool,
     /// Players: the profile name (the tab-list entry the client spawned it with).
     pub(crate) name: Option<Box<str>>,
 }
@@ -359,6 +362,26 @@ impl Client16 {
         self.moved_now.clear();
         if let Some(id) = self_id {
             self.map.insert(id);
+            // `addPlayer`: the new player entity at the origin, in that section's list.
+            self.order_seq = self.order_seq.wrapping_add(1);
+            self.order.insert(id, ([0, 0, 0], self.order_seq));
+        }
+    }
+
+    /// The local player's `checkEntityChunkPos` at the position its last tick left it: a new
+    /// section puts it at the end of that section's list.
+    pub(crate) fn self_filed(&mut self, id: i32, pos: [f64; 3]) {
+        let sec = crate::drawn::section_of(pos);
+        match self.order.get_mut(&id) {
+            Some(o) if o.0 == sec => {}
+            Some(o) => {
+                self.order_seq = self.order_seq.wrapping_add(1);
+                *o = (sec, self.order_seq);
+            }
+            None => {
+                self.order_seq = self.order_seq.wrapping_add(1);
+                self.order.insert(id, (sec, self.order_seq));
+            }
         }
     }
 
@@ -423,6 +446,7 @@ impl Client16 {
             baby: false,
             attached: None,
             dead: false,
+            on_ground: false,
             name,
         };
         m.set_position(e.pos);
@@ -439,6 +463,27 @@ impl Client16 {
             // Not interpolated: at the target at once, in its old section until its tick.
             self.moved_now.push(id);
         }
+    }
+
+    /// A move or look packet's `onGround` (`setOnGround`).
+    pub(crate) fn ground(&mut self, id: i32, on_ground: bool) {
+        if let Some(m) = self.motion.get_mut(&id) {
+            m.on_ground = on_ground;
+        }
+    }
+
+    /// A move the client makes itself (a moving block's push, `Entity.move`): the new position
+    /// and box (the box moved as a whole, the position its bottom centre) and the ground state.
+    /// The interpolation goes on from there; the section is checked at the entity's next tick.
+    pub(crate) fn pushed(&mut self, id: i32, pos: [f64; 3], bb: [f64; 6], on_ground: bool) -> bool {
+        let Some(m) = self.motion.get_mut(&id) else {
+            return false;
+        };
+        m.pos = pos;
+        m.bb = bb;
+        m.on_ground = on_ground;
+        self.moved_now.push(id);
+        true
     }
 
     /// A look-only packet: the interpolation target becomes the current position.

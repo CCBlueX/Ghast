@@ -755,6 +755,7 @@ impl Entities {
             let vseq = vc.spawn_seq;
             if let Some(rc) = self.map.get_mut(&rid).and_then(|e| e.client.as_deref_mut()) {
                 rc.pos = seat;
+                rc.bb = None;
                 if let Some(y) = yaw {
                     rc.rot[0] = y;
                 }
@@ -803,6 +804,37 @@ impl Entities {
         if e.client.as_ref().is_some_and(|c| c.busy()) {
             self.lerping -= 1;
         }
+    }
+
+    /// 1.8.9 / 1.12.2: a moving piston moved entity `id` on the client (`Entity.move`): the
+    /// client view draws it at `pos` with box `bb` (`[min_x, min_y, min_z, max_x, max_y,
+    /// max_z]`) until its next interpolation step, and keeps its ground and web state. `false`
+    /// when the client view does not keep the entity.
+    pub(crate) fn legacy_pushed(
+        &mut self,
+        id: i32,
+        pos: [f64; 3],
+        bb: [f64; 6],
+        on_ground: bool,
+        in_web: bool,
+    ) -> bool {
+        let Some(e) = self.map.get_mut(&id) else {
+            return false;
+        };
+        // A 1.12 shulker's attached block (entity data 13).
+        let attached = matches!(
+            e.meta.get(13),
+            Some(crate::entity::MetaValue::OptBlockPos(Some(_)))
+        );
+        let Some(c) = e.client.as_deref_mut() else {
+            return false;
+        };
+        if c.lerp == crate::drawn::Lerp::External {
+            return false;
+        }
+        let d = c.legacy_pushed(pos, bb, on_ground, in_web, attached);
+        self.lerp_changed(d);
+        true
     }
 
     /// The client's own hit on entity `id` pushed it (`Entity.addVelocity` after an attack the
@@ -915,6 +947,7 @@ impl Entities {
         let idle = !c.busy();
         if let Some(p) = top {
             c.pos = p;
+            c.bb = None;
         }
         c.order_pending = true;
         let d = i32::from(c.busy()) - i32::from(!idle);
