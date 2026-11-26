@@ -94,6 +94,7 @@ pub(crate) fn rules(
         air_use_unknown: false,
         no_swing: false,
         ends: false,
+        starts_use: false,
     }
 }
 

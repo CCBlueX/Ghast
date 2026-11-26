@@ -100,6 +100,7 @@ pub(crate) fn rules(
         }),
         no_swing: false,
         ends: false,
+        starts_use: false,
     }
 }
 

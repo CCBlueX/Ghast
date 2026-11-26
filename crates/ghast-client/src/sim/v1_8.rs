@@ -47,6 +47,9 @@ pub(crate) struct Sim18 {
     ride: Option<Box<Ride18>>,
     /// Our entity id (join game).
     own_id: Option<i32>,
+    /// Test hook: the dimension's water vaporizes (an oracle case's).
+    #[cfg(test)]
+    vaporizes: bool,
     /// The flags byte (entity data index 0) the server last sent for our entity.
     server_flags: Option<u8>,
     /// The absorption the server last sent for our entity (player entity data; 0 before any).
@@ -61,6 +64,15 @@ pub(crate) struct Sim18 {
     /// ([`super::WorldView::piston_uncertain`]): the player's `ticks_alive` when it was raised (it
     /// holds while that counter has not moved on, so the plain tick never touches it).
     piston_uncertain_at: Option<i32>,
+    /// The moving blocks' half of this tick is still to run, after the other entities' ticks
+    /// ([`Sim18::tick_piston_phase`], from `tick_entities`; with entity tracking).
+    piston_phase: bool,
+    /// The player's `ticks_alive` at the start of the last tick that traced the crosshair ray
+    /// for the piston heads' bounds (a gap since: their history is not known).
+    ray_at: Option<i32>,
+    /// The piston heads around [`Sim18::heads_center`] ([`Sim18::update_ray_need`]).
+    heads: Vec<[i32; 3]>,
+    heads_center: Option<[i32; 3]>,
     /// Test hook: the JVM's `Math.sin` / `Math.cos` of the next boat tick (argument bits, sine,
     /// cosine), from an oracle record.
     #[cfg(test)]
@@ -163,12 +175,18 @@ impl Sim18 {
             block_entities: false,
             ride: None,
             own_id: None,
+            #[cfg(test)]
+            vaporizes: false,
             server_flags: None,
             absorption: 0.0,
             absorption_dirty: false,
             pistons: ghast_physics::v1_8::Pistons::new(),
             piston_edits: ghast_physics::v1_8::Edits::new(),
             piston_uncertain_at: None,
+            piston_phase: false,
+            ray_at: None,
+            heads: Vec::new(),
+            heads_center: None,
             #[cfg(test)]
             trig: Vec::new(),
         }
@@ -230,6 +248,17 @@ impl Sim18 {
         // traced here (while blocks move or the bounds are a plate); plain ticks skip it.
         {
             let p = &self.player;
+            if self
+                .ray_at
+                .is_none_or(|t| t.wrapping_add(1) != p.ticks_alive)
+            {
+                // Ticks without the ray since the last one (plain ticks, riding, the first
+                // piston tick): vanilla's ray may have left the plate of any head it passed in
+                // the shared bounds (a head that has moved, gone or been left behind since: any
+                // facing).
+                self.pistons.forget_head_bounds(0x3f);
+            }
+            self.ray_at = Some(p.ticks_alive);
             let eye_h = if p.input.sneak {
                 1.62f32 - 0.08
             } else {
@@ -244,20 +273,208 @@ impl Sim18 {
                 reach,
             );
         }
-        self.piston_edits.clear();
-        ghast_physics::v1_8::tick_with_pistons(
+        // The player's half; vanilla ticks the other entities between the player and the moving
+        // blocks, which push them too (with entity tracking the blocks' half runs from
+        // `tick_entities`).
+        let before = self.player.bb;
+        ghast_physics::v1_8::tick_player_among_pistons(
             &mut self.player,
             input,
             &self.world,
             &ghast_physics::v1_8::Options::default(),
-            &mut self.pistons,
+            &self.pistons,
             &mut self.packets,
-            &mut self.piston_edits,
         );
+        // The player's own collision with a moving head whose bounds may be a plate this model
+        // does not know.
+        let head_unknown = self.pistons.head_unknown_touching(&before, &self.player.bb);
+        if self.entities.is_some() && !self.pistons.is_empty() {
+            self.piston_phase = true;
+        } else {
+            self.piston_edits.clear();
+            self.pistons.tick_after_entities(
+                &mut self.player,
+                &self.world,
+                &ghast_physics::v1_8::Options::default(),
+                &mut self.piston_edits,
+            );
+            self.apply_piston_edits();
+            self.flag_untracked();
+        }
+        if head_unknown {
+            self.piston_uncertain_at = Some(self.player.ticks_alive);
+        }
+        self.update_ray_need();
+    }
+
+    /// Piston heads within the crosshair's reach keep the ray traced on every tick (the slow
+    /// path), so the heads' shared bounds stay known while the player is near them. The heads
+    /// around are listed by a scan when the player has moved away from the last one's centre
+    /// and kept up to date by the block changes since.
+    #[cold]
+    #[inline(never)]
+    fn update_ray_need(&mut self) {
+        const SCAN: i32 = 10;
+        let p = self.player.pos;
+        let eye = [p[0], p[1] + 1.62, p[2]];
+        let at = eye.map(|v| v.floor() as i32);
+        let far = |c: [i32; 3]| (0..3).any(|k| (at[k] - c[k]).abs() > SCAN - 7);
+        if self.heads_center.is_none_or(far) {
+            self.heads.clear();
+            scan_heads(&self.world, at, SCAN, &mut self.heads);
+            self.heads_center = Some(at);
+        }
+        let near = self.heads.iter().any(|h| {
+            let d = (0..3)
+                .map(|k| (f64::from(h[k]) + 0.5 - eye[k]).powi(2))
+                .sum::<f64>();
+            d <= 8.0 * 8.0
+        });
+        self.pistons.set_ray_needed(near);
+    }
+
+    /// A block at `(x, y, z)` changes from `old` to `new` (packets, the pistons' writes): the
+    /// list of the heads around ([`Sim18::update_ray_need`]) follows it.
+    #[inline]
+    fn head_change(
+        &mut self,
+        x: i32,
+        y: i32,
+        z: i32,
+        old: Option<ghast_data::v1_8::BlockState>,
+        new_is_head: bool,
+    ) {
+        if head_facing(old) == 0 && !new_is_head {
+            return;
+        }
+        if self.heads_center.is_some() {
+            self.heads.retain(|h| *h != [x, y, z]);
+            if new_is_head {
+                self.heads.push([x, y, z]);
+            }
+        }
+    }
+
+    /// Not modelled: moving boxes from bounds the model does not track next to the player;
+    /// a push that met an entity the view does not follow or whose outcome depends on head
+    /// bounds a ray on a tick without moving blocks may have left (plain ticks do not trace the
+    /// ray).
+    fn flag_untracked(&mut self) {
+        if self.pistons.take_unmodelled() | self.pistons.untracked_near(&self.player.bb) {
+            self.piston_uncertain_at = Some(self.player.ticks_alive);
+        }
+    }
+
+    /// The block-entity half of the client tick (`World.tickEntities` after every entity): the
+    /// moving blocks advance and push the player and the other entities the client view
+    /// follows (players, mobs, armor stands: it moves its copies itself; they interpolate on
+    /// toward the server's positions from there). A push that meets a boat, a minecart, another
+    /// solid object, a rider or a ridden entity is flagged ([`super::WorldView::piston_uncertain`]).
+    #[cold]
+    #[inline(never)]
+    fn tick_piston_phase(&mut self, pose: &mut Pose) {
+        use ghast_entity::EntityType;
+        use ghast_physics::math::Aabb;
+        use ghast_physics::v1_8 as phys;
+        self.piston_phase = false;
+        let mut others: Vec<(i32, phys::PistonEntity)> = Vec::new();
+        let mut solids: Vec<(Aabb, [i32; 3])> = Vec::new();
+        if let Some(t) = self.entities.as_ref().filter(|t| t.tracks_client_motion()) {
+            let me = t.self_id();
+            for e in t.iter() {
+                if Some(e.id()) == me {
+                    continue;
+                }
+                let (Some(b), Some(o)) = (e.drawn_bounding_box(), e.search_order()) else {
+                    continue;
+                };
+                let bb = Aabb::new(b[0], b[1], b[2], b[3], b[4], b[5]);
+                let section = [o.0, o.2, o.1];
+                let ty = e.entity_type();
+                if ty == EntityType::LegacyObject(1) {
+                    // A boat is solid for the others' moves (`getBox`).
+                    solids.push((bb, section));
+                }
+                let living = matches!(
+                    ty,
+                    EntityType::Player | EntityType::LegacyMob(_) | EntityType::LegacyObject(78)
+                );
+                // Objects a piston moves on the client that the view does not follow (boats,
+                // minecarts, TNT, end crystals, fireballs, falling blocks); hanging entities do
+                // not move on the client, items, orbs and projectiles are not followed (their
+                // drawn position is the server's).
+                let solid_object =
+                    matches!(ty, EntityType::LegacyObject(1 | 10 | 50 | 51 | 63 | 70));
+                if !living && !solid_object {
+                    continue;
+                }
+                let spectator = ty == EntityType::Player && t.tab_game_mode(&e.uuid()) == Some(3);
+                let step_height = match ty {
+                    EntityType::Player => 0.0,
+                    // EndermanEntity 1.0, HorseBaseEntity 0.5 while not ridden (riders are not
+                    // followed).
+                    EntityType::LegacyMob(58) => 1.0,
+                    EntityType::LegacyMob(100) => 0.5,
+                    _ => phys::STEP_HEIGHT,
+                };
+                let p = e.drawn_position();
+                others.push((
+                    e.id(),
+                    phys::PistonEntity {
+                        bb,
+                        pos: p,
+                        on_ground: e.drawn_on_ground(),
+                        in_web: e.drawn_in_web(),
+                        step_height,
+                        sneaking: ty == EntityType::Player
+                            && ghast_entity::v1_8::flags(e) & 0x02 != 0,
+                        moved: !spectator,
+                        followed: living && e.vehicle().is_none() && e.passengers().is_empty(),
+                        section,
+                    },
+                ));
+            }
+        }
+        let before: Vec<phys::PistonEntity> = others.iter().map(|o| o.1).collect();
+        let mut list: Vec<phys::PistonEntity> = others.iter().map(|o| o.1).collect();
+        self.piston_edits.clear();
+        if self.ride.is_some() {
+            self.pistons.tick_blocks_among(
+                &self.world,
+                &phys::Options::default(),
+                &mut list,
+                &solids,
+                &mut self.piston_edits,
+            );
+        } else {
+            self.pistons.tick_after_entities_among(
+                &mut self.player,
+                &self.world,
+                &phys::Options::default(),
+                &mut list,
+                &solids,
+                &mut self.piston_edits,
+            );
+        }
         self.apply_piston_edits();
-        // Not modelled: moving boxes from bounds the model does not track. (A head plate a
-        // crosshair ray left on a plain tick is not flagged: plain ticks do not trace the ray.)
-        if self.pistons.untracked_near(&self.player.bb) {
+        if let Some(t) = &mut self.entities {
+            for ((id, _), (a, b)) in others.iter().zip(list.iter().zip(&before)) {
+                if a != b {
+                    let x = a.bb;
+                    t.client_pushed(
+                        *id,
+                        a.pos,
+                        [x.min_x, x.min_y, x.min_z, x.max_x, x.max_y, x.max_z],
+                        a.on_ground,
+                        a.in_web,
+                    );
+                }
+            }
+        }
+        if self.ride.is_none() {
+            self.flag_untracked();
+            sync_pose(pose, &self.player);
+        } else if self.pistons.take_unmodelled() {
             self.piston_uncertain_at = Some(self.player.ticks_alive);
         }
     }
@@ -274,7 +491,10 @@ impl Sim18 {
 
     /// Writes the pistons' world changes into the chunk store.
     fn apply_piston_edits(&mut self) {
-        for &([x, y, z], s) in &self.piston_edits {
+        for k in 0..self.piston_edits.len() {
+            let ([x, y, z], s) = self.piston_edits[k];
+            let old = self.world.block_state(x, y, z);
+            self.head_change(x, y, z, old, s.block().id() == 34);
             if self.world.set_block_state(x, y, z, s) {
                 self.updates
                     .push(BlockPos::new(x, y, z), u32::from(s.raw()));
@@ -695,6 +915,12 @@ impl Sim for Sim18 {
             }
             cb::id::BLOCK_CHANGE => {
                 let p: cb::BlockChange = raw.decode_as()?;
+                if self.ray_at.is_some() {
+                    let l = p.location;
+                    let old = w.block_state(l.x, l.y, l.z);
+                    self.head_change(l.x, l.y, l.z, old, p.r#type >> 4 == 34);
+                }
+                let w = &mut self.world;
                 self.updates.push(p.location, p.r#type as u32);
                 w.apply_block_change(&p);
                 self.prune_pistons();
@@ -705,9 +931,14 @@ impl Sim for Sim18 {
                 for r in &p.records {
                     let x = p.chunk_x * 16 + i32::from(r.horizontal_pos >> 4);
                     let z = p.chunk_z * 16 + i32::from(r.horizontal_pos & 15);
+                    if self.ray_at.is_some() {
+                        let old = self.world.block_state(x, i32::from(r.y), z);
+                        self.head_change(x, i32::from(r.y), z, old, r.block_id >> 4 == 34);
+                    }
                     self.updates
                         .push(BlockPos::new(x, i32::from(r.y), z), r.block_id as u32);
                 }
+                let w = &mut self.world;
                 w.apply_multi_block_change(&p);
                 self.prune_pistons();
             }
@@ -1002,9 +1233,11 @@ impl Sim for Sim18 {
     /// `World.tickEntities`: the other entities' interpolation steps (what the next tick's
     /// pick sees).
     fn tick_entities(&mut self, pose: &mut Pose) {
-        let _ = pose;
         if let Some(t) = &mut self.entities {
             t.tick_client();
+            if self.piston_phase {
+                self.tick_piston_phase(pose);
+            }
         }
     }
 
@@ -1038,6 +1271,43 @@ impl Sim for Sim18 {
         q: &crate::sim::predict::PlaceQuery<'_>,
     ) -> crate::sim::predict::PlaceRules {
         crate::sim::place18::rules(&self.world, &self.player.bb, q)
+    }
+
+    fn air_use(&self, q: &crate::sim::predict::AirQuery<'_>) -> crate::sim::predict::AirAnswer {
+        #[cfg(test)]
+        let vaporizes = self.vaporizes || self.world.dimension() == -1;
+        #[cfg(not(test))]
+        let vaporizes = self.world.dimension() == -1;
+        let riding = self.ride.is_some()
+            || self
+                .entities
+                .as_deref()
+                .zip(self.own_id)
+                .is_some_and(|(t, id)| t.iter().any(|e| e.id() == id && e.vehicle().is_some()));
+        crate::sim::use18::air_use(
+            &crate::sim::use18::Ctx {
+                world: &self.world,
+                bb: self.player.bb,
+                vaporizes,
+                entities: self.entities.as_deref(),
+                own_id: self.own_id,
+                riding,
+            },
+            q,
+        )
+    }
+
+    fn air_use_sent(&mut self, blocks: &[(BlockPos, u32)]) {
+        for &(p, raw) in blocks {
+            let s = ghast_data::v1_8::BlockState::from_raw_vanilla(raw as u16);
+            log::debug!("item use set {} at {p:?}", s.block().name());
+            self.world.set_block_state(p.x, p.y, p.z, s);
+        }
+    }
+
+    #[cfg(test)]
+    fn test_air_case(&mut self, case: &serde_json::Value) {
+        self.vaporizes = case["ultrawarm"].as_bool().unwrap_or(false);
     }
 
     fn place_suppressed(&self, pos: BlockPos, face: crate::common::Face, held: u16) -> bool {
@@ -1129,7 +1399,11 @@ impl Sim for Sim18 {
             self.step_pistons(&input);
         }
         if riding && !self.pistons.is_empty() {
-            self.tick_piston_blocks();
+            if self.entities.is_some() {
+                self.piston_phase = true;
+            } else {
+                self.tick_piston_blocks();
+            }
         }
         if self.force_step_position != ForceStepPosition::Off && !riding {
             let p = &mut self.player;
@@ -1153,6 +1427,33 @@ impl Sim for Sim18 {
         sync_pose(pose, &self.player);
         // A moving world border advances with the client's clock.
         self.world.advance_time(50);
+    }
+}
+
+/// Lists the piston heads within `r` blocks (a cube) of `at`.
+#[cold]
+#[inline(never)]
+fn scan_heads(w: &ghast_world::v1_8::World, at: [i32; 3], r: i32, out: &mut Vec<[i32; 3]>) {
+    for x in at[0] - r..=at[0] + r {
+        for z in at[2] - r..=at[2] + r {
+            if !w.is_column_loaded(x >> 4, z >> 4) {
+                continue;
+            }
+            for y in (at[1] - r).max(0)..=(at[1] + r).min(255) {
+                if w.block_state(x, y, z).is_some_and(|s| s.block().id() == 34) {
+                    out.push([x, y, z]);
+                }
+            }
+        }
+    }
+}
+
+/// `1 << facing` of a piston head state, else 0.
+#[inline]
+fn head_facing(s: Option<ghast_data::v1_8::BlockState>) -> u8 {
+    match s {
+        Some(s) if s.block().id() == 34 && s.meta() & 7 <= 5 => 1 << (s.meta() & 7),
+        _ => 0,
     }
 }
 

@@ -249,6 +249,12 @@ impl Abilities {
     pub fn invulnerable(&self) -> bool {
         self.flags & 1 != 0
     }
+
+    /// The server says the player builds as in creative (`abilities.creativeMode`).
+    #[must_use]
+    pub(crate) fn creative_mode(&self) -> bool {
+        self.flags & 8 != 0
+    }
 }
 
 /// Health, food and saturation (`update_health`).

@@ -858,9 +858,38 @@ pub(crate) struct HandsIo<'a> {
     /// 1.8.9 / 1.12.2: the client writes no `block_place` for this click with this block item
     /// ([`crate::sim::Sim::place_suppressed`]).
     pub place_blocked: &'a dyn Fn(BlockPos, Face, u16) -> bool,
-    /// 1.8.9: the version's oracle-proven rules for a right click on a block (pos, face, the
-    /// cursor as sent); `None` answers keep the logic below.
-    pub place_rules: &'a dyn Fn(BlockPos, Face, [f32; 3], bool) -> crate::sim::predict::PlaceRules,
+    /// The version's oracle-proven rules for a right click on a block (pos, face, the
+    /// cursor as sent) and for a hand's item use in the air (1.9+).
+    pub rules: &'a dyn RightRules,
+}
+
+/// The version's oracle-proven rules of a right click, as the hands ask for them.
+pub(crate) trait RightRules {
+    /// A hand's click on a block (pos, face, the cursor as sent, the off hand?); `None` answers
+    /// keep the hands' own logic.
+    fn place(
+        &self,
+        pos: BlockPos,
+        face: Face,
+        cursor: [f32; 3],
+        off_hand: bool,
+    ) -> crate::sim::predict::PlaceRules;
+    /// A hand's item use in the air (the off hand?), asked after its `use_item` packet;
+    /// [`AirAnswer::Flags`](crate::sim::predict::AirAnswer::Flags) keeps the held-item flags.
+    fn air(&self, off_hand: bool) -> crate::sim::predict::AirAnswer;
+}
+
+/// No rules (no right click this tick, or a version without them).
+pub(crate) struct NoRightRules;
+
+impl RightRules for NoRightRules {
+    fn place(&self, _: BlockPos, _: Face, _: [f32; 3], _: bool) -> crate::sim::predict::PlaceRules {
+        crate::sim::predict::PlaceRules::default()
+    }
+
+    fn air(&self, _: bool) -> crate::sim::predict::AirAnswer {
+        crate::sim::predict::AirAnswer::Flags
+    }
 }
 
 impl HandsIo<'_> {
@@ -917,6 +946,10 @@ pub struct Hands {
     pub(crate) equipped: Option<bool>,
     /// Item use steps since the engine last drained them (at most [`MAX_USE_EVENTS`]).
     pub(crate) use_events: Vec<crate::common::UseEvent>,
+    /// This tick's item use in the air the version's rules decided (off hand, index of its
+    /// `use_item` packet in the tick's outbound list, the use): the engine applies its blocks and
+    /// stack change.
+    pub(crate) air_used: Vec<(bool, u32, crate::sim::predict::AirUse)>,
 }
 
 /// Most item use steps kept between two behaviour ticks.
@@ -1317,7 +1350,9 @@ impl Hands {
         if io.creative_dig {
             return self.creative_dig(pos, face, io);
         }
-        if !self.hitting_position(pos, io) {
+        // `isCurrentlyBreaking(pos)`: the block and the item of the last start, whether or not
+        // the breaking was aborted since (a held button back on that block goes on silently).
+        if !(self.current == Some(pos) && self.hit_item == io.held.map(|h| h.id)) {
             return self.click_block(pos, face, io);
         }
         let Some(b) = io.solid(pos) else {
@@ -1420,9 +1455,25 @@ impl Hands {
         }
     }
 
-    /// 1.8 `interactItem` after its packet: the item's `onStartUse` (food only when the player
-    /// can eat; armor goes on).
-    fn used_legacy(&mut self, h: HeldItem, io: &HandsIo<'_>) {
+    /// 1.8 `interactItem` after its packet: the item's `onStartUse`, by the version's rules
+    /// (`RightRules::air`: the use started, the fishing rod's swing, the blocks and the hand's
+    /// stack) or the held-item flags (food only when the player can eat; armor goes on).
+    fn used_legacy(&mut self, h: HeldItem, io: &mut HandsIo<'_>) {
+        if let crate::sim::predict::AirAnswer::Known(a) = io.rules.air(false) {
+            let k = io.out.len() as u32 - 1;
+            if a.starts {
+                self.start_using(false, h.id);
+            }
+            if a.result == crate::sim::predict::AirResult::Success {
+                io.out.push(Outbound::Swing);
+            }
+            if !matches!(a.hand, crate::sim::predict::HandChange::Keep)
+                || a.blocks.as_ref().is_some_and(|b| !b.is_empty())
+            {
+                self.air_used.push((false, k, a));
+            }
+            return;
+        }
         if h.usable && (!h.food || (io.food >= 0 && (h.always_edible || io.food < 20))) {
             self.start_using(false, h.id);
         } else if h.equips {
@@ -1469,7 +1520,7 @@ impl Hands {
                 && let rules = if off_hand && !main_decided {
                     crate::sim::predict::PlaceRules::default()
                 } else {
-                    (io.place_rules)(
+                    io.rules.place(
                         hit.pos,
                         hit.face,
                         [
@@ -1531,6 +1582,13 @@ impl Hands {
                 // or not (the item use follows)
                 if let Some(used) = rules.used {
                     if used {
+                        if rules.starts_use
+                            && let Some(h) = held
+                        {
+                            // eaten instead of placed (nothing set on the client)
+                            self.start_using(off_hand, h.id);
+                            return;
+                        }
                         if held.is_some() {
                             if !off_hand {
                                 *io.placed = true;
@@ -1567,10 +1625,41 @@ impl Hands {
                 }
             }
             if let Some(h) = held.filter(|_| !io.spectator) {
+                let k = io.out.len() as u32;
                 io.out.push(Outbound::UseItem {
                     held: stack,
                     off_hand,
                 });
+                match io.rules.air(off_hand) {
+                    crate::sim::predict::AirAnswer::Known(a) => {
+                        use crate::sim::predict::AirResult;
+                        if a.starts {
+                            self.start_using(off_hand, h.id);
+                        }
+                        let result = a.result;
+                        // (the off hand's changes after an undecided main hand: not predicted)
+                        if (!off_hand || main_decided)
+                            && (!matches!(a.hand, crate::sim::predict::HandChange::Keep)
+                                || a.blocks.as_ref().is_none_or(|b| !b.is_empty()))
+                        {
+                            self.air_used.push((off_hand, k, a));
+                        }
+                        if result == AirResult::Pass {
+                            continue;
+                        }
+                        if result == AirResult::Success {
+                            io.out.push(swing);
+                        }
+                        return;
+                    }
+                    // the off hand's turn after a use not modelled: not predicted
+                    crate::sim::predict::AirAnswer::Unknown => {
+                        if !off_hand {
+                            main_decided = false;
+                        }
+                    }
+                    crate::sim::predict::AirAnswer::Flags => {}
+                }
                 if h.swing_on_use {
                     // InteractionResult.SUCCESS with a client swing: the use ends here.
                     io.out.push(swing);
@@ -1612,7 +1701,7 @@ impl Hands {
             f64::from((hit.hit.z - f64::from(hit.pos.z)) as f32),
         );
         let activated = b.activates && (!io.sneaking || io.held.is_none());
-        let rules = (io.place_rules)(
+        let rules = io.rules.place(
             hit.pos,
             hit.face,
             [cursor.x as f32, cursor.y as f32, cursor.z as f32],
@@ -1796,7 +1885,7 @@ mod tests {
                         creative,
                         creative_dig: creative,
                         place_blocked: &|_, _, _| false,
-                        place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                        rules: &NoRightRules,
                     };
                     h.tick(true, false, &mut io);
                     if t == 0 {
@@ -1845,7 +1934,7 @@ mod tests {
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| false,
-                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                rules: &NoRightRules,
             };
             h.tick(false, true, &mut io);
             kinds(&out)
@@ -1908,7 +1997,7 @@ mod tests {
                 creative: false,
                 creative_dig: false,
                 place_blocked: &check,
-                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                rules: &NoRightRules,
             };
             h.tick(false, true, &mut io);
             assert_eq!(placed, !blocked);
@@ -1961,7 +2050,7 @@ mod tests {
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| true,
-                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                rules: &NoRightRules,
             };
             h.tick(false, true, &mut io);
             assert!(!placed);
@@ -2032,7 +2121,7 @@ mod tests {
                     creative: false,
                     creative_dig: false,
                     place_blocked: &|_, _, _| false,
-                    place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                    rules: &NoRightRules,
                 };
                 h.tick(true, false, &mut io);
                 let starts = out
@@ -2089,7 +2178,7 @@ mod tests {
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| false,
-                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                rules: &NoRightRules,
             };
             h.click_mouse(hit, &mut io);
             assert_eq!(kinds(&out)[..2], want);
@@ -2147,7 +2236,7 @@ mod tests {
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| false,
-                place_rules: &|_, _, _, _| crate::sim::predict::PlaceRules::default(),
+                rules: &NoRightRules,
             };
             h.tick(true, false, &mut io);
             ticks += 1;

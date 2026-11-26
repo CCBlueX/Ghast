@@ -5,6 +5,7 @@
 pub(crate) use ghast_data::v26_2 as data;
 pub(crate) use ghast_entity::v26_2 as entity;
 pub(crate) use ghast_physics::modern::V26_2 as Rules;
+pub(crate) use ghast_physics::modern::piston::v26_2 as pistons;
 // The 26.1 collision and push rules hold for 26.2 by name: the new sulfur cube overrides neither
 // canBeCollidedWith nor isPushable (its playerTouch push moves the cube, not the player).
 pub(crate) use ghast_physics::modern::{collides_26_1 as collides, push_kind_26_1 as push_kind};

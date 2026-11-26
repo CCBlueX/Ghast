@@ -6,6 +6,7 @@ pub(crate) use ghast_data::v26_1 as data;
 pub(crate) use ghast_entity::v26_1 as entity;
 pub(crate) use ghast_inventory::v26_1 as inv;
 pub(crate) use ghast_physics::modern::V26_1 as Rules;
+pub(crate) use ghast_physics::modern::piston::v26_1 as pistons;
 pub(crate) use ghast_physics::modern::{collides_26_1 as collides, push_kind_26_1 as push_kind};
 pub(crate) use ghast_physics::pick::v26_1 as pick;
 pub(crate) use ghast_protocol::v26_1 as proto;

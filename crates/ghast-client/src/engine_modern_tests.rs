@@ -2347,3 +2347,472 @@ fn no_actions_while_dead_or_before_player_loaded() {
         .expect("a placement after the respawn");
     assert!(loaded < first_place, "{sent:?}");
 }
+
+/// The piston goldens through the engine: block events, block updates and set-time packets as
+/// wire packets, the client's moving blocks ticked after the entities; every tick the movement
+/// packets, the watched region's blocks and (with tracking) the other entities' positions are
+/// compared with the oracle. A case ends at the first tick the engine flags
+/// (`piston_uncertain`). Returns (cases, ticks, cases ended by a flag).
+pub(super) fn pistons_replay(path: &std::path::Path, tracking: bool) -> (usize, usize, usize) {
+    use golden::{ext_of, player_of};
+    use proto::play::clientbound as cb;
+    use serde_json::Value;
+    use std::io::BufRead;
+    let f64v = |v: &Value| f64::from_bits(u64::from_str_radix(v[1].as_str().unwrap(), 16).unwrap());
+    let f32v = |v: &Value| f32::from_bits(u32::from_str_radix(v[1].as_str().unwrap(), 16).unwrap());
+    fn body<P: ghast_protocol::Packet + ghast_protocol::Encode>(p: &P) -> bytes::Bytes {
+        let mut enc = ghast_protocol::FrameEncoder::new();
+        enc.write_packet(p).unwrap();
+        let out = enc.out_mut().split().freeze();
+        let mut r = &out[..];
+        for _ in 0..2 {
+            while r[0] & 0x80 != 0 {
+                r = &r[1..];
+            }
+            r = &r[1..];
+        }
+        bytes::Bytes::copy_from_slice(r)
+    }
+    let v3 = |v: &Value| [f64v(&v[0]), f64v(&v[1]), f64v(&v[2])];
+    let bits = |p: [f64; 3]| [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()];
+    let ours = |o: &Outbound| -> Option<Value> {
+        Some(match *o {
+            Outbound::Move(MovePacket::Position {
+                pos,
+                on_ground,
+                horizontal_collision,
+            }) => {
+                serde_json::json!([
+                    "position",
+                    bits([pos.x, pos.y, pos.z]),
+                    on_ground,
+                    horizontal_collision
+                ])
+            }
+            Outbound::Move(MovePacket::PositionLook {
+                pos,
+                yaw,
+                pitch,
+                on_ground,
+                horizontal_collision,
+            }) => {
+                serde_json::json!([
+                    "position_look",
+                    bits([pos.x, pos.y, pos.z]),
+                    yaw.to_bits(),
+                    pitch.to_bits(),
+                    on_ground,
+                    horizontal_collision
+                ])
+            }
+            Outbound::Move(MovePacket::Look {
+                yaw,
+                pitch,
+                on_ground,
+                horizontal_collision,
+            }) => {
+                serde_json::json!([
+                    "look",
+                    yaw.to_bits(),
+                    pitch.to_bits(),
+                    on_ground,
+                    horizontal_collision
+                ])
+            }
+            Outbound::Move(MovePacket::Flying {
+                on_ground,
+                horizontal_collision,
+            }) => {
+                serde_json::json!(["flying", on_ground, horizontal_collision])
+            }
+            Outbound::EntityAction { action, .. } => serde_json::json!([
+                "entity_action",
+                match action {
+                    EntityAction::StartSprinting => "start_sprinting",
+                    EntityAction::StopSprinting => "stop_sprinting",
+                    _ => "other",
+                }
+            ]),
+            _ => return None,
+        })
+    };
+    let theirs = |p: &Value| -> Option<Value> {
+        let (og, hc) = (&p["on_ground"], &p["horizontal_collision"]);
+        Some(match p["name"].as_str().unwrap() {
+            "position" => serde_json::json!(["position", bits(v3(&p["pos"])), og, hc]),
+            "position_look" => serde_json::json!([
+                "position_look",
+                bits(v3(&p["pos"])),
+                f32v(&p["yaw"]).to_bits(),
+                f32v(&p["pitch"]).to_bits(),
+                og,
+                hc
+            ]),
+            "look" => serde_json::json!([
+                "look",
+                f32v(&p["yaw"]).to_bits(),
+                f32v(&p["pitch"]).to_bits(),
+                og,
+                hc
+            ]),
+            "flying" => serde_json::json!(["flying", og, hc]),
+            "entity_action" => serde_json::json!(["entity_action", p["action_name"]]),
+            _ => return None,
+        })
+    };
+    struct Keys(Controls);
+    impl Behavior for Keys {
+        fn name(&self) -> &str {
+            "pistons-replay"
+        }
+        fn tick(&mut self, ctx: &mut TickContext<'_>) {
+            ctx.set_controls(self.0);
+        }
+    }
+    let block_change = |e: &mut Engine<Box<dyn Sim>>, x: i64, y: i64, z: i64, id: u32| {
+        let pos = ((x & 0x3FF_FFFF) << 38) | ((z & 0x3FF_FFFF) << 12) | (y & 0xFFF);
+        let mut b = pos.to_be_bytes().to_vec();
+        let mut st = id;
+        loop {
+            let byte = (st & 0x7f) as u8;
+            st >>= 7;
+            if st == 0 {
+                b.push(byte);
+                break;
+            }
+            b.push(byte | 0x80);
+        }
+        e.sim
+            .world_packet(&RawPacket {
+                id: cb::id::BLOCK_CHANGE,
+                body: bytes::Bytes::from(b),
+            })
+            .unwrap();
+    };
+    let spawn = |e: &mut Engine<Box<dyn Sim>>, ev: &Value| {
+        let ty = data::entity_by_name(ev["entity"].as_str().unwrap())
+            .unwrap()
+            .id;
+        let [x, y, z] = v3(&ev["pos"]);
+        let id = ev["id"].as_i64().unwrap() as i32;
+        let raw = RawPacket {
+            id: cb::id::SPAWN_ENTITY,
+            body: body(&cb::SpawnEntity {
+                entity_id: id,
+                object_uuid: uuid::Uuid::from_u64_pair(0x656e_7469, id as u64),
+                r#type: i32::from(ty),
+                x,
+                y,
+                z,
+                velocity: ghast_protocol::types::LpVec3::ZERO,
+                pitch: 0,
+                yaw: (f32v(&ev["yaw"]) * 256.0 / 360.0).floor() as i32 as i8,
+                head_pitch: 0,
+                object_data: 0,
+            }),
+        };
+        e.sim.world_packet(&raw).unwrap();
+    };
+    let reader = std::io::BufReader::new(flate2::read::GzDecoder::new(
+        std::fs::File::open(path).unwrap(),
+    ));
+    let mut lines = reader
+        .lines()
+        .map(|l| serde_json::from_str::<Value>(&l.unwrap()).unwrap())
+        .peekable();
+    let (mut cases, mut ticks_done, mut flagged) = (0, 0, 0);
+    let mut failed = Vec::new();
+    while let Some(sc) = lines.next() {
+        let name = sc["name"].as_str().unwrap().to_owned();
+        let mut ticks = Vec::new();
+        while lines.peek().is_some_and(|l| l["type"] == "tick") {
+            ticks.push(lines.next().unwrap());
+        }
+        // Without the tracker only cases without other entities.
+        if !tracking && sc["setup"]["ext"]["entities"].is_array() {
+            continue;
+        }
+        cases += 1;
+        let setup = &sc["setup"];
+        let mut o = opts(GAME);
+        o.inventory = INVENTORY;
+        let mut e: Engine<Box<dyn Sim>> = Engine::new(o, Box::new(ModernSim::test_overworld()));
+        e.handle(Inbound::JoinGame(JoinGame {
+            entity_id: 7,
+            game_mode: match setup["game_mode"].as_str().unwrap() {
+                "spectator" => GameMode::Spectator,
+                "creative" => GameMode::Creative,
+                "adventure" => GameMode::Adventure,
+                _ => GameMode::Survival,
+            },
+            dimension: "0".into(),
+            hardcore: false,
+            dimension_nbt: None,
+            respawn_screen: true,
+        }));
+        e.sim.test_set_own_id(7);
+        e.sim.set_entities(tracking.then(|| {
+            ghast_entity::Config::default()
+                .with_metadata(true)
+                .with_equipment(false)
+                .with_effects(false)
+                .with_events(false)
+        }));
+        let (cx, cz) = (
+            (f64v(&setup["pos"][0]).floor() as i32) >> 4,
+            (f64v(&setup["pos"][2]).floor() as i32) >> 4,
+        );
+        e.sim
+            .world_packet(&RawPacket {
+                id: cb::id::UPDATE_VIEW_POSITION,
+                body: body(&cb::UpdateViewPosition {
+                    chunk_x: cx,
+                    chunk_z: cz,
+                }),
+            })
+            .unwrap();
+        for r in sc["loaded_chunks"].as_array().unwrap() {
+            let r: Vec<i32> = (0..4).map(|k| r[k].as_i64().unwrap() as i32).collect();
+            for x in r[0]..=r[2] {
+                for z in r[1]..=r[3] {
+                    e.sim.world_packet(&chunk(x, z)).unwrap();
+                }
+            }
+            for x in r[0] * 16..r[2] * 16 + 16 {
+                for z in r[1] * 16..r[3] * 16 + 16 {
+                    e.sim.predict_air(x, 63, z);
+                }
+            }
+        }
+        for fill in sc["fills"].as_array().unwrap() {
+            let v: Vec<i64> = (0..7).map(|k| fill[k].as_i64().unwrap()).collect();
+            for x in v[0]..=v[3] {
+                for y in v[1]..=v[4] {
+                    for z in v[2]..=v[5] {
+                        block_change(&mut e, x, y, z, v[6] as u32);
+                    }
+                }
+            }
+        }
+        e.handle(Inbound::Teleport(Teleport {
+            x: f64v(&setup["pos"][0]),
+            y: f64v(&setup["pos"][1]),
+            z: f64v(&setup["pos"][2]),
+            yaw: f32v(&setup["yaw"]),
+            pitch: f32v(&setup["pitch"]),
+            teleport_id: None,
+            ..Default::default()
+        }));
+        let p = player_of(&sc, &ticks[0]);
+        e.sim.test_set_modern(p, ext_of(&sc, &ticks[0]));
+        for ev in setup["ext"]["entities"].as_array().into_iter().flatten() {
+            spawn(&mut e, ev);
+        }
+        e.core.pose.pos = Vec3::new(p.pos[0], p.pos[1], p.pos[2]);
+        e.core.pose.yaw = p.yaw;
+        e.core.pose.pitch = p.pitch;
+        e.core.level_load_started = true;
+        e.core.client_loaded = true;
+        e.core.ready = true;
+        e.outbound().clear();
+        let watch: Vec<i32> = setup["ext"]["pistons"]["watch"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_i64().unwrap() as i32)
+            .collect();
+        let snap = |e: &Engine<Box<dyn Sim>>| {
+            let mut v = Vec::new();
+            for x in watch[0]..=watch[3] {
+                for y in watch[1]..=watch[4] {
+                    for z in watch[2]..=watch[5] {
+                        v.push(e.sim.raw_block(x, y, z).unwrap_or(u32::MAX));
+                    }
+                }
+            }
+            v
+        };
+        let mut before = snap(&e);
+        let t0 = Instant::now();
+        for (k, rec) in ticks.iter().enumerate().skip(1) {
+            let input = &rec["input"];
+            for ev in input["events"].as_array().into_iter().flatten() {
+                match ev["type"].as_str().unwrap() {
+                    "block_action" => {
+                        let q = &ev["pos"];
+                        let raw = RawPacket {
+                            id: cb::id::BLOCK_ACTION,
+                            body: body(&cb::BlockAction {
+                                location: ghast_protocol::BlockPos::new(
+                                    q[0].as_i64().unwrap() as i32,
+                                    q[1].as_i64().unwrap() as i32,
+                                    q[2].as_i64().unwrap() as i32,
+                                ),
+                                byte1: ev["action"].as_u64().unwrap() as u8,
+                                byte2: ev["data"].as_u64().unwrap() as u8,
+                                block_id: ev["block"].as_i64().unwrap() as i32,
+                            }),
+                        };
+                        e.sim.world_packet(&raw).unwrap();
+                    }
+                    "block_change" => {
+                        let q = &ev["pos"];
+                        block_change(
+                            &mut e,
+                            q[0].as_i64().unwrap(),
+                            q[1].as_i64().unwrap(),
+                            q[2].as_i64().unwrap(),
+                            ev["raw"].as_u64().unwrap() as u32,
+                        );
+                    }
+                    "world_time" => {
+                        let raw = RawPacket::from_packet(&cb::UpdateTime {
+                            age: ev["time"].as_i64().unwrap(),
+                            clock_updates: vec![],
+                        })
+                        .unwrap();
+                        e.sim.world_packet(&raw).unwrap();
+                    }
+                    "spawn" => spawn(&mut e, ev),
+                    other => panic!("{name}: event {other}"),
+                }
+            }
+            let keys = input["keys"].as_str().unwrap();
+            let has = |k: &str| keys.split(',').any(|n| n == k);
+            let mut b = Keys(Controls {
+                forward: has("forward"),
+                back: has("back"),
+                left: has("left"),
+                right: has("right"),
+                jump: has("jump"),
+                sneak: has("sneak"),
+                sprint: has("sprint"),
+            });
+            e.core.forced_look = Some((f32v(&input["yaw"]), f32v(&input["pitch"])));
+            e.note_inbound(t0);
+            e.tick(&mut b, t0);
+            if e.sim.piston_uncertain() {
+                flagged += 1;
+                break;
+            }
+            let out = std::mem::take(e.outbound());
+            let got: Vec<Value> = out.iter().filter_map(&ours).collect();
+            let want: Vec<Value> = rec["packets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(&theirs)
+                .collect();
+            if got != want {
+                failed.push(format!("{name} tick {k}: got {got:?} want {want:?}"));
+                break;
+            }
+            // The watched blocks the tick changed.
+            let now = snap(&e);
+            let mut changes = Vec::new();
+            let mut i = 0;
+            for x in watch[0]..=watch[3] {
+                for y in watch[1]..=watch[4] {
+                    for z in watch[2]..=watch[5] {
+                        if now[i] != before[i] {
+                            changes.push(serde_json::json!([x, y, z, now[i]]));
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            before = now;
+            if Value::Array(changes.clone()) != rec["pistons"]["changes"] {
+                failed.push(format!(
+                    "{name} tick {k}: blocks {changes:?} want {}",
+                    rec["pistons"]["changes"]
+                ));
+                break;
+            }
+            // The other entities where the moving blocks left them.
+            if let (true, Some(ents), Some(t)) =
+                (tracking, rec["entities"].as_array(), e.sim.entities())
+            {
+                let mut bad = None;
+                for en in ents
+                    .iter()
+                    .filter(|en| en.get("player").is_none() && en.get("pos").is_some())
+                {
+                    let id = en["id"].as_i64().unwrap() as i32;
+                    let want = bits(v3(&en["pos"]));
+                    let got = t.get(id).map(|x| bits(x.position()));
+                    if got != Some(want) {
+                        bad = Some(format!(
+                            "{name} tick {k}: entity {id} at {got:?} want {want:?}"
+                        ));
+                        break;
+                    }
+                }
+                if let Some(b) = bad {
+                    failed.push(b);
+                    break;
+                }
+            }
+            ticks_done += 1;
+        }
+    }
+    eprintln!(
+        "{} through the engine (tracking {tracking}): {cases} cases, {ticks_done} ticks, {flagged} ended by piston_uncertain",
+        path.display()
+    );
+    assert!(
+        failed.is_empty(),
+        "{} failed:\n{}",
+        failed.len(),
+        failed
+            .iter()
+            .take(20)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    (cases, ticks_done, flagged)
+}
+
+/// The piston golden (`pistons.jsonl.gz`) through the engine, without and with entity tracking.
+#[test]
+fn pistons_match_the_oracle() {
+    let path = std::path::PathBuf::from(format!(
+        "{}/../../tests/golden/{GOLDEN}/pistons.jsonl.gz",
+        env!("CARGO_MANIFEST_DIR")
+    ));
+    pistons_replay(&path, false);
+    pistons_replay(&path, true);
+}
+
+/// The cached piston fuzz (`oracle/cache/<version>/fuzz-pistons/`, git-ignored) through the
+/// engine with entity tracking.
+#[test]
+#[ignore = "cache run: cargo test --release -p ghast-client --lib -- --ignored pistons_cache"]
+fn pistons_cache() {
+    let dir = std::env::var_os("PISTON_CACHE").map_or_else(
+        || {
+            std::path::PathBuf::from(format!(
+                "{}/../../oracle/cache/{GOLDEN}/fuzz-pistons",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+        },
+        std::path::PathBuf::from,
+    );
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        eprintln!("skipped: {} not found", dir.display());
+        return;
+    };
+    let mut files: Vec<_> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+    files.sort();
+    let (mut c, mut t, mut f) = (0, 0, 0);
+    for p in &files {
+        let (a, b, d) = pistons_replay(p, true);
+        c += a;
+        t += b;
+        f += d;
+    }
+    eprintln!(
+        "{GOLDEN} piston cache through the engine: {c} cases, {t} ticks, {f} ended by a flag"
+    );
+}

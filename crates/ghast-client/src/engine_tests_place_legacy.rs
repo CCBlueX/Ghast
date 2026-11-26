@@ -66,13 +66,19 @@ pub(super) struct Summary {
     /// Cases whose crosshair target differs from the client's.
     pub crosshair: usize,
     pub packets: usize,
+    /// (air-use vectors) cases whose inventory the client changed and ghast did not predict
+    /// exactly (a slot left to the server's update).
+    pub inv_unpredicted: usize,
+    /// Cases whose item use in the air (ghast wrote its `use_item` packet) changed a block or
+    /// a slot on the client that ghast did not predict.
+    pub air_unpredicted: usize,
     pub diffs: Vec<String>,
 }
 
 /// One replay per version: the sim, its data and protocol modules, the test chunks, the wire
 /// layer and the packet names the oracle writes.
 macro_rules! replay {
-    ($name:ident, $sim:ty, $data:ident, $proto:ident, $version:expr, $chunks:ident, $wire:ty, $offhand:expr, $named:expr, $sneak:expr, $stone:expr, $state:expr, $raw:expr, $stack:expr, $air:expr) => {
+    ($name:ident, $sim:ty, $data:ident, $proto:ident, $version:expr, $chunks:ident, $wire:ty, $offhand:expr, $named:expr, $sneak:expr, $stone:expr, $state:expr, $raw:expr, $stack:expr, $air:expr, $miss_known:expr, $hex_slot:expr) => {
 pub(super) fn $name(path: &std::path::Path) -> Summary {
     use ghast_protocol::$proto::play::serverbound::id;
     let f = std::fs::File::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -100,6 +106,25 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
             dimension_nbt: None,
             respawn_screen: true,
         }));
+        // the abilities the server sends with the game mode (`GameMode.setAbilities`:
+        // invulnerable, flying, may fly, creative)
+        e.handle(Inbound::Abilities(crate::common::Abilities {
+            flags: match mode {
+                GameMode::Creative => 0b1101,
+                GameMode::Spectator => 0b0111,
+                _ => 0,
+            },
+            flying_speed: 0.05,
+            walking_speed: 0.1,
+        }));
+        if let Some(food) = c.get("food") {
+            e.handle(Inbound::Health(crate::common::Health {
+                health: 20.0,
+                food: food.as_i64().unwrap() as i32,
+                saturation: 5.0,
+                ..crate::common::Health::default()
+            }));
+        }
         for x in -1..=0 {
             for z in -1..=0 {
                 e.sim
@@ -125,15 +150,21 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
             let v: Vec<i32> = (0..4).map(|i| b[i].as_i64().unwrap() as i32).collect();
             before.insert((v[0], v[1], v[2]), v[3] as u16);
         }
-        for x in -4..=4 {
-            for y in 63..=69 {
-                for z in -2..=6 {
+        // the region the case's blocks cover (air-use vectors: what an item's ray reaches)
+        let area: [i32; 6] = c.get("area").map_or([-4, 63, -2, 4, 69, 6], |a| {
+            std::array::from_fn(|i| a[i].as_i64().unwrap() as i32)
+        });
+        for x in area[0]..=area[3] {
+            for y in area[1]..=area[4] {
+                for z in area[2]..=area[5] {
                     let raw = before.get(&(x, y, z)).copied().unwrap_or(0);
                     e.sim
                         .test_set_block(x, y, z, ($state)(raw));
                 }
             }
         }
+        // the client world's facts of an air-use case (a dimension whose water vaporizes)
+        e.sim.test_air_case(&c);
         let pos = &c["pos"];
         let (yaw, pitch) = (f32v(&c["yaw"]), f32v(&c["pitch"]));
         e.handle(Inbound::Teleport(crate::common::Teleport {
@@ -152,6 +183,17 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
             .on_set_slot(0, 36 + i16::from(sel), held.clone());
         if $offhand {
             e.inventory_mut().on_set_slot(0, 45, ($stack)(&c["offhand"]));
+        }
+        // the other inventory slots (`PlayerInventory` indices)
+        for st in c.get("inv").and_then(Value::as_array).into_iter().flatten() {
+            let k = st[0].as_u64().unwrap() as i16;
+            let slot = match k {
+                0..=8 => 36 + k,
+                9..=35 => k,
+                36..=39 => 44 - k,
+                _ => 45,
+            };
+            e.inventory_mut().on_set_slot(0, slot, ($stack)(&st[1]));
         }
         e.inventory_mut().set_creative(mode == GameMode::Creative);
         let sneak = c["sneaking"].as_bool().unwrap();
@@ -193,6 +235,7 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
                     any_item: held.is_some() || off.is_some(),
                     game_mode: mode,
                     yaw,
+                    food: use_food_level(&e.core),
                 })
             };
             let r = rules(held.as_ref());
@@ -235,6 +278,8 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
             t0,
         );
         let out = std::mem::take(e.outbound());
+        let used_item = out.iter().any(|o| matches!(o, Outbound::UseItem { .. }));
+        let mut left = false;
         // the same block and face, and the same hit point
         let want_hit = want_target.map(|(p, f)| {
             let hit: [f64; 3] = std::array::from_fn(|i| f64v(&t["hit"][i]));
@@ -299,9 +344,18 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
         let off_air = off
             .as_ref()
             .is_some_and(|h| u16::try_from(h.id()).is_ok_and($air));
-        let air_use = air_use || off_air || want_target.is_none();
+        let air_use = air_use || off_air || (!$miss_known && want_target.is_none());
         if got != want && air_use {
             sum.air_use += 1;
+            if std::env::var_os("GHAST_PLACE_AIR").is_some() {
+                eprintln!(
+                    "air case {k} mode {:?} sneak {sneak} target {} held {:?} off {:?} ghast {got:?} client {want:?}",
+                    mode,
+                    t["type"],
+                    held.as_ref().map(|s| (s.id(), s.count())),
+                    off.as_ref().map(|s| (s.id(), s.count())),
+                );
+            }
         } else if got != want && !decided {
             sum.undecided += 1;
             if std::env::var_os("GHAST_PLACE_UNDECIDED").is_some() {
@@ -329,9 +383,9 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
         sum.placed += usize::from(changed);
         let mut ghast_changed = false;
         let mut wrong = false;
-        for x in -4..=4 {
-            for y in 63..=69 {
-                for z in -2..=6 {
+        for x in area[0]..=area[3] {
+            for y in area[1]..=area[4] {
+                for z in area[2]..=area[5] {
                     let g = world.block_state(x, y, z).map_or(0, $raw);
                     let b = before.get(&(x, y, z)).copied().unwrap_or(0);
                     let a = after.get(&(x, y, z)).copied().unwrap_or(0);
@@ -349,8 +403,77 @@ pub(super) fn $name(path: &std::path::Path) -> Summary {
         }
         if changed && !ghast_changed {
             sum.unpredicted += 1;
+            left = true;
+            if std::env::var_os("GHAST_PLACE_UNPREDICTED").is_some() {
+                eprintln!(
+                    "blocks left to the server: {at} target {} changed {}",
+                    t["type"], c["changed"]
+                );
+            }
         } else if changed && !wrong {
             sum.predicted += 1;
+        }
+        // (air-use vectors) the hand the client uses after the key, and every inventory slot
+        if (decided || got == want) && !air_use {
+            if let Some(u) = c.get("using") {
+                let want_use = u.as_str().map(|h| h == "off");
+                let got_use = e.core.hands.use_item().map(|(off, _)| off);
+                if got_use != want_use {
+                    sum.diffs.push(format!(
+                        "{at}: using ghast {got_use:?}, client {want_use:?} (off hand?)"
+                    ));
+                }
+            }
+            if let Some(inv) = c.get("inv_after").and_then(Value::as_array) {
+                let mut want_inv = std::collections::BTreeMap::new();
+                for st in inv {
+                    want_inv.insert(
+                        st[0].as_u64().unwrap() as usize,
+                        st[1].as_str().unwrap().to_owned(),
+                    );
+                }
+                let mut got_inv = std::collections::BTreeMap::new();
+                for k in 0..41 {
+                    if let Some(s) = e.core.inv.player(k) {
+                        got_inv.insert(k, ($hex_slot)(s));
+                    }
+                }
+                // a slot ghast left as it was is the server's to update (a placement not
+                // predicted); one it changed must be the client's
+                let mut before_inv = std::collections::BTreeMap::new();
+                for st in c["inv"].as_array().unwrap() {
+                    before_inv.insert(
+                        st[0].as_u64().unwrap() as usize,
+                        st[1].as_str().unwrap().to_owned(),
+                    );
+                }
+                for (k, h) in [(sel as usize, &c["held"]), (40, &c["offhand"])] {
+                    let h = h.as_str().unwrap();
+                    // (an empty stack: 1.9+ "00", 1.8 "ffff")
+                    if h != "00" && h != "ffff" {
+                        before_inv.insert(k, h.to_owned());
+                    }
+                }
+                let wrong = (0..41).any(|k| {
+                    let g = got_inv.get(&k);
+                    g != want_inv.get(&k) && g != before_inv.get(&k)
+                });
+                if wrong {
+                    sum.diffs.push(format!(
+                        "{at}: inventory ghast {got_inv:?}, client {want_inv:?}"
+                    ));
+                } else if want_inv != before_inv && got_inv != want_inv {
+                    sum.inv_unpredicted += 1;
+                    left = true;
+                    if std::env::var_os("GHAST_PLACE_INV").is_some() {
+                        eprintln!("inventory left to the server: {at}: ghast {got_inv:?}, client {want_inv:?}");
+                    }
+                }
+            }
+        }
+        // (an undecided block click's packets are a guess: its use in the air is not counted)
+        if left && used_item && (decided || got == want) {
+            sum.air_unpredicted += 1;
         }
         // the held stack's count
         let held_after = ($stack)(&c["slot_after"]);
@@ -396,7 +519,9 @@ replay!(
     ghast_data::v1_8::BlockState::from_raw_vanilla,
     ghast_data::v1_8::BlockState::raw,
     stack_1_8,
-    |_: u16| false
+    |_: u16| false,
+    true,
+    hex_1_12
 );
 
 replay!(
@@ -427,8 +552,26 @@ replay!(
     ghast_data::v1_12::BlockState::from_raw_vanilla,
     ghast_data::v1_12::BlockState::raw,
     stack_1_8,
-    ghast_data::v1_12::place::air_use_unknown
+    ghast_data::v1_12::place::air_use_unknown,
+    true,
+    hex_1_12
 );
+
+/// A stack as the legacy wire writes it (hex).
+fn hex_1_12(s: &ghast_inventory::Stack) -> String {
+    let mut b = bytes::BytesMut::new();
+    ghast_protocol::codec::Encode::encode(&ghast_inventory::to_legacy_slot(Some(s)), &mut b)
+        .unwrap();
+    hex(&b)
+}
+
+/// A stack as the 1.16.5 wire writes it (hex).
+fn hex_1_16(s: &ghast_inventory::Stack) -> String {
+    let mut b = bytes::BytesMut::new();
+    ghast_protocol::codec::Encode::encode(&ghast_inventory::to_modern_slot(Some(s)), &mut b)
+        .unwrap();
+    hex(&b)
+}
 
 /// The 1.16.5 wire slot (present, item id, count, NBT).
 fn stack_1_16(h: &Value) -> Option<ghast_inventory::Stack> {
@@ -471,7 +614,9 @@ replay!(
     |id: u16| ghast_data::v1_16_5::BlockState::from_id(id).unwrap(),
     ghast_data::v1_16_5::BlockState::id,
     stack_1_16,
-    ghast_data::v1_16_5::place::air_use_unknown
+    ghast_data::v1_16_5::place::air_use_unknown,
+    true,
+    hex_1_16
 );
 
 fn golden(v: &str) -> std::path::PathBuf {
@@ -540,4 +685,76 @@ fn place_golden_1_16_5() {
     let s = replay_1_16(&path);
     report("1.16.5", &s);
     assert!(s.diffs.is_empty(), "{} differences", s.diffs.len());
+}
+
+/// 1.16.5 item uses in the air (`tests/golden/1.16.5/air_use.jsonl.gz`, oracle `AirUseDump`):
+/// the use key with buckets, boats, bottles, lily pads, spawn eggs, ender eyes, bows,
+/// crossbows, food and the other items through the same replay, plus the hand the client
+/// uses after the key and every inventory slot.
+#[test]
+fn air_use_golden_1_16_5() {
+    let path = std::env::var_os("GHAST_AIR_VECTORS_1_16").map_or_else(
+        || {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/golden/1.16.5/air_use.jsonl.gz")
+        },
+        std::path::PathBuf::from,
+    );
+    if !path.exists() {
+        eprintln!("{} missing", path.display());
+        return;
+    }
+    let s = replay_1_16(&path);
+    report("1.16.5 air use", &s);
+    assert!(s.diffs.is_empty(), "{} differences", s.diffs.len());
+}
+
+/// 1.12.2 item uses in the air (`tests/golden/1.12.2/air_use.jsonl.gz`, oracle `AirUseDump`):
+/// the use key with buckets, boats, bottles, lily pads, spawn eggs, ender eyes, bows, food and
+/// the other items through the same replay, plus the hand the client uses after the key and
+/// every inventory slot.
+#[test]
+fn air_use_golden_1_12_2() {
+    let path = std::env::var_os("GHAST_AIR_VECTORS_1_12").map_or_else(
+        || {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/golden/1.12.2/air_use.jsonl.gz")
+        },
+        std::path::PathBuf::from,
+    );
+    if !path.exists() {
+        eprintln!("{} missing", path.display());
+        return;
+    }
+    let s = replay_1_12(&path);
+    report("1.12.2 air use", &s);
+    assert!(s.diffs.is_empty(), "{} differences", s.diffs.len());
+}
+
+/// 1.8.9 item uses in the air (`tests/golden/1.8.9/air_use.jsonl.gz`, oracle `AirUseDump`): the
+/// use key with buckets, boats, glass bottles, lily pads, bows, potions, thrown items, food, maps
+/// and the other items through the same replay, plus the hand the client uses after the key and
+/// every inventory slot. Every block and slot the client changed after a use in the air must be
+/// predicted (block clicks the place rules leave to the server are counted, not failed).
+#[test]
+fn air_use_golden_1_8_9() {
+    let path = std::env::var_os("GHAST_AIR_VECTORS_1_8").map_or_else(
+        || {
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/golden/1.8.9/air_use.jsonl.gz")
+        },
+        std::path::PathBuf::from,
+    );
+    if !path.exists() {
+        eprintln!("{} missing", path.display());
+        return;
+    }
+    let s = replay_1_8(&path);
+    report("1.8.9 air use", &s);
+    eprintln!(
+        "1.8.9 air use: {} inventories left to the server, {} uses in the air with a change left to the server",
+        s.inv_unpredicted, s.air_unpredicted
+    );
+    assert!(s.diffs.is_empty(), "{} differences", s.diffs.len());
+    assert_eq!(s.air_unpredicted, 0, "uses in the air left to the server");
 }

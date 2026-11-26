@@ -91,7 +91,34 @@ pub(crate) struct ModernSim {
     absorption: f32,
     /// `absorption` changed since the engine last took it.
     absorption_dirty: bool,
+    /// Blocks pistons move (the client runs the piston itself on a block-event packet).
+    pistons: super::pistons::Pistons,
+    /// World changes of the pistons, applied right away (kept to reuse the allocation).
+    piston_edits: super::pistons::Edits,
+    /// An unmodelled piston condition in the last tick (its packets, its step or its block
+    /// entities): the player's `age` when it was raised ([`WorldView::piston_uncertain`]).
+    piston_uncertain_at: Option<i32>,
+    /// The client level's game time (`update_time`, one more per tick: the piston move limit),
+    /// kept as `(time, age)`: the game time of the block-entity phase of the tick in which the
+    /// player's `age` becomes `age + 1` (it counts on with the player's ticks).
+    piston_clock: (i64, i32),
+    /// What the pistons' moves of other entities carry between ticks, by entity id.
+    piston_carry: Vec<(i32, super::pistons::PistonCarry)>,
+    /// With entity tracking: the player's entity section and the tracker's entry clock
+    /// ([`super::entity::Tracker::next_tick_seq`]) when it entered it (a section lists its
+    /// entities in the order they entered it).
+    /// `None` until the first tick in a level (the player enters it first).
+    player_section: Option<((i32, u64), (u64, u64))>,
+    /// Entities a piston moved into another entity section: the section and when (entry
+    /// clock, then a counter): they come last in it.
+    section_moves: Vec<SectionMove>,
+    /// The counter of [`ModernSim::section_moves`] entries.
+    section_moves_n: u64,
 }
+
+/// An entity a piston moved into another entity section: its id, the section
+/// ([`section_order`]) and when (entry clock, counter).
+type SectionMove = (i32, (i32, u64), (u64, u64));
 
 /// A vehicle the player rides.
 #[derive(Debug)]
@@ -1007,6 +1034,14 @@ impl ModernSim {
             server_flags: None,
             absorption: 0.0,
             absorption_dirty: false,
+            pistons: super::pistons::Pistons::new(),
+            piston_edits: super::pistons::Edits::new(),
+            piston_uncertain_at: None,
+            piston_clock: (0, 0),
+            piston_carry: Vec::new(),
+            player_section: None,
+            section_moves: Vec::new(),
+            section_moves_n: 0,
         }
     }
 
@@ -1392,6 +1427,10 @@ impl WorldView for ModernSim {
         )
     }
 
+    fn piston_uncertain(&self) -> bool {
+        self.piston_uncertain_at == Some(self.player.age)
+    }
+
     fn is_column_loaded(&self, chunk_x: i32, chunk_z: i32) -> bool {
         self.world.is_column_loaded(chunk_x, chunk_z)
     }
@@ -1490,6 +1529,25 @@ impl Sim for ModernSim {
         use super::proto::play::clientbound as cb;
         self.session.note(raw, cb::id::LOGIN, cb::id::RESPAWN);
         match raw.id {
+            cb::id::BLOCK_ACTION => return self.block_action(raw),
+            cb::id::UPDATE_TIME => {
+                // ClientLevel.setTimeFromServer: the game time the piston move limit compares.
+                self.piston_clock = (raw.decode_as::<cb::UpdateTime>()?.age, self.player.age);
+                return Ok(());
+            }
+            cb::id::UNLOAD_CHUNK | cb::id::MAP_CHUNK if !self.pistons.is_empty() => {
+                // The column's block entities go (a full chunk brings its own).
+                if raw.body.len() >= 8 {
+                    let x =
+                        i32::from_be_bytes([raw.body[0], raw.body[1], raw.body[2], raw.body[3]]);
+                    let z =
+                        i32::from_be_bytes([raw.body[4], raw.body[5], raw.body[6], raw.body[7]]);
+                    self.pistons.chunk_replaced(x, z);
+                }
+            }
+            _ => {}
+        }
+        match raw.id {
             cb::id::ENTITY_METADATA | cb::id::SPAWN_ENTITY | cb::id::ENTITY_DESTROY => {
                 self.own_entity_packet(raw)?;
             }
@@ -1555,7 +1613,9 @@ impl Sim for ModernSim {
             // ClientLevel.setServerVerifiedBlockState: a predicted block keeps the client's
             // state until the ack.
             cb::id::BLOCK_CHANGE | cb::id::MULTI_BLOCK_CHANGE if !self.predictions.is_empty() => {
-                return self.verified_block_updates(raw);
+                let r = self.verified_block_updates(raw);
+                self.prune_pistons();
+                return r;
             }
             cb::id::ACKNOWLEDGE_PLAYER_DIGGING => {
                 let p: cb::AcknowledgePlayerDigging = raw.decode_as()?;
@@ -1566,6 +1626,7 @@ impl Sim for ModernSim {
                 let p: cb::BlockChange = raw.decode_as()?;
                 self.updates.push(p.location, p.r#type as u32);
                 self.world.apply_block_change(&p);
+                self.prune_pistons();
                 return Ok(());
             }
             cb::id::MULTI_BLOCK_CHANGE if self.updates.on => {
@@ -1582,6 +1643,7 @@ impl Sim for ModernSim {
                     self.updates.push(pos, ((r as u64) >> 12) as u32);
                 }
                 self.world.apply_multi_block_change(&p);
+                self.prune_pistons();
                 return Ok(());
             }
             _ => {}
@@ -1623,10 +1685,18 @@ impl Sim for ModernSim {
         if matches!(raw.id, cb::id::LOGIN | cb::id::RESPAWN) {
             self.sync_level();
             // A new ClientLevel (join; respawn into another dimension): a new prediction
-            // handler.
+            // handler, no block entities, game time 0 until the server sends it.
             if raw.id == cb::id::LOGIN || matches!(applied, Ok(ghast_world::Applied::Changed)) {
                 self.predictions.clear();
+                self.pistons.clear();
+                self.piston_carry.clear();
+                self.piston_clock = (0, self.player.age);
+                self.player_section = None;
+                self.section_moves.clear();
             }
+        }
+        if matches!(raw.id, cb::id::BLOCK_CHANGE | cb::id::MULTI_BLOCK_CHANGE) {
+            self.prune_pistons();
         }
         applied?;
         Ok(())
@@ -1782,6 +1852,8 @@ impl Sim for ModernSim {
         let abilities = self.player.abilities;
         let food = self.player.food_level;
         let level = self.player.level;
+        // The game time goes on; the clock counts from the new player's age 0.
+        self.piston_clock = (self.game_time().wrapping_add(1), 0);
         self.player = modern::PlayerState::new([0.0; 3], 0.0, 0.0);
         // A new LocalPlayer: not gliding, no rockets attached, default attributes.
         self.ext = modern::PlayerExt::default();
@@ -1798,6 +1870,9 @@ impl Sim for ModernSim {
         self.server_flags = None;
         self.absorption_dirty |= self.absorption != 0.0;
         self.absorption = 0.0;
+        // A new player entity: its piston move budget starts over.
+        self.pistons.reset_player();
+        self.piston_uncertain_at = None;
         self.sync_level();
     }
 
@@ -2063,6 +2138,9 @@ impl Sim for ModernSim {
             cb::id::VEHICLE_MOVE,
             // block_changed_ack: the server's answer to the client's block predictions.
             cb::id::ACKNOWLEDGE_PLAYER_DIGGING,
+            // Pistons: the client moves the blocks itself; the game time limits their moves.
+            cb::id::BLOCK_ACTION,
+            cb::id::UPDATE_TIME,
         ];
         // Moves of the boats the player may board, only while some are known without the
         // tracker (entity moves are frequent: not decoded otherwise).
@@ -2198,11 +2276,17 @@ impl Sim for ModernSim {
         // ClientLevel.tickEntities; a moved interpolation target must be free of blocks and
         // the border (Level.noCollision without the entity part).
         let (world, level) = (&self.world, &self.player.level);
-        if let Some(t) = &mut self.entities {
+        let tracking = if let Some(t) = &mut self.entities {
             t.tick_with(|e, bb| block_free(world, level, e, bb));
-        }
+            true
+        } else {
+            false
+        };
         if let Some(v) = &mut self.vehicles {
             v.tick_with(|e, bb| block_free(world, level, e, bb));
+        }
+        if tracking {
+            self.track_player_section();
         }
         self.check_parked();
         if std::mem::take(&mut self.around.player_ticked)
@@ -2211,7 +2295,12 @@ impl Sim for ModernSim {
             self.push_player(pose, false);
         }
         self.around.pre.clear();
-        // ClientLevel.tick: the world border steps after the entities (the player included).
+        // Level.tickBlockEntities: the moving blocks after every entity.
+        if !self.pistons.is_empty() {
+            self.tick_piston_phase(pose);
+        }
+        // ClientLevel.tick: the world border steps after the entities (the player included),
+        // then the game time (`piston_clock` counts on with the player's ticks).
         self.world.tick();
     }
 
@@ -2448,6 +2537,10 @@ impl Sim for ModernSim {
             sync_pose_26(pose, &self.player);
             return;
         }
+        if !self.pistons.is_empty() {
+            self.step_among_pistons(pose, &input, entity_id, out);
+            return;
+        }
         if self.entities.is_some() || self.parked.is_some() {
             collect_colliders(
                 self.entities.as_ref(),
@@ -2499,6 +2592,333 @@ impl Sim for ModernSim {
 }
 
 impl ModernSim {
+    /// `block_action`: a piston's block event runs the client's piston (the block at the
+    /// position handles it; the client's shape updates of its writes are in the edits).
+    #[cold]
+    #[inline(never)]
+    fn block_action(&mut self, raw: &RawPacket) -> Result<(), SimError> {
+        use super::proto::play::clientbound as cb;
+        let p: cb::BlockAction = raw.decode_as()?;
+        self.piston_edits.clear();
+        let level = self.player.level;
+        self.pistons.block_event(
+            &self.world,
+            &level,
+            [p.location.x, p.location.y, p.location.z],
+            p.byte1,
+            p.byte2,
+            &mut self.piston_edits,
+        );
+        if self.pistons.take_unmodelled() {
+            self.piston_uncertain_at = Some(self.player.age);
+        }
+        self.apply_piston_edits();
+        Ok(())
+    }
+
+    /// The block-entity half of the client tick (after every entity): the moving blocks advance
+    /// and push the player and the other entities the client level holds (the client moves its
+    /// copies itself; they interpolate on toward the server's positions from there).
+    #[cold]
+    #[inline(never)]
+    fn tick_piston_phase(&mut self, pose: &mut Pose) {
+        use super::pistons as pm;
+        if self.riding.is_some() {
+            // The vehicle and the player on it are pushed too: not modelled here.
+            let p = self.player.bb;
+            if self.pistons.touches(&p) {
+                self.piston_uncertain_at = Some(self.player.age);
+            }
+            self.piston_edits.clear();
+            let level = self.player.level;
+            self.pistons.tick_blocks(
+                &self.world,
+                &level,
+                self.game_time(),
+                &mut self.piston_edits,
+            );
+            if self.pistons.take_unmodelled() {
+                self.piston_uncertain_at = Some(self.player.age);
+            }
+            self.apply_piston_edits();
+            return;
+        }
+        // (search order: section, then entry; id, the entity)
+        type Key = ((i32, u64), (u64, u64));
+        let mut others: Vec<(Key, i32, pm::PistonEntity)> = Vec::new();
+        let mut unmodelled = false;
+        if let Some(t) = self.entities.as_ref() {
+            let me = self.own.id;
+            for e in t.iter() {
+                let id = e.id();
+                if id == me {
+                    continue;
+                }
+                let Some((pos, b)) = entity_box(e) else {
+                    continue;
+                };
+                let bb = aabb(b);
+                if self.parked.as_ref().is_some_and(|k| k.id == id) {
+                    // The boat we left: its client copy is ours, not the tracker's.
+                    unmodelled |= self.pistons.touches(&bb);
+                    continue;
+                }
+                let Some(ty) = super::entity::entity_type(e) else {
+                    continue;
+                };
+                let player = e.is_player();
+                let facts = if player {
+                    Some(pm::EntityFacts {
+                        step_height: 0.6,
+                        ignored: false,
+                        pushable: true,
+                        collidable: false,
+                        attached: false,
+                        living: true,
+                    })
+                } else {
+                    pm::entity_facts(ty.name)
+                };
+                let Some(f) = facts else {
+                    continue;
+                };
+                let alive = super::entity::alive(e);
+                let spectator = t.is_spectator(e);
+                // ArmorStand: a marker is ignored (flags byte 0x10).
+                let marker = ty.name == "armor_stand"
+                    && ty
+                        .flags_meta
+                        .and_then(|k| e.metadata().byte(k))
+                        .is_some_and(|fl| fl & 0x10 != 0);
+                if e.vehicle().is_some() || !e.passengers().is_empty() {
+                    // Riders and their vehicles move together: not modelled.
+                    unmodelled |= self.pistons.touches(&bb);
+                }
+                let climbing = f.living
+                    && modern::on_climbable::<Rules, _>(
+                        &{
+                            let mut q = modern::PlayerState::new(pos, 0.0, 0.0);
+                            q.level = self.player.level;
+                            q
+                        },
+                        &self.world,
+                    );
+                let w = f64::from(e.size().map_or(0.0, |s| s.0) / 2.0);
+                let h = f64::from(e.size().map_or(0.0, |s| s.1));
+                let shulker = ty.name == "shulker";
+                let local = if shulker {
+                    ghast_physics::math::Aabb::new(-0.5, 0.0, -0.5, 0.5, 1.0, 0.5)
+                } else {
+                    ghast_physics::math::Aabb::new(-w, 0.0, -w, w, h, w)
+                };
+                let carry = self
+                    .piston_carry
+                    .iter()
+                    .find(|c| c.0 == id)
+                    .map_or_else(Default::default, |c| c.1);
+                let vehicle = ty.name.ends_with("_boat")
+                    || ty.name.ends_with("_raft")
+                    || ty.name.ends_with("minecart");
+                let pe = pm::PistonEntity {
+                    bb,
+                    pos,
+                    local,
+                    snaps: shulker && e.vehicle().is_none(),
+                    on_ground: e.on_ground(),
+                    supported_by: None,
+                    step_height: f.step_height,
+                    moved: !spectator && !f.ignored && !marker && !f.attached,
+                    normal: !f.ignored && !marker,
+                    collidable: alive && f.collidable,
+                    pushable: f.pushable && alive && !spectator && !climbing,
+                    hits_pushable: vehicle,
+                    carry,
+                    resectioned: false,
+                };
+                let sec = section_order(pos);
+                let entry = self
+                    .section_moves
+                    .iter()
+                    .find(|m| m.0 == id && m.1 == sec)
+                    .map_or((t.tick_seq(id).unwrap_or(u64::MAX), 0), |m| m.2);
+                others.push(((sec, entry), id, pe));
+            }
+        }
+        // getEntities walks sections by x, then z / y, each in the order its entities entered
+        // it (taken here as the order they started ticking; the player when it entered its
+        // section).
+        others.sort_by_key(|c| c.0);
+        let me = (
+            section_order(self.player.pos),
+            self.player_section.map_or((0, 0), |s| s.1),
+        );
+        let rank = others.iter().filter(|c| c.0 < me).count();
+        let mut list: Vec<pm::PistonEntity> = others.iter().map(|c| c.2).collect();
+        let around = modern::Surroundings::new();
+        self.piston_edits.clear();
+        let view = self.world.view(
+            self.player.pos[0].floor() as i32,
+            self.player.pos[2].floor() as i32,
+        );
+        let time = self.game_time();
+        self.pistons.tick_after_entities_among(
+            &mut self.player,
+            &mut self.ext,
+            &around,
+            &mut list,
+            pm::PlayerPlace { rank },
+            &view,
+            time,
+            &mut self.piston_edits,
+        );
+        // The client's own moves of its entity copies.
+        if let Some(t) = self.entities.as_mut() {
+            for ((_, id, before), after) in others.iter().zip(&list) {
+                if after.carry != before.carry {
+                    match self.piston_carry.iter_mut().find(|c| c.0 == *id) {
+                        Some(c) => c.1 = after.carry,
+                        None => self.piston_carry.push((*id, after.carry)),
+                    }
+                }
+                if after.pos != before.pos || after.on_ground != before.on_ground {
+                    t.client_pushed(*id, after.pos, after.on_ground);
+                    let sec = section_order(after.pos);
+                    if after.resectioned {
+                        self.section_moves_n += 1;
+                        let at = (t.next_tick_seq(), self.section_moves_n);
+                        self.section_moves.retain(|m| m.0 != *id);
+                        self.section_moves.push((*id, sec, at));
+                    }
+                }
+            }
+            if self.piston_carry.len() > 64 {
+                self.piston_carry.retain(|c| t.get(c.0).is_some());
+            }
+            if self.section_moves.len() > 64 {
+                self.section_moves.retain(|m| {
+                    t.get(m.0)
+                        .is_some_and(|e| section_order(e.position()) == m.1)
+                });
+            }
+        }
+        // The player's own section after the pushes (re-entered when a push took it out, even
+        // back into the same one).
+        let left = self.pistons.take_player_resectioned();
+        if let (Some((s, _)), Some(t)) = (self.player_section, self.entities.as_ref()) {
+            let k = section_order(self.player.pos);
+            if k != s || left {
+                self.section_moves_n += 1;
+                self.player_section = Some((k, (t.next_tick_seq(), self.section_moves_n)));
+            }
+        }
+        if unmodelled | self.pistons.take_unmodelled() {
+            self.piston_uncertain_at = Some(self.player.age);
+        }
+        self.apply_piston_edits();
+        sync_pose_26(pose, &self.player);
+    }
+
+    /// With entity tracking: the player's entity section and when it entered it (sections list
+    /// their entities in the order they entered them).
+    #[inline(never)]
+    fn track_player_section(&mut self) {
+        let Some(t) = self.entities.as_ref() else {
+            return;
+        };
+        let k = section_order(self.player.pos);
+        match self.player_section {
+            None => self.player_section = Some((k, (0, 0))),
+            Some((s, _)) if s != k => {
+                self.section_moves_n += 1;
+                self.player_section = Some((k, (t.next_tick_seq(), self.section_moves_n)));
+            }
+            _ => {}
+        }
+    }
+
+    /// The game time of this tick's block-entity phase (after the player's tick).
+    fn game_time(&self) -> i64 {
+        let (t, age) = self.piston_clock;
+        t.wrapping_add(i64::from(self.player.age.wrapping_sub(age).wrapping_sub(1)))
+    }
+
+    /// The player's step while blocks move: its tick among the moving blocks' shapes (the
+    /// moving blocks tick after every entity, [`ModernSim::tick_piston_phase`]).
+    #[cold]
+    #[inline(never)]
+    fn step_among_pistons(
+        &mut self,
+        pose: &mut Pose,
+        input: &ghast_physics::TickInput,
+        entity_id: i32,
+        out: &mut Vec<Outbound>,
+    ) {
+        if self.entities.is_some() || self.parked.is_some() {
+            collect_colliders(
+                self.entities.as_ref(),
+                self.parked.as_ref(),
+                &self.player,
+                None,
+                &mut self.around.boxes,
+                &mut Vec::new(),
+            );
+        } else {
+            self.around.boxes.clear();
+        }
+        let p = &mut self.player;
+        let view = self
+            .world
+            .view(p.pos[0].floor() as i32, p.pos[2].floor() as i32);
+        self.around.player_ticked = true;
+        let around = modern::Surroundings::new().with_entities(&self.around.boxes);
+        super::pistons::tick_player_among_pistons(
+            p,
+            &mut self.ext,
+            &around,
+            input,
+            &view,
+            &self.pistons,
+            &mut self.packets,
+        );
+        self.ext_active = self.ext_wanted();
+        if self.force_step != ForceStepPosition::Off {
+            force_modern_position(&mut self.packets, &mut self.player, self.force_step);
+        }
+        if self.rec.is_some() {
+            self.record_tick(input, Some("moving pistons not representable"));
+        }
+        push_packets(&self.packets, entity_id, out);
+        sync_pose_26(pose, &self.player);
+    }
+
+    /// Writes the pistons' world changes into the chunk store.
+    fn apply_piston_edits(&mut self) {
+        for &([x, y, z], s) in &self.piston_edits {
+            if self.world.set_block_state(x, y, z, s) {
+                self.updates.push(BlockPos::new(x, y, z), u32::from(s.id()));
+            }
+        }
+    }
+
+    /// After a packet changed blocks: a moving block whose block is no longer a moving-piston
+    /// block has lost its block entity.
+    #[inline]
+    fn prune_pistons(&mut self) {
+        if !self.pistons.is_empty() {
+            self.prune_pistons_slow();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn prune_pistons_slow(&mut self) {
+        let w = &self.world;
+        self.pistons.retain(|m| {
+            w.block_state(m.pos[0], m.pos[1], m.pos[2])
+                .is_some_and(|s| s.block() == super::data::Block::MOVING_PISTON)
+        });
+    }
+
     /// Recording: the setup at the first movement step, then the columns around the player.
     #[cold]
     fn record_start(&mut self) {

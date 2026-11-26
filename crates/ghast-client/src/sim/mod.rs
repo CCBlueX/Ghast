@@ -23,6 +23,12 @@ pub(crate) mod predict;
 #[cfg(any(ghast_modern, feature = "v1_12_2", feature = "v1_16_5"))]
 mod teams;
 #[cfg(feature = "v1_12_2")]
+mod use112;
+#[cfg(feature = "v1_16_5")]
+mod use116;
+#[cfg(feature = "v1_8")]
+mod use18;
+#[cfg(feature = "v1_12_2")]
 mod v1_12;
 #[cfg(feature = "v1_16_5")]
 mod v1_16_5;
@@ -471,6 +477,27 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
         let _ = q;
         predict::PlaceRules::default()
     }
+    /// 1.12.2, 1.16.5: the oracle-proven rules of a hand's item use in the air (`interactItem`
+    /// after its packet: the stack's `use` on the client); [`predict::AirAnswer::Flags`] where
+    /// the held-item flags decide it.
+    #[inline]
+    fn air_use(&self, q: &predict::AirQuery<'_>) -> predict::AirAnswer {
+        let _ = q;
+        predict::AirAnswer::Flags
+    }
+    /// The blocks an item use in the air set on the client ([`Sim::air_use`]; the version's
+    /// state ids).
+    #[inline]
+    fn air_use_sent(&mut self, blocks: &[(BlockPos, u32)]) {
+        let _ = blocks;
+    }
+    /// Test hook: an air-use oracle case's facts of the client world (`AirUseDump`: a dimension
+    /// whose water vaporizes).
+    #[cfg(test)]
+    #[allow(dead_code)] // used by the legacy air-use replays
+    fn test_air_case(&mut self, case: &serde_json::Value) {
+        let _ = case;
+    }
     /// Test hook: moves the sim's player (as a fall between a prediction and its answer would).
     #[cfg(test)]
     #[allow(dead_code)] // used by the all-version prediction tests
@@ -894,7 +921,7 @@ pub(crate) fn food_points(data: DataSet, id: u16) -> Option<u8> {
     let _ = id;
     match data {
         #[cfg(feature = "v1_8")]
-        DataSet::V1_8 => ghast_data::v1_8::food(id).map(|f| f.food_points),
+        DataSet::V1_8 => ghast_data::v1_8::item_use::food_points(id),
         #[cfg(feature = "v1_12_2")]
         DataSet::V1_12 => ghast_data::v1_12::food(id).map(|f| f.food_points),
         #[cfg(feature = "v1_16_5")]
@@ -908,25 +935,22 @@ pub(crate) fn food_points(data: DataSet, id: u16) -> Option<u8> {
 pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8) -> HeldItem {
     match data {
         #[cfg(feature = "v1_8")]
-        DataSet::V1_8 => {
-            HeldItem {
-                modern_item: None,
-                swing_on_use: false,
-                equips: false,
-                equip_swings: false,
-                creative_keeps_blocks: SWORDS_LEGACY.contains(&id),
-                use_succeeds: false,
-                id,
-                count,
-                efficiency,
-                places_block: id < 256,
-                usable: ghast_data::v1_8::food(id).is_some() || USABLE_1_8.contains(&id),
-                food: ghast_data::v1_8::food(id).is_some(),
-                // Golden apple.
-                always_edible: id == 322,
-                tool_speed: Some(ghast_data::v1_8::tool_multiplier),
-            }
-        }
+        DataSet::V1_8 => HeldItem {
+            modern_item: None,
+            swing_on_use: false,
+            equips: false,
+            equip_swings: false,
+            creative_keeps_blocks: SWORDS_LEGACY.contains(&id),
+            use_succeeds: false,
+            id,
+            count,
+            efficiency,
+            places_block: id < 256,
+            usable: ghast_data::v1_8::item_use::is_food(id) || USABLE_1_8.contains(&id),
+            food: ghast_data::v1_8::item_use::is_food(id),
+            always_edible: ghast_data::v1_8::item_use::always_edible(id),
+            tool_speed: Some(ghast_data::v1_8::tool_multiplier),
+        },
         #[cfg(feature = "v1_12_2")]
         DataSet::V1_12 => HeldItem {
             modern_item: None,
@@ -939,10 +963,9 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
             count,
             efficiency,
             places_block: id < 256,
-            usable: ghast_data::v1_12::food(id).is_some() || USABLE_1_12.contains(&id),
-            food: ghast_data::v1_12::food(id).is_some(),
-            // Golden apple, chorus fruit.
-            always_edible: id == 322 || id == 432,
+            usable: ghast_data::v1_12::item_use::is_food(id) || USABLE_1_12.contains(&id),
+            food: ghast_data::v1_12::item_use::is_food(id),
+            always_edible: ghast_data::v1_12::item_use::always_edible(id),
             tool_speed: Some(ghast_data::v1_12::tool_multiplier),
         },
         #[cfg(feature = "v1_16_5")]
@@ -973,7 +996,7 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
             efficiency,
             places_block: ghast_data::v1_16_5::Item::from_id(id)
                 .is_some_and(|i| ghast_data::v1_16_5::Block::from_name(i.info().name).is_some()),
-            usable: ghast_data::v1_16_5::food(id).is_some()
+            usable: ghast_data::v1_16_5::item_use::is_food(id)
                 || ghast_data::v1_16_5::Item::from_id(id).is_some_and(|i| {
                     matches!(
                         i.info().name,
@@ -986,13 +1009,8 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
                             | "trident"
                     )
                 }),
-            food: ghast_data::v1_16_5::food(id).is_some(),
-            always_edible: ghast_data::v1_16_5::Item::from_id(id).is_some_and(|i| {
-                matches!(
-                    i.info().name,
-                    "golden_apple" | "enchanted_golden_apple" | "chorus_fruit"
-                )
-            }),
+            food: ghast_data::v1_16_5::item_use::is_food(id),
+            always_edible: ghast_data::v1_16_5::item_use::always_edible(id),
             tool_speed: Some(ghast_data::v1_16_5::tool_multiplier),
         },
         #[cfg(feature = "v26_1")]
@@ -1320,6 +1338,12 @@ impl Sim for Box<dyn Sim> {
     }
     fn place_rules(&self, q: &predict::PlaceQuery<'_>) -> predict::PlaceRules {
         (**self).place_rules(q)
+    }
+    fn air_use(&self, q: &predict::AirQuery<'_>) -> predict::AirAnswer {
+        (**self).air_use(q)
+    }
+    fn air_use_sent(&mut self, blocks: &[(BlockPos, u32)]) {
+        (**self).air_use_sent(blocks);
     }
     fn set_player_pos(&mut self, p: Vec3) {
         (**self).set_player_pos(p);

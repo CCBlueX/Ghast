@@ -260,13 +260,6 @@ fn replay_file(path: &std::path::Path) -> (usize, usize, Vec<String>) {
         let mut prev = snapshot(e.sim.test_world(), &watch);
         let t0 = Instant::now();
         for (k, rec) in ticks.iter().enumerate().skip(1) {
-            // Not flagged by the engine (it traces the crosshair only while blocks move): a head
-            // plate the ray left on a still tick. The case ends when a moving head would read
-            // the bounds while the oracle has them as a plate.
-            if plate_under_moving_head(&ticks[k - 1]) || plate_under_moving_head(rec) {
-                eprintln!("{name}: ends at tick {k} (a moving head with plate bounds)");
-                break;
-            }
             let input = &rec["input"];
             for ev in input["events"].as_array().into_iter().flatten() {
                 e.sim.world_packet(&packet(ev)).unwrap();
@@ -286,7 +279,8 @@ fn replay_file(path: &std::path::Path) -> (usize, usize, Vec<String>) {
             e.note_inbound(t0);
             e.tick(&mut b, t0);
             // The engine's contract: a tick it does not flag matches the client. A flagged
-            // case (`piston_uncertain`: moving boxes from untracked bounds) ends there.
+            // case (`piston_uncertain`: moving boxes from untracked bounds, a moving head whose
+            // bounds a crosshair ray may have left as a plate on an untraced tick) ends there.
             if e.sim.piston_uncertain() {
                 eprintln!("{name}: ends at tick {k} (flagged piston_uncertain)");
                 break;
@@ -335,22 +329,6 @@ fn replay_file(path: &std::path::Path) -> (usize, usize, Vec<String>) {
     (cases, ticks_done, failed)
 }
 
-/// The oracle's piston head bounds are a plate while a head moves.
-fn plate_under_moving_head(rec: &Value) -> bool {
-    let full = rec["pistons"]["head_bounds"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v[0].as_f64().unwrap())
-        .eq([0.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
-    !full
-        && rec["pistons"]["moving"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|m| m["pushed"].as_u64().unwrap() >> 4 == 34)
-}
-
 /// The 1.8.9 piston goldens through the engine: block actions run the client's pistons, block
 /// updates over moving blocks, pushes in vanilla's order.
 #[test]
@@ -364,7 +342,10 @@ fn pistons_match_the_oracle_1_8_9() {
         failed.len(),
         failed.join("\n")
     );
-    assert!(cases >= 146 && ticks > 6000, "{cases} cases, {ticks} ticks");
+    // Since 0.4.8 the cases end where the engine flags a moving head whose bounds a ray may
+    // have left as a plate on an untraced tick (no longer where the oracle shows a plate):
+    // fewer ticks compared, every one the engine does not flag.
+    assert!(cases >= 146 && ticks > 5000, "{cases} cases, {ticks} ticks");
 }
 
 /// The cached piston fuzz (`oracle/cache/1.8.9/fuzz-pistons/`, git-ignored) through the engine.

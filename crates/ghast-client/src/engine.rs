@@ -976,6 +976,68 @@ fn screen_controls(c: &mut Core) -> Controls {
     }
 }
 
+/// What an item use in the air the version's rules decided changes on the client (no packet;
+/// the server's block and slot updates follow): the blocks it set and the hand's stack. A stack
+/// it gave that does not fit is dropped: vanilla's drop swings the main hand right after the
+/// `use_item` packet.
+#[cold]
+#[inline(never)]
+fn air_used(c: &mut Core, sim: &mut (impl Sim + ?Sized)) {
+    let used = std::mem::take(&mut c.hands.air_used);
+    // (in order: the main hand's, then the off hand's; a later drop swing goes after an
+    // earlier one)
+    let mut shift = 0;
+    for (off_hand, k, a) in used {
+        shift += air_used_one(c, sim, off_hand, k as usize + shift, a);
+    }
+}
+
+/// One hand's [`air_used`]; returns the packets it inserted.
+fn air_used_one(
+    c: &mut Core,
+    sim: &mut (impl Sim + ?Sized),
+    off_hand: bool,
+    k: usize,
+    a: crate::sim::predict::AirUse,
+) -> usize {
+    use crate::sim::predict::HandChange;
+    if let Some(blocks) = a.blocks.as_deref()
+        && !blocks.is_empty()
+    {
+        sim.air_use_sent(blocks);
+    }
+    match a.hand {
+        HandChange::Keep => {}
+        HandChange::UseOne => {
+            if off_hand {
+                c.inv.consume_offhand(1);
+            } else {
+                c.inv.consume_held(1);
+            }
+        }
+        HandChange::Empty => c.inv.set_hand(off_hand, None),
+        HandChange::Replace(s) => c.inv.set_hand(off_hand, Some(s)),
+        HandChange::Exchange {
+            output,
+            creative_keeps,
+        } => {
+            let creative = c.abilities.creative_mode();
+            if c.inv
+                .exchange_hand(off_hand, output, creative, creative_keeps)
+            {
+                let at = (k + 1).min(c.out.len());
+                c.out.insert(at, Outbound::Swing);
+                return 1;
+            }
+        }
+        HandChange::ExchangeLegacy { output } => {
+            // (a stack that does not fit is dropped without a swing)
+            let _ = c.inv.exchange_hand(off_hand, output, false, false);
+        }
+    }
+    0
+}
+
 /// `PlayerEntity.attack` on the client for this tick's attacks, in order: a hit the client
 /// counts as landed ([`Sim::attack_hurts`]) with knockback slows the player
 /// ([`Sim::attack_slow`]). The knockback is the held item's enchantment level (up to 1.16.5;
@@ -1358,14 +1420,24 @@ fn living_flags_use(c: &mut Core, flags: u8) {
 /// invulnerable (creative), 1.16.5 eats anything then.
 #[inline]
 fn use_food_level(c: &Core) -> i32 {
-    if c.abilities.invulnerable() {
-        match c.opts.caps.invulnerable_eating {
+    use_food_level_of(&c.abilities, c.opts.caps.invulnerable_eating, c.health.food)
+}
+
+/// [`use_food_level`] from its parts.
+#[inline]
+fn use_food_level_of(
+    abilities: &crate::common::Abilities,
+    eating: crate::version::InvulnerableEating,
+    food: i32,
+) -> i32 {
+    if abilities.invulnerable() {
+        match eating {
             crate::version::InvulnerableEating::Never => return -1,
             crate::version::InvulnerableEating::Always => return 0,
             crate::version::InvulnerableEating::Hunger => {}
         }
     }
-    c.health.food
+    food
 }
 
 /// 1.8 `PlayerEntity.tick`, 1.12 `updateActiveHand`, 1.16.5 `tickActiveItemStack`: the item
@@ -2310,28 +2382,23 @@ impl<S: Sim> Engine<S> {
             }
             let mut placed = false;
             let first = c.out.len();
-            // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`),
-            // built only on a tick with the right button (no work on the plain tick)
-            let rules_fn;
-            let rules: &PlaceRulesFn<'_> = if right {
-                rules_fn = |p: ghast_protocol::BlockPos,
-                            f: crate::common::Face,
-                            cursor: [f32; 3],
-                            off: bool| {
-                    sim.place_rules(&crate::sim::predict::PlaceQuery {
-                        pos: p,
-                        face: f,
-                        cursor,
-                        held: if off { c.inv.offhand() } else { c.inv.held() },
-                        sneaking: c.pose.sneaking,
-                        any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
-                        game_mode: c.game_mode,
-                        yaw: c.pose.yaw,
-                    })
-                };
-                &rules_fn
+            // right clicks: the version's oracle-proven rules (`Sim::place_rules`,
+            // `Sim::air_use`), built only on a tick with the right button (no work on the plain
+            // tick)
+            let rules_now;
+            let rules: &dyn hands::RightRules = if right {
+                rules_now = click_rules(
+                    sim,
+                    &c.inv,
+                    &c.pose,
+                    c.game_mode,
+                    &c.abilities,
+                    eyes,
+                    use_food_level_of(&c.abilities, c.opts.caps.invulnerable_eating, c.health.food),
+                );
+                &rules_now
             } else {
-                &no_place_rules
+                &hands::NoRightRules
             };
             let mut io = HandsIo {
                 blocks: &blocks,
@@ -2359,7 +2426,7 @@ impl<S: Sim> Engine<S> {
                 creative,
                 creative_dig: creative && c.opts.caps.creative_instant_dig,
                 place_blocked: &blocked,
-                place_rules: rules,
+                rules,
             };
             c.hands.tick(left, right, &mut io);
             // Other placements: the server's set_slot brings the new count of the held stack.
@@ -2373,6 +2440,11 @@ impl<S: Sim> Engine<S> {
             // entity click: each one wrote a packet, so idle ticks skip it all).
             if c.out.len() != first {
                 click_stack_effects(c, first, entity);
+                // this tick's item uses in the air that the version's rules decided (each wrote
+                // its packet): their blocks and the hands' stacks on the client
+                if !c.hands.air_used.is_empty() {
+                    air_used(c, &mut self.sim);
+                }
             }
         }
         // This tick's attacks (behaviour and button): `PlayerEntity.attack` runs on the client
@@ -2590,13 +2662,23 @@ impl TickView<'_> {
     /// Moving pistons ran into a case the physics model does not cover in the last tick (its
     /// packets and its movement step): 1.8 moving stairs, slabs, fences, walls, panes,
     /// trapdoors or iron bars next to the player (their moving box comes from bounds the model
-    /// does not track); 1.12.2 / 1.16.5 a piston next to another entity (the client moves it,
-    /// the tracker keeps the server's place); 1.16.5 the client's shape updates of a piston's
-    /// writes, or a moving stairs or trapdoor next to the player. The simulation goes on with
-    /// the model's result, so the pose may differ from vanilla's until the server corrects it.
-    /// `false` while nothing moves. Not flagged: on 1.8 a moving piston head next to the player
-    /// whose box comes from a head plate the crosshair ray left on a tick without moving blocks
-    /// (the engine traces the ray only while blocks move).
+    /// does not track); 1.8 a moving head's push whose outcome depends on the head plate a
+    /// crosshair ray may have left on ticks the engine did not trace it (it traces the ray while
+    /// blocks move or piston heads are within reach); 1.8 a push that meets a boat, a minecart,
+    /// TNT, an end crystal, a fireball, a falling block, a rider or a ridden entity (with entity
+    /// tracking the engine moves its copies of players, mobs and armor stands, which the
+    /// crosshair then picks where vanilla draws them); 1.12.2 a piston touching an entity that
+    /// rides or carries another or one of those solid objects; 1.16.5 one touching the boat the
+    /// player just left; 1.16.5 a client shape update of a kind the model does not cover
+    /// (redstone wire, vines, fire, bamboo, bells, note blocks, tripwire, kelp and nether vine
+    /// stems, bubble columns next to a piston's writes); 26.1 / 26.2 a client shape update of a
+    /// kind the model does not cover (doors, beds, chests, redstone wire, vines, fire, note
+    /// blocks, ... next to a piston's writes), a piston next to a rider or a ridden entity or
+    /// the boat the player left, moving blocks while the player rides. The
+    /// simulation goes on with the model's result, so the pose may differ from vanilla's until
+    /// the server corrects it. `false` while nothing moves. Not flagged: on 1.8 the player's own
+    /// collision with a moving head whose box comes from a head plate a ray left on a tick the
+    /// engine did not trace.
     #[must_use]
     pub fn piston_uncertain(&self) -> bool {
         self.world.piston_uncertain()
@@ -2856,23 +2938,86 @@ fn sent_predictions<S: Sim>(c: &mut Core, sim: &mut S) {
     }
 }
 
-/// The rules of a right click on a block for [`HandsIo::place_rules`].
-type PlaceRulesFn<'a> = dyn Fn(
-        ghast_protocol::BlockPos,
-        crate::common::Face,
-        [f32; 3],
-        bool,
-    ) -> crate::sim::predict::PlaceRules
-    + 'a;
+/// The version's rules of a right click for [`HandsIo::rules`] (`Sim::place_rules`,
+/// `Sim::air_use`), with what they read of the player.
+struct ClickRules<'a, W: Sim + ?Sized> {
+    sim: &'a W,
+    inv: &'a ghast_inventory::Inventory,
+    sneaking: bool,
+    game_mode: GameMode,
+    yaw: f32,
+    pitch: f32,
+    /// The eyes (the item uses in the air; unused by the behaviour's actions).
+    eyes: Vec3,
+    /// [`use_food_level`].
+    food: i32,
+    /// `abilities.creativeMode`.
+    creative: bool,
+}
 
-/// No right click this tick: no rules asked.
-fn no_place_rules(
-    _: ghast_protocol::BlockPos,
-    _: crate::common::Face,
-    _: [f32; 3],
-    _: bool,
-) -> crate::sim::predict::PlaceRules {
-    crate::sim::predict::PlaceRules::default()
+/// [`ClickRules`] of a tick with the right button (out of the plain tick's way).
+#[cold]
+#[inline(never)]
+fn click_rules<'a, W: Sim + ?Sized>(
+    sim: &'a W,
+    inv: &'a ghast_inventory::Inventory,
+    pose: &Pose,
+    game_mode: GameMode,
+    abilities: &crate::common::Abilities,
+    eyes: Vec3,
+    food: i32,
+) -> ClickRules<'a, W> {
+    ClickRules {
+        sim,
+        inv,
+        sneaking: pose.sneaking,
+        game_mode,
+        yaw: pose.yaw,
+        pitch: pose.pitch,
+        eyes,
+        food,
+        creative: abilities.creative_mode(),
+    }
+}
+
+impl<W: Sim + ?Sized> hands::RightRules for ClickRules<'_, W> {
+    fn place(
+        &self,
+        pos: ghast_protocol::BlockPos,
+        face: crate::common::Face,
+        cursor: [f32; 3],
+        off_hand: bool,
+    ) -> crate::sim::predict::PlaceRules {
+        let inv = self.inv;
+        self.sim.place_rules(&crate::sim::predict::PlaceQuery {
+            pos,
+            face,
+            cursor,
+            held: if off_hand { inv.offhand() } else { inv.held() },
+            sneaking: self.sneaking,
+            any_item: inv.held().is_some() || inv.offhand().is_some(),
+            game_mode: self.game_mode,
+            yaw: self.yaw,
+            food: self.food,
+        })
+    }
+
+    fn air(&self, off_hand: bool) -> crate::sim::predict::AirAnswer {
+        let inv = self.inv;
+        let Some(stack) = (if off_hand { inv.offhand() } else { inv.held() }) else {
+            return crate::sim::predict::AirAnswer::Flags;
+        };
+        self.sim.air_use(&crate::sim::predict::AirQuery {
+            off_hand,
+            stack,
+            inv,
+            eyes: self.eyes,
+            yaw: self.yaw,
+            pitch: self.pitch,
+            game_mode: self.game_mode,
+            creative: self.creative,
+        })
+    }
 }
 
 /// 1.8 `SeedItem.use` / `CropItem.use` on the client: planting on the top of
@@ -3093,13 +3238,23 @@ impl TickContext<'_> {
     /// Moving pistons ran into a case the physics model does not cover in the last tick (its
     /// packets and its movement step): 1.8 moving stairs, slabs, fences, walls, panes,
     /// trapdoors or iron bars next to the player (their moving box comes from bounds the model
-    /// does not track); 1.12.2 / 1.16.5 a piston next to another entity (the client moves it,
-    /// the tracker keeps the server's place); 1.16.5 the client's shape updates of a piston's
-    /// writes, or a moving stairs or trapdoor next to the player. The simulation goes on with
-    /// the model's result, so the pose may differ from vanilla's until the server corrects it.
-    /// `false` while nothing moves. Not flagged: on 1.8 a moving piston head next to the player
-    /// whose box comes from a head plate the crosshair ray left on a tick without moving blocks
-    /// (the engine traces the ray only while blocks move).
+    /// does not track); 1.8 a moving head's push whose outcome depends on the head plate a
+    /// crosshair ray may have left on ticks the engine did not trace it (it traces the ray while
+    /// blocks move or piston heads are within reach); 1.8 a push that meets a boat, a minecart,
+    /// TNT, an end crystal, a fireball, a falling block, a rider or a ridden entity (with entity
+    /// tracking the engine moves its copies of players, mobs and armor stands, which the
+    /// crosshair then picks where vanilla draws them); 1.12.2 a piston touching an entity that
+    /// rides or carries another or one of those solid objects; 1.16.5 one touching the boat the
+    /// player just left; 1.16.5 a client shape update of a kind the model does not cover
+    /// (redstone wire, vines, fire, bamboo, bells, note blocks, tripwire, kelp and nether vine
+    /// stems, bubble columns next to a piston's writes); 26.1 / 26.2 a client shape update of a
+    /// kind the model does not cover (doors, beds, chests, redstone wire, vines, fire, note
+    /// blocks, ... next to a piston's writes), a piston next to a rider or a ridden entity or
+    /// the boat the player left, moving blocks while the player rides. The
+    /// simulation goes on with the model's result, so the pose may differ from vanilla's until
+    /// the server corrects it. `false` while nothing moves. Not flagged: on 1.8 the player's own
+    /// collision with a moving head whose box comes from a head plate a ray left on a tick the
+    /// engine did not trace.
     #[must_use]
     pub fn piston_uncertain(&self) -> bool {
         self.world.piston_uncertain()
@@ -3888,19 +4043,17 @@ impl TickContext<'_> {
         let modern = c.opts.caps.combat_1_9;
         let mut placed = false;
         // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`)
-        let rules =
-            |p: ghast_protocol::BlockPos, f: crate::common::Face, cursor: [f32; 3], off: bool| {
-                world.place_rules(&crate::sim::predict::PlaceQuery {
-                    pos: p,
-                    face: f,
-                    cursor,
-                    held: if off { c.inv.offhand() } else { c.inv.held() },
-                    sneaking: c.pose.sneaking,
-                    any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
-                    game_mode: c.game_mode,
-                    yaw: c.pose.yaw,
-                })
-            };
+        let rules = ClickRules {
+            sim: world,
+            inv: &c.inv,
+            sneaking: c.pose.sneaking,
+            game_mode: c.game_mode,
+            yaw: c.pose.yaw,
+            pitch: c.pose.pitch,
+            eyes: Vec3::new(0.0, 0.0, 0.0),
+            food: use_food_level(c),
+            creative: c.abilities.creative_mode(),
+        };
         let mut io = HandsIo {
             blocks: &blocks,
             target: None,
@@ -3921,7 +4074,7 @@ impl TickContext<'_> {
             creative: c.game_mode == GameMode::Creative,
             creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
-            place_rules: &rules,
+            rules: &rules,
         };
         if !modern {
             io.out.push(Outbound::Swing);
@@ -4097,19 +4250,17 @@ impl TickContext<'_> {
         let c = &mut *self.core;
         let mut placed = false;
         // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`)
-        let rules =
-            |p: ghast_protocol::BlockPos, f: crate::common::Face, cursor: [f32; 3], off: bool| {
-                world.place_rules(&crate::sim::predict::PlaceQuery {
-                    pos: p,
-                    face: f,
-                    cursor,
-                    held: if off { c.inv.offhand() } else { c.inv.held() },
-                    sneaking: c.pose.sneaking,
-                    any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
-                    game_mode: c.game_mode,
-                    yaw: c.pose.yaw,
-                })
-            };
+        let rules = ClickRules {
+            sim: world,
+            inv: &c.inv,
+            sneaking: c.pose.sneaking,
+            game_mode: c.game_mode,
+            yaw: c.pose.yaw,
+            pitch: c.pose.pitch,
+            eyes: Vec3::new(0.0, 0.0, 0.0),
+            food: use_food_level(c),
+            creative: c.abilities.creative_mode(),
+        };
         let mut io = HandsIo {
             blocks: &blocks,
             target: None,
@@ -4136,7 +4287,7 @@ impl TickContext<'_> {
             creative: c.game_mode == GameMode::Creative,
             creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
-            place_rules: &rules,
+            rules: &rules,
         };
         c.hands.click_block(pos, face, &mut io);
         c.out.push(Outbound::Swing);
@@ -4175,19 +4326,17 @@ impl TickContext<'_> {
         let mut placed = false;
         let first = c.out.len();
         // right clicks on blocks: the version's oracle-proven rules (`Sim::place_rules`)
-        let rules =
-            |p: ghast_protocol::BlockPos, f: crate::common::Face, cursor: [f32; 3], off: bool| {
-                world.place_rules(&crate::sim::predict::PlaceQuery {
-                    pos: p,
-                    face: f,
-                    cursor,
-                    held: if off { c.inv.offhand() } else { c.inv.held() },
-                    sneaking: c.pose.sneaking,
-                    any_item: c.inv.held().is_some() || c.inv.offhand().is_some(),
-                    game_mode: c.game_mode,
-                    yaw: c.pose.yaw,
-                })
-            };
+        let rules = ClickRules {
+            sim: world,
+            inv: &c.inv,
+            sneaking: c.pose.sneaking,
+            game_mode: c.game_mode,
+            yaw: c.pose.yaw,
+            pitch: c.pose.pitch,
+            eyes: Vec3::new(0.0, 0.0, 0.0),
+            food: use_food_level(c),
+            creative: c.abilities.creative_mode(),
+        };
         let mut io = HandsIo {
             blocks: &blocks,
             target: None,
@@ -4208,7 +4357,7 @@ impl TickContext<'_> {
             creative: c.game_mode == GameMode::Creative,
             creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
-            place_rules: &rules,
+            rules: &rules,
         };
         c.hands
             .right_click_block(BlockHit { hit, ..t }, &b, &mut io);

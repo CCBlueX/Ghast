@@ -91,10 +91,23 @@ pub(crate) fn rules(
             used: Some(false),
             no_swing: false,
             ends: true,
+            starts_use: false,
         };
     };
+    // `BlockItem.useOnBlock`: a food block item (potatoes, carrots, sweet berries) whose
+    // placement fails is eaten instead (`use`): CONSUME with the use started when the player can
+    // eat it, else the failure
+    let id = q.held.and_then(|s| u16::try_from(s.id()).ok());
+    let eats = o.result == Some(Use::Fail)
+        && id.is_some_and(|i| {
+            ghast_data::v1_16_5::place::block_item(i) != 0
+                && ghast_data::v1_16_5::item_use::is_food(i)
+                && q.food >= 0
+                && (q.food < 20 || ghast_data::v1_16_5::item_use::always_edible(i))
+        });
     let (used, no_swing, ends) = match o.result {
         None => (None, false, false),
+        _ if eats => (Some(true), true, false),
         Some(Use::Success) => (Some(true), false, false),
         Some(Use::Consume) => (Some(true), true, false),
         Some(Use::Fail) => (Some(false), false, true),
@@ -106,6 +119,7 @@ pub(crate) fn rules(
         used,
         no_swing,
         ends,
+        starts_use: eats,
     }
 }
 

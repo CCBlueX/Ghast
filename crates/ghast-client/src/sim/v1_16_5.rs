@@ -72,6 +72,11 @@ pub(crate) struct Sim16 {
     piston_uncertain_at: Option<i32>,
     /// Client ticks so far: the world time pistons compare (it advances by one per tick).
     piston_time: i64,
+    /// What the pistons' pushes of other entities carry between ticks, by entity id.
+    piston_carry: Vec<(i32, ghast_physics::v1_16_5::PistonCarry)>,
+    /// A piston moved a shulker off its block in the last tick (it pushes from there at its
+    /// next tick before it sits back).
+    piston_moved_shulker: bool,
 }
 
 /// A boat the player drove and left: the client moved it, the server sends no move for it, so
@@ -337,6 +342,29 @@ const PUSH_LIVING: u8 = 2;
 const PUSH_BOAT: u8 = 4;
 
 /// [`COLLIDES`] / [`PUSH_LIVING`] / [`PUSH_BOAT`] of a 1.16.5 entity (players push).
+/// The 1.16.5 registry name of an entity's type (players: `"player"`).
+fn type_name(e: &ghast_entity::Entity) -> Option<&'static str> {
+    static NAMES: std::sync::OnceLock<Box<[Option<&'static str>]>> = std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let types = ghast_data::v1_16_5::entities();
+        let n = types
+            .iter()
+            .map(|t| usize::from(t.id) + 1)
+            .max()
+            .unwrap_or(0);
+        let mut v = vec![None; n];
+        for t in types {
+            v[usize::from(t.id)] = Some(t.name);
+        }
+        v.into_boxed_slice()
+    });
+    match e.entity_type() {
+        ghast_entity::EntityType::Player => Some("player"),
+        ghast_entity::EntityType::Registry(id) => names.get(usize::from(id)).copied().flatten(),
+        _ => None,
+    }
+}
+
 fn entity_bits(e: &ghast_entity::Entity) -> u8 {
     use ghast_physics::v1_16_5 as phys;
     static BITS: std::sync::OnceLock<Box<[u8]>> = std::sync::OnceLock::new();
@@ -453,6 +481,8 @@ impl Sim16 {
             piston_edits: ghast_physics::v1_16_5::Edits::new(),
             piston_uncertain_at: None,
             piston_time: 0,
+            piston_carry: Vec::new(),
+            piston_moved_shulker: false,
         }
     }
 
@@ -991,6 +1021,10 @@ impl Sim16 {
         self.player = p;
         self.piston_uncertain_at = None;
         self.filed_pos = p.pos;
+        // The oracle files its player in its section during the setup (`checkEntityChunkPos`).
+        if let Some(t) = &mut self.entities {
+            t.self_filed(p.pos);
+        }
     }
 
     /// Test hook: the player's scoreboard name (team rules).
@@ -1163,6 +1197,18 @@ impl Sim16 {
                 a.boxes.push(aabb(b));
             }
         }
+        t.self_filed(self.filed_pos);
+        // A shulker a piston moved pushes from there (its tick pushes before it sits back).
+        let mut shulkers: Vec<(i32, [f64; 3], [f64; 6])> = Vec::new();
+        if std::mem::take(&mut self.piston_moved_shulker) {
+            for e in t.iter() {
+                if type_name(e) == Some("shulker")
+                    && let (Some(p), Some(b)) = view(t, parked, e.id())
+                {
+                    shulkers.push((e.id(), p, b));
+                }
+            }
+        }
         t.tick_client(loaded);
         a.ticked = true;
         if !any {
@@ -1210,6 +1256,10 @@ impl Sim16 {
             if !self.entity_push || bits & (PUSH_LIVING | PUSH_BOAT) == 0 {
                 continue;
             }
+            let (pos, b) = match shulkers.iter().find(|s| s.0 == id) {
+                Some(s) if before => (s.1, s.2),
+                _ => (pos, b),
+            };
             // Boats reach 0.2 farther; nothing else can touch the player (the ones after it
             // push the moved player: anything its move can reach).
             let (margin, from) = if before { ([0.25; 3], &p.bb) } else { (m, &at) };
@@ -1443,7 +1493,9 @@ impl Sim16 {
             p.byte2,
             &mut self.piston_edits,
         );
-        if ghast_physics::v1_16_5::edits_need_shape_updates(&self.world, &self.piston_edits) {
+        // The client's shape updates of the writes are in the edits; a kind the model does not
+        // cover is flagged.
+        if self.pistons.take_unmodelled() {
             self.piston_uncertain_at = Some(self.player.age);
         }
         self.apply_piston_edits();
@@ -1451,44 +1503,138 @@ impl Sim16 {
     }
 
     /// The block-entity half of the client tick (after every entity): the moving blocks advance
-    /// and push the player, whose piston moves collide with the solid entities as they are
-    /// after their ticks.
+    /// and push the player and the other entities the client world holds (the client moves its
+    /// copies itself; they interpolate on toward the server's positions), whose piston moves
+    /// collide with the solid entities as they are at that moment.
     #[cold]
     #[inline(never)]
     fn tick_piston_phase(&mut self, pose: &mut Pose) {
-        let mut solids = Vec::new();
-        let mut moved_other = false;
+        use ghast_physics::v1_16_5 as phys;
+        // (search order, id, a shulker, the entity)
+        type Other = (
+            (i32, i32, i32, u32),
+            i32,
+            bool,
+            ghast_physics::v1_16_5::PistonEntity,
+        );
+        let mut others: Vec<Other> = Vec::new();
+        let mut player_order = None;
+        let mut unmodelled = false;
         if let Some(t) = self.entities.as_ref() {
             let parked = self.parked;
+            let me = t.self_id();
+            player_order = me.and_then(|id| t.search_order(id));
             for e in t.iter() {
-                if !t.client_alive(e.id()) {
+                let id = e.id();
+                if Some(id) == me {
                     continue;
                 }
-                if let (_, Some(b)) = view(t, parked, e.id()) {
-                    let b = aabb(b);
-                    moved_other |= self.pistons.touches(&b);
-                    if entity_bits(e) & COLLIDES != 0 {
-                        solids.push(b);
-                    }
+                // `getOtherEntities` finds what the client world's sections hold.
+                let Some(order) = t.search_order(id) else {
+                    continue;
+                };
+                let (Some(pos), Some(b)) = view(t, parked, id) else {
+                    continue;
+                };
+                let bb = aabb(b);
+                if parked.is_some_and(|k| k.id == id) {
+                    // The boat we left: its client copy is ours, not the tracker's.
+                    unmodelled |= self.pistons.touches(&bb);
+                    continue;
                 }
+                let Some(name) = type_name(e) else {
+                    continue;
+                };
+                let player = e.entity_type() == ghast_entity::EntityType::Player;
+                let living =
+                    player || e.class() == ghast_entity::EntityClass::Mob || name == "armor_stand";
+                let alive = t.client_alive(id);
+                let spectator = t.is_spectator(e);
+                let marker =
+                    name == "armor_stand" && e.metadata().byte(14).is_some_and(|f| f & 0x10 != 0);
+                // `HorseBaseEntity.isPushable`: not while ridden.
+                let ridden_horse = (name.ends_with("horse")
+                    || matches!(name, "donkey" | "mule" | "llama" | "trader_llama"))
+                    && !e.passengers().is_empty();
+                let pushable = alive
+                    && !spectator
+                    && !ridden_horse
+                    && phys::pushable(name, living)
+                    && !(living && phys::climbing_at(&self.world, pos));
+                let carry = self
+                    .piston_carry
+                    .iter()
+                    .find(|c| c.0 == id)
+                    .map_or_else(Default::default, |c| c.1);
+                let pe = phys::PistonEntity {
+                    bb,
+                    pos,
+                    on_ground: t.client_on_ground(id).unwrap_or(false),
+                    step_height: phys::step_height(name, living),
+                    moved: !spectator && !marker,
+                    collidable: alive && phys::collides(name),
+                    pushable,
+                    hits_pushable: phys::hits_pushable(name),
+                    living,
+                    section: [order.0, order.2, order.1],
+                    carry,
+                };
+                others.push((order, id, name == "shulker", pe));
             }
         }
-        let around = ghast_physics::v1_16_5::Surroundings::new().with_entities(&solids);
+        others.sort_by_key(|c| c.0);
+        let rank = player_order.map_or(others.len(), |o| others.iter().filter(|c| c.0 < o).count());
+        let mut list: Vec<phys::PistonEntity> = others.iter().map(|c| c.3).collect();
+        let around = phys::Surroundings::new();
         self.piston_edits.clear();
-        self.pistons.tick_after_entities(
+        self.pistons.tick_after_entities_among(
             &mut self.player,
             &mut self.ext,
             &around,
+            &mut list,
+            phys::PlayerPlace {
+                rank,
+                // Where its tick left it (`checkEntityChunkPos`).
+                section: {
+                    let f = |v: f64| ghast_physics::math::floor(v) >> 4;
+                    let p = self.filed_pos;
+                    [f(p[0]), f(p[1]).clamp(0, 15), f(p[2])]
+                },
+            },
             &self.world,
             self.piston_time,
             &mut self.piston_edits,
         );
-        // Not modelled: a piston moving another entity (the tracker keeps the server's place),
-        // the client's shape updates of the writes, moving stairs / trapdoors near the player.
-        if moved_other
-            || ghast_physics::v1_16_5::edits_need_shape_updates(&self.world, &self.piston_edits)
-            || self.pistons.untracked_near(&self.player.bb)
-        {
+        // The client's own moves of its entity copies.
+        if let Some(t) = self.entities.as_mut() {
+            for ((_, id, shulker, before), after) in others.iter().zip(&list) {
+                if after.carry != before.carry {
+                    match self.piston_carry.iter_mut().find(|c| c.0 == *id) {
+                        Some(c) => c.1 = after.carry,
+                        None => self.piston_carry.push((*id, after.carry)),
+                    }
+                }
+                if after.bb != before.bb
+                    || after.pos != before.pos
+                    || after.on_ground != before.on_ground
+                {
+                    self.piston_moved_shulker |= *shulker && after.bb != before.bb;
+                    let b = after.bb;
+                    t.client_pushed(
+                        *id,
+                        after.pos,
+                        [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z],
+                        after.on_ground,
+                    );
+                }
+            }
+            if self.piston_carry.len() > 64 {
+                self.piston_carry.retain(|c| t.get(c.0).is_some());
+            }
+        }
+        // Not modelled: a client shape update of a kind the model does not cover; the boat we
+        // left pushed by a piston.
+        if unmodelled | self.pistons.take_unmodelled() {
             self.piston_uncertain_at = Some(self.player.age);
         }
         self.apply_piston_edits();
@@ -1502,6 +1648,9 @@ impl Sim16 {
         self.piston_edits.clear();
         self.pistons
             .tick_blocks(&self.world, self.piston_time, &mut self.piston_edits);
+        if self.pistons.take_unmodelled() {
+            self.piston_uncertain_at = Some(self.player.age);
+        }
         self.apply_piston_edits();
     }
 
@@ -1761,6 +1910,7 @@ impl Sim for Sim16 {
             cb::id::LOGIN => {
                 let p: cb::Login = raw.decode_as()?;
                 self.pistons.clear();
+                self.piston_carry.clear();
                 self.piston_time = 0;
                 // ClientPlayNetworkHandler.onGameJoin: the world gets the packet's dimension type.
                 w.apply_login(&p);
@@ -1780,6 +1930,7 @@ impl Sim for Sim16 {
                 // fresh weather) only when the world name changes.
                 let new = *p.world_name != *w.world_name();
                 self.pistons.clear();
+                self.piston_carry.clear();
                 w.apply_respawn(&p);
                 if new {
                     self.rt.rain_level = 0.0;
@@ -2156,7 +2307,9 @@ impl Sim for Sim16 {
     #[inline(always)]
     fn tick_entities(&mut self, pose: &mut Pose) {
         // Without a tracker nothing ticks (`around` is only filled with one).
-        if self.entities.is_some() {
+        if let Some(t) = self.entities.as_mut() {
+            // checkEntityChunkPos right after the player's tick.
+            t.self_filed(self.filed_pos);
             self.tick_tracked(pose);
         }
         // Attached rockets make the tick slow: the common tick reads one inline flag.
@@ -2309,6 +2462,35 @@ impl Sim for Sim16 {
         q: &crate::sim::predict::PlaceQuery<'_>,
     ) -> crate::sim::predict::PlaceRules {
         crate::sim::place116::rules(&self.world, &self.player.bb, q)
+    }
+
+    fn air_use(&self, q: &crate::sim::predict::AirQuery<'_>) -> crate::sim::predict::AirAnswer {
+        let p = &self.player;
+        crate::sim::use116::air_use(
+            &crate::sim::use116::Ctx {
+                world: &self.world,
+                bb: p.bb,
+                climbing: !p.spectator && crate::sim::use116::climbing(&self.world, p.pos),
+                eye_y: p.pos[1] + f64::from(p.eye_height()),
+                ultrawarm: self.ext.ultrawarm,
+                fall_flying: self.ext.fall_flying,
+                entities: self.entities.as_deref(),
+                own_id: self.rt.own_id,
+            },
+            q,
+        )
+    }
+
+    fn air_use_sent(&mut self, blocks: &[(BlockPos, u32)]) {
+        for &(p, id) in blocks {
+            if let Some(s) = u16::try_from(id)
+                .ok()
+                .and_then(ghast_data::v1_16_5::BlockState::from_id)
+            {
+                log::debug!("item use set {} at {p:?}", s.block().name());
+                self.world.set_block_state(p.x, p.y, p.z, s);
+            }
+        }
     }
 
     fn place_sent(&mut self, p: &crate::sim::predict::PlaceSent<'_>) -> bool {

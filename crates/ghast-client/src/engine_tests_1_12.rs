@@ -223,26 +223,6 @@ fn packet(ev: &Value) -> RawPacket {
     }
 }
 
-/// `true` when the record shows a piston moving an entity other than the player in its tick:
-/// its box or position after the entities' ticks (`pistons.entities_mid`) differs from the one
-/// after the block entities (`post`, `pos`).
-fn piston_moved_entity(rec: &Value) -> bool {
-    let Some(mid) = rec
-        .get("pistons")
-        .and_then(|p| p.get("entities_mid"))
-        .and_then(Value::as_array)
-    else {
-        return false;
-    };
-    let ents = rec["entities"].as_array().unwrap();
-    mid.iter().any(|m| {
-        ents.iter()
-            .find(|e| e["id"] == m["id"])
-            .filter(|e| e.get("post").is_some())
-            .is_some_and(|e| e["post"] != m["post"] || e["pos"] != m["pos"])
-    })
-}
-
 /// The 1.12.2 packet of a piston event: block action, block update, world time.
 fn piston_packet(ev: &Value) -> RawPacket {
     let mut b = Vec::new();
@@ -659,12 +639,6 @@ fn replay_file(path: &str, metadata: bool) -> (usize, usize) {
             if !column_loaded(&ticks[k - 1]["state"]) {
                 break;
             }
-            // Not modelled: a piston moved another entity on the client (the tracker keeps it
-            // where the server put it). The case ends where that can first change a push.
-            if piston_moved_entity(ticks[k - 1]) {
-                eprintln!("{name}: ends at tick {k} (a piston moved another entity)");
-                break;
-            }
             let input = &rec["input"];
             let mut replies: Vec<Outbound> = Vec::new();
             for ev in input["events"].as_array().into_iter().flatten() {
@@ -741,6 +715,38 @@ fn replay_file(path: &str, metadata: bool) -> (usize, usize) {
                 failed.push(format!("{name} tick {k}: got {got:?} want {want:?}"));
                 break;
             }
+            // Piston cases: the client copies of the entities that push or collide, where the
+            // moving blocks left them.
+            if rec.get("pistons").is_some() {
+                let mut bad = None;
+                for x in rec["entities"].as_array().into_iter().flatten() {
+                    let Some(id) = x["id"].as_i64().filter(|_| x.get("post").is_some()) else {
+                        continue;
+                    };
+                    let Some((pos, bb)) = e.sim.test_near_box(id as i32) else {
+                        continue;
+                    };
+                    let want_bb: Vec<u64> = (0..6).map(|k| f64v(&x["post"][k]).to_bits()).collect();
+                    let want_pos: Vec<u64> = (0..3).map(|k| f64v(&x["pos"][k]).to_bits()).collect();
+                    let got_bb: Vec<u64> =
+                        [bb.min_x, bb.min_y, bb.min_z, bb.max_x, bb.max_y, bb.max_z]
+                            .iter()
+                            .map(|v| v.to_bits())
+                            .collect();
+                    let got_pos: Vec<u64> = pos.iter().map(|v| v.to_bits()).collect();
+                    if got_bb != want_bb || got_pos != want_pos {
+                        bad = Some(format!(
+                            "{name} tick {k}: entity {id} {} box {bb:?} at {pos:?}, want {} at {}",
+                            x["type"], x["post"], x["pos"]
+                        ));
+                        break;
+                    }
+                }
+                if let Some(b) = bad {
+                    failed.push(b);
+                    break;
+                }
+            }
             packets += want.len();
             ticks_done += 1;
         }
@@ -769,9 +775,34 @@ fn pistons_with_entities_match_the_oracle_1_12_2() {
         ),
         true,
     );
-    // Cases end where a piston moved another entity (not modelled, see `piston_moved_entity`)
-    // or the engine flags `piston_uncertain` (a piston next to another entity).
-    assert!(cases >= 143 && ticks > 5000, "{cases} cases, {ticks} ticks");
+    // Every tick: the pistons move the other entities' client copies too.
+    assert!(cases >= 143 && ticks > 7000, "{cases} cases, {ticks} ticks");
+}
+
+/// The cached piston fuzz (`oracle/cache/1.12.2/fuzz-pistons/`, git-ignored) with entity
+/// tracking: the pistons push the other entities' client copies; their boxes are compared
+/// every tick.
+#[test]
+#[ignore = "cache run: cargo test --release -p ghast-client --lib -- --ignored pistons_with_entities_cache_1_12_2"]
+fn pistons_with_entities_cache_1_12_2() {
+    let dir = format!(
+        "{}/../../oracle/cache/1.12.2/fuzz-pistons",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .expect("oracle/cache/1.12.2/fuzz-pistons")
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    files.sort();
+    let (mut cases, mut ticks) = (0, 0);
+    for f in files {
+        let (c, t) = replay_file(f.to_str().unwrap(), true);
+        cases += c;
+        ticks += t;
+    }
+    eprintln!("1.12.2 piston cache with entities through the engine: {cases} cases, {ticks} ticks");
+    assert!(cases > 0);
 }
 
 /// 1.12.2 entity pushes and entity collisions through the engine: 0 differences.

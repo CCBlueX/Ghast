@@ -464,26 +464,6 @@ fn enchantments_nbt(list: &[(&str, u8)]) -> ghast_protocol::nbt::RawNbt {
     ghast_protocol::nbt::RawNbt::from_bytes(bytes::Bytes::from(b)).unwrap()
 }
 
-/// `true` when the record shows a piston moving an entity other than the player in its tick:
-/// its box or position after the entities' ticks (`pistons.entities_mid`) differs from the one
-/// after the block entities (`post`, `pos`).
-fn piston_moved_entity(rec: &Value) -> bool {
-    let Some(mid) = rec
-        .get("pistons")
-        .and_then(|p| p.get("entities_mid"))
-        .and_then(Value::as_array)
-    else {
-        return false;
-    };
-    let ents = rec["entities"].as_array().unwrap();
-    mid.iter().any(|m| {
-        ents.iter()
-            .find(|e| e["id"] == m["id"])
-            .filter(|e| e.get("post").is_some())
-            .is_some_and(|e| e["post"] != m["post"] || e["pos"] != m["pos"])
-    })
-}
-
 /// The 1.16.5 packet of a piston event: block event, block update, world time.
 fn piston_packet(ev: &Value) -> RawPacket {
     let mut b = Vec::new();
@@ -937,12 +917,6 @@ pub(super) fn replay_file_with(
                 left += 1;
                 break;
             }
-            // Not modelled: a piston moved another entity on the client (the tracker keeps it
-            // where the server put it). The case ends where that can first change a push.
-            if piston_moved_entity(ticks[k - 1]) || piston_moved_entity(rec) {
-                eprintln!("{name}: ends at tick {k} (a piston moved another entity)");
-                break;
-            }
 
             let input = &rec["input"];
             let mut replies: Vec<Outbound> = Vec::new();
@@ -1243,8 +1217,32 @@ fn pistons_with_entities_match_the_oracle_1_16_5() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/golden/1.16.5/pistons.jsonl.gz");
     let (cases, ticks, _) = replay_file(&path, true);
-    // Cases end where a piston moved another entity (not modelled, see `piston_moved_entity`).
-    assert!(cases >= 100 && ticks > 4000, "{cases} cases, {ticks} ticks");
+    // Every tick: the pistons move the other entities' client copies too.
+    assert!(cases >= 190 && ticks > 8500, "{cases} cases, {ticks} ticks");
+}
+
+/// The cached piston fuzz (`oracle/cache/1.16.5/fuzz-pistons/`, git-ignored) with entity
+/// tracking: the pistons push the other entities' client copies; their boxes are compared
+/// every tick.
+#[test]
+#[ignore = "cache run: cargo test --release -p ghast-client --lib -- --ignored pistons_with_entities_cache_1_16_5"]
+fn pistons_with_entities_cache_1_16_5() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../oracle/cache/1.16.5/fuzz-pistons");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .expect("oracle/cache/1.16.5/fuzz-pistons")
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    files.sort();
+    let (mut cases, mut ticks) = (0, 0);
+    for f in files {
+        let (c, t, _) = replay_file(&f, true);
+        cases += c;
+        ticks += t;
+    }
+    eprintln!("1.16.5 piston cache with entities through the engine: {cases} cases, {ticks} ticks");
+    assert!(cases > 0);
 }
 
 #[test]

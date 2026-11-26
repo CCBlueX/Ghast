@@ -87,6 +87,10 @@ pub(crate) struct PlaceQuery<'a> {
     /// The player's yaw (1.8.9, 1.12.2: the facing of placed blocks).
     #[cfg_attr(not(any(feature = "v1_8", feature = "v1_12_2")), allow(dead_code))]
     pub yaw: f32,
+    /// The food level as the hands read it (-1: nothing can be eaten; 0 while invulnerable on
+    /// 1.9+): 1.16.5 food block items eat when their placement fails.
+    #[cfg_attr(not(feature = "v1_16_5"), allow(dead_code))]
+    pub food: i32,
 }
 
 /// What the version's rules say about a right click on a block before it is sent
@@ -105,6 +109,107 @@ pub(crate) struct PlaceRules {
     pub no_swing: bool,
     /// A click not taken that still ends the use key (1.16+ `FAIL`: no item use, no off hand).
     pub ends: bool,
+    /// The taken click starts the hand's item use (1.16.5: a food block item that could not be
+    /// placed is eaten, `BlockItem.useOnBlock`).
+    pub starts_use: bool,
+}
+
+/// A hand's item use in the air ([`super::Sim::air_use`]): `interactItem` after its packet, the
+/// stack's `use` on the client.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(not(any(feature = "v1_12_2", feature = "v1_16_5")), allow(dead_code))]
+pub(crate) struct AirQuery<'a> {
+    /// The off hand's turn.
+    #[allow(dead_code)]
+    pub off_hand: bool,
+    /// The hand's stack.
+    pub stack: &'a ghast_inventory::Stack,
+    /// The inventory (ammunition; where a filled bucket goes).
+    pub inv: &'a ghast_inventory::Inventory,
+    /// The eyes.
+    pub eyes: crate::common::Vec3,
+    /// The look (the player's yaw / pitch at the key handling).
+    pub yaw: f32,
+    /// The look's pitch.
+    pub pitch: f32,
+    /// The local game mode.
+    pub game_mode: crate::common::GameMode,
+    /// The abilities' creative mode (`abilities.creativeMode`).
+    pub creative: bool,
+}
+
+/// What a version knows of a hand's item use in the air.
+#[derive(Clone, Debug, Default)]
+pub(crate) enum AirAnswer {
+    /// The held-item flags decide it (proven per class elsewhere).
+    #[default]
+    Flags,
+    /// Not modelled: the flags guess; nothing after it (the off hand's turn) is predicted.
+    #[cfg_attr(not(any(feature = "v1_12_2", feature = "v1_16_5")), allow(dead_code))]
+    Unknown,
+    /// The version's rules decide it.
+    #[cfg_attr(not(any(feature = "v1_12_2", feature = "v1_16_5")), allow(dead_code))]
+    Known(AirUse),
+}
+
+/// The result of an item use in the air (`TypedActionResult` of `Item.use` on the client).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(feature = "v1_12_2", feature = "v1_16_5")), allow(dead_code))]
+pub(crate) enum AirResult {
+    /// Accepted with the arm swing: the click ends.
+    Success,
+    /// Accepted without a swing: the click ends.
+    Consume,
+    /// Not accepted: the off hand's turn follows.
+    Pass,
+}
+
+/// An item use in the air the version's rules decide.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(any(feature = "v1_12_2", feature = "v1_16_5")), allow(dead_code))]
+pub(crate) struct AirUse {
+    /// The result.
+    pub result: AirResult,
+    /// The hand starts using the item (`setCurrentHand`).
+    pub starts: bool,
+    /// The blocks the client sets (the version's state ids); `None`: left to the server.
+    pub blocks: Option<Vec<(BlockPos, u32)>>,
+    /// What happens to the hand's stack on the client.
+    pub hand: HandChange,
+}
+
+/// The client's change of the used hand's stack (no packet; the server's slot updates follow).
+#[derive(Clone, Debug, Default)]
+#[cfg_attr(not(any(feature = "v1_12_2", feature = "v1_16_5")), allow(dead_code))]
+pub(crate) enum HandChange {
+    /// Unchanged.
+    #[default]
+    Keep,
+    /// One item used up.
+    UseOne,
+    /// The hand empties.
+    Empty,
+    /// The stack becomes this one.
+    Replace(ghast_inventory::Stack),
+    /// `ItemUsage.exchangeStack` (Yarn `method_30270`): one item becomes `output`, which goes
+    /// into the inventory (dropped when it does not fit) unless it was the last; in creative
+    /// with `creative_keeps` the hand keeps its stack and `output` goes in only when the
+    /// inventory holds none of its item.
+    #[cfg_attr(not(feature = "v1_16_5"), allow(dead_code))]
+    Exchange {
+        /// The new stack.
+        output: ghast_inventory::Stack,
+        /// Creative keeps the hand's stack.
+        creative_keeps: bool,
+    },
+    /// 1.8 – 1.12 (`BucketItem.fill`, `GlassBottleItem`, `EmptyMapItem`): one item used up
+    /// (creative too), the last one becomes `output`, else `output` goes into the inventory
+    /// (`insertStack`; what does not fit is dropped or, in creative, gone: no packet, no swing).
+    #[cfg_attr(not(any(feature = "v1_8", feature = "v1_12_2")), allow(dead_code))]
+    ExchangeLegacy {
+        /// The new stack.
+        output: ghast_inventory::Stack,
+    },
 }
 
 /// Whether a block placed on the client uses up one item of the stack there too

@@ -161,6 +161,51 @@ struct Summary {
     ticks: usize,
     packets: usize,
     failed: Vec<String>,
+    /// Cases ended where the engine flagged a piston case it does not model
+    /// (`piston_uncertain`): (case, tick).
+    flagged: Vec<(String, usize)>,
+}
+
+/// The packet ids of a version's block action and block change (the piston events of the
+/// oracle's `Pistons` part).
+#[derive(Clone, Copy)]
+struct PistonIds {
+    action: i32,
+    change: i32,
+    /// 1.12.2: the world-time packet (the oracle's `world_time` events).
+    time: Option<i32>,
+}
+
+/// The block-action / block-change packet of an oracle piston event (1.8 / 1.12 layout).
+fn piston_packet(ev: &Value, ids: PistonIds) -> RawPacket {
+    fn varint(b: &mut Vec<u8>, v: i32) {
+        let mut u = v as u32;
+        loop {
+            let x = (u & 0x7f) as u8;
+            u >>= 7;
+            if u == 0 {
+                b.push(x);
+                return;
+            }
+            b.push(x | 0x80);
+        }
+    }
+    let mut b = Vec::new();
+    let p = &ev["pos"];
+    let c = |k: usize| p[k].as_i64().unwrap();
+    let v = ((c(0) & 0x3FF_FFFF) << 38) | ((c(1) & 0xFFF) << 26) | (c(2) & 0x3FF_FFFF);
+    b.extend_from_slice(&v.to_be_bytes());
+    let n = |k: &str| ev[k].as_i64().unwrap() as i32;
+    let id = if ev["type"] == "block_action" {
+        b.push(n("action") as u8);
+        b.push(n("data") as u8);
+        varint(&mut b, n("block"));
+        ids.action
+    } else {
+        varint(&mut b, n("raw"));
+        ids.change
+    };
+    RawPacket::new(id, bytes::Bytes::from(b))
 }
 
 /// Replays one version's file: `setup` builds the engine (join, world, player) from the case
@@ -170,6 +215,7 @@ fn replay<V: ClientVersion, S: Sim>(
     mut setup: impl FnMut(&Value, &Value) -> Engine<S>,
     vel: impl Fn(&Engine<S>) -> [f64; 3],
     mut wire: V::Wire,
+    pistons: Option<PistonIds>,
 ) -> Summary
 where
     V::Wire: Clone,
@@ -198,7 +244,9 @@ where
         // Mobs in a state other than fresh: their outcome needs the entity data.
         let state = ["_sheared", "_red", "_baby", "_saddled", "_tamed"]
             .iter()
-            .any(|k| name.starts_with("mob_") && name.ends_with(k));
+            .any(|k| name.starts_with("mob_") && name.ends_with(k))
+            // A shulker's attached block.
+            || name.contains("_shulker_");
         let filter = filter_of::<V, S>(&mut e, state);
         let mode = game_mode(&sc["setup"]);
         if mode != GameMode::Survival {
@@ -224,6 +272,17 @@ where
                         feed::<V, S>(&mut e, &filter, &mut wire, &raw);
                     }
                     "hotbar" => hotbar = Some(ev["slot"].as_u64().unwrap() as u8),
+                    "block_action" | "block_change" if pistons.is_some() => {
+                        let raw = piston_packet(ev, pistons.unwrap());
+                        feed::<V, S>(&mut e, &filter, &mut wire, &raw);
+                    }
+                    "world_time" if pistons.is_some_and(|p| p.time.is_some()) => {
+                        let t = ev["time"].as_i64().unwrap();
+                        let mut b = t.to_be_bytes().to_vec();
+                        b.extend_from_slice(&t.to_be_bytes());
+                        let raw = RawPacket::new(pistons.unwrap().time.unwrap(), b.into());
+                        feed::<V, S>(&mut e, &filter, &mut wire, &raw);
+                    }
                     other => panic!("{name}: event {other}"),
                 }
             }
@@ -248,6 +307,11 @@ where
             e.core.forced_look = Some((f32v(&input["yaw"]), f32v(&input["pitch"])));
             e.note_inbound(t0);
             e.tick(&mut b, t0);
+            if e.sim.piston_uncertain() {
+                // A case the model does not cover: the engine says so; the case ends here.
+                sum.flagged.push((name.clone(), k));
+                break;
+            }
             let out = std::mem::take(e.outbound());
             let got = wire_of::<V>(&out, &mut wire);
             let want = wire_want(rec);
@@ -319,6 +383,11 @@ where
                 sum.failed.push(format!("{name} tick {k}: {d}"));
                 break;
             }
+            // With pistons: every other entity's box, ground and web state, and its section.
+            if let Some(d) = piston_others_differ(&e, rec) {
+                sum.failed.push(format!("{name} tick {k}: {d}"));
+                break;
+            }
             sum.packets += want.len();
             sum.ticks += 1;
         }
@@ -352,6 +421,42 @@ fn entities_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
     None
 }
 
+/// The first entity whose client copy (drawn box, ground and web state, filed section) differs
+/// from the oracle's `pistons.others` record.
+fn piston_others_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
+    let list = rec["pistons"]["others"].as_array()?;
+    let view = e.sim.entities()?;
+    for x in list {
+        let id = x[0].as_i64().unwrap() as i32;
+        let want: Vec<u64> = (1..7).map(|k| f64v(&x[k]).to_bits()).collect();
+        let Some(en) = view.get(id) else {
+            return Some(format!("entity {id} not tracked"));
+        };
+        let got: Vec<u64> = en
+            .drawn_bounding_box()
+            .map(|b| b.iter().map(|v| v.to_bits()).collect())
+            .unwrap_or_default();
+        let state = (en.drawn_on_ground(), en.drawn_in_web());
+        let want_state = (x[7].as_bool().unwrap(), x[8].as_bool().unwrap());
+        let section = en.search_order().map(|o| [o.0, o.2, o.1]);
+        let want_section = [
+            x[9].as_i64().unwrap() as i32,
+            x[10].as_i64().unwrap() as i32,
+            x[11].as_i64().unwrap() as i32,
+        ];
+        if got != want || state != want_state || section.is_some_and(|s| s != want_section) {
+            let f = |v: &[u64]| v.iter().map(|b| f64::from_bits(*b)).collect::<Vec<_>>();
+            return Some(format!(
+                "entity {id} ({:?}) box {:?} ground/web {state:?} section {section:?}, want {:?} {want_state:?} {want_section:?}",
+                en.entity_type(),
+                f(&got),
+                f(&want)
+            ));
+        }
+    }
+    None
+}
+
 fn golden(version: &str, file: &str) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tests/golden")
@@ -361,12 +466,22 @@ fn golden(version: &str, file: &str) -> std::path::PathBuf {
 
 fn check(what: &str, s: &Summary, min_cases: usize) {
     eprintln!(
-        "{what}: {} cases, {} ticks, {} packets identical, {} cases differ",
+        "{what}: {} cases, {} ticks, {} packets identical, {} cases differ, {} flagged",
         s.cases,
         s.ticks,
         s.packets,
-        s.failed.len()
+        s.failed.len(),
+        s.flagged.len()
     );
+    // Cases end where the engine flags them (`piston_uncertain`): listed, not failed.
+    let hand: Vec<_> = s
+        .flagged
+        .iter()
+        .filter(|(n, _)| !n.starts_with("fuzz_"))
+        .collect();
+    if !hand.is_empty() {
+        eprintln!("{what}: flagged hand cases {hand:?}");
+    }
     assert!(
         s.failed.is_empty(),
         "{what}: {} of {} cases differ:\n{}",
@@ -464,7 +579,79 @@ mod v1_8 {
             setup,
             |e| e.sim.test_player().vel,
             (),
+            None,
         )
+    }
+
+    /// Pistons moving the other entities on the client (`piston_entities.jsonl.gz`): their
+    /// drawn boxes, ground and web state after every tick, and the crosshair's hits and misses
+    /// on them (the attack packets); a boat, minecart or rider in a push is flagged.
+    #[test]
+    fn piston_entities_match_the_oracle_1_8_9() {
+        use ghast_protocol::v1_8::play::clientbound::id;
+        let s = super::replay::<V1_8, Sim18>(
+            &super::golden("1.8.9", "piston_entities.jsonl.gz"),
+            setup,
+            |e| e.sim.test_player().vel,
+            (),
+            Some(PistonIds {
+                action: id::BLOCK_ACTION,
+                change: id::BLOCK_CHANGE,
+                time: None,
+            }),
+        );
+        check("1.8.9 piston entities", &s, 80);
+        let flagged: Vec<&str> = s.flagged.iter().map(|f| f.0.as_str()).collect();
+        for n in [
+            "piston_entity_flagged_boat",
+            "piston_entity_flagged_minecart",
+            "piston_entity_flagged_rider",
+        ] {
+            assert!(flagged.contains(&n), "{n} is not flagged");
+        }
+    }
+
+    /// The cached fuzz of [`piston_entities_match_the_oracle_1_8_9`]
+    /// (`oracle/cache/1.8.9/fuzz-piston-entities/*.jsonl.gz`, `oracle/run.sh fuzz
+    /// --piston-entities true`).
+    #[test]
+    #[ignore = "needs the oracle cache"]
+    fn piston_entities_cache_1_8_9() {
+        use ghast_protocol::v1_8::play::clientbound::id;
+        // GHAST_PISTON_ENTITIES_DIR=<dir>: another directory of such files.
+        let dir = std::env::var_os("GHAST_PISTON_ENTITIES_DIR").map_or_else(
+            || {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../oracle/cache/1.8.9/fuzz-piston-entities")
+            },
+            std::path::PathBuf::from,
+        );
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.to_string_lossy().ends_with(".jsonl.gz"))
+            .collect();
+        files.sort();
+        let mut all = Summary::default();
+        for f in files {
+            let s = super::replay::<V1_8, Sim18>(
+                &f,
+                setup,
+                |e| e.sim.test_player().vel,
+                (),
+                Some(PistonIds {
+                    action: id::BLOCK_ACTION,
+                    change: id::BLOCK_CHANGE,
+                    time: None,
+                }),
+            );
+            all.cases += s.cases;
+            all.ticks += s.ticks;
+            all.packets += s.packets;
+            all.failed.extend(s.failed);
+            all.flagged.extend(s.flagged);
+        }
+        check("1.8.9 piston entities (cache)", &all, 1000);
     }
 
     /// Attacks through the left button: the crosshair, the miss delay, the hit's slow-down
@@ -571,7 +758,65 @@ mod v1_12 {
             setup,
             |e| e.sim.test_player().vel,
             crate::version::Wire1_12::default(),
+            None,
         )
+    }
+
+    fn run_pistons(path: &std::path::Path) -> Summary {
+        use ghast_protocol::v1_12_2::play::clientbound::id;
+        super::replay::<V1_12_2, Sim12>(
+            path,
+            setup,
+            |e| e.sim.test_player().vel,
+            crate::version::Wire1_12::default(),
+            Some(PistonIds {
+                action: id::BLOCK_ACTION,
+                change: id::BLOCK_CHANGE,
+                time: Some(id::UPDATE_TIME),
+            }),
+        )
+    }
+
+    /// Pistons moving the other entities on 1.12.2 (`piston_entities.jsonl.gz`): the client
+    /// moves its copies itself and the crosshair picks them there (the attack packets show the
+    /// hits and misses); their boxes, ground and web state after every tick.
+    #[test]
+    fn piston_entities_match_the_oracle_1_12_2() {
+        let s = run_pistons(&super::golden("1.12.2", "piston_entities.jsonl.gz"));
+        check("1.12.2 piston entities", &s, 80);
+        let flagged: Vec<&str> = s.flagged.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(flagged, ["piston_entity_flagged_rider"]);
+        assert!(s.ticks > 4000, "{} ticks compared", s.ticks);
+    }
+
+    /// The cached fuzz of [`piston_entities_match_the_oracle_1_12_2`]
+    /// (`oracle/cache/1.12.2/fuzz-piston-entities/*.jsonl.gz`).
+    #[test]
+    #[ignore = "needs the oracle cache"]
+    fn piston_entities_cache_1_12_2() {
+        let dir = std::env::var_os("GHAST_PISTON_ENTITIES_DIR").map_or_else(
+            || {
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../oracle/cache/1.12.2/fuzz-piston-entities")
+            },
+            std::path::PathBuf::from,
+        );
+        let mut files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.to_string_lossy().ends_with(".jsonl.gz"))
+            .collect();
+        files.sort();
+        let mut all = Summary::default();
+        for f in files {
+            let s = run_pistons(&f);
+            all.cases += s.cases;
+            all.ticks += s.ticks;
+            all.packets += s.packets;
+            all.failed.extend(s.failed);
+            all.flagged.extend(s.flagged);
+        }
+        check("1.12.2 piston entities (cache)", &all, 1000);
     }
 
     /// Attacks through the left button on 1.12.2: the cooldown, the sprint knockback at full
@@ -685,6 +930,7 @@ mod v1_16_5 {
             setup,
             |e| e.sim.test_player().vel,
             (),
+            None,
         )
     }
 
