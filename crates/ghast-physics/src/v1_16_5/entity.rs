@@ -244,9 +244,16 @@ pub fn push_by<W: BlockView<State = BlockState>>(
         return false;
     }
     // Entity.pushAwayFrom: the player moves away from the other entity (the push speed
-    // reduction is 0 for every 1.16.5 entity, a factor of exactly 1).
-    let mut d = p.pos[0] - other.pos[0];
-    let mut e = p.pos[2] - other.pos[2];
+    // reduction is 0 for every 1.16.5 entity, a factor of exactly 1). A mob pushes through
+    // `player.pushAwayFrom(mob)` (the player gets `-(mob - player)`), a boat through
+    // `boat.pushAwayFrom(player)` (the player gets `player - boat`): the same value, but a zero
+    // offset keeps its sign. Oracle-checked with axis-aligned pushes (`push_aligned_*`,
+    // `boat_push_aligned*` in entities.jsonl.gz): the velocity after the player's travel is never
+    // -0.0 there, so both forms replay at 0 diffs; this one also matches vanilla for a -0.0 input.
+    let (mut d, mut e) = match other.kind {
+        PushKind::Living => (other.pos[0] - p.pos[0], other.pos[2] - p.pos[2]),
+        PushKind::Boat => (p.pos[0] - other.pos[0], p.pos[2] - other.pos[2]),
+    };
     let mut f = d.abs().max(e.abs());
     if !(f >= f64::from(0.01f32)) {
         return false;
@@ -263,6 +270,9 @@ pub fn push_by<W: BlockView<State = BlockState>>(
     e *= g;
     d *= f64::from(0.05f32);
     e *= f64::from(0.05f32);
+    if other.kind == PushKind::Living {
+        (d, e) = (-d, -e);
+    }
     // addVelocity: Vec3d.add (the y sum turns a -0.0 into 0.0).
     p.vel[0] += d;
     p.vel[1] += 0.0;

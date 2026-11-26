@@ -231,7 +231,11 @@ pub fn push_by<W: BlockView<State = BlockState>>(
             p.vel[2] += z;
         }
     }
-    // Entity.addVelocity marks the velocity as changed.
+    // Entity.addVelocity: `motionY += 0.0` turns a -0.0 into 0.0; it marks the velocity as
+    // changed. The x / z signs of a zero offset follow vanilla's two call forms above.
+    // Oracle-checked with axis-aligned pushes (`push_aligned_*`, `boat_push_aligned*` in
+    // entities.jsonl.gz): the velocity after the player's travel is never -0.0 there.
+    p.vel[1] += 0.0;
     p.velocity_dirty = true;
     true
 }

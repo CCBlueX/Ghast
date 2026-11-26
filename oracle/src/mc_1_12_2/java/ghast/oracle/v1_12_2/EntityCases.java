@@ -153,6 +153,21 @@ final class EntityCases {
         addEvent(changes, 32, new Ent.Team("a", 4, "", List.of("oracle")));
         addEvent(changes, 40, new Ent.Team("a", 1, "", List.of()));
         l.add(changes);
+        // Pushes along one axis only (the other offset is exactly zero, with either sign of zero, and the
+        // player's start velocity is +0.0 or -0.0): checks that a zero push component keeps vanilla's sign.
+        l.add(with(flat("push_aligned_x"), sp(100, "zombie", 0.5, 64, 0.9)).desc("a zombie exactly on the player's x pushes along z only")
+                .spawn(0.5, 64, 0.5, 0, 0).velocity(-0.0, -0.0, -0.0).run(20, 0).run(15, FORWARD).run(10, SNEAK));
+        l.add(with(flat("push_aligned_z"), sp(100, "cow", 0.1, 64, 0.5)).desc("a cow exactly on the player's z pushes along x only")
+                .spawn(0.5, 64, 0.5, 0, 0).velocity(0.0, -0.0, 0.0).run(20, 0).run(15, LEFT).run(10, 0));
+        l.add(with(flat("push_aligned_zero"), sp(100, "zombie", 0.0, 64, 0.35), sp(101, "pig", -0.4, 64, -0.0))
+                .desc("player at x = -0.0, z = 0.0; mobs at x = +0.0 and z = -0.0 (offsets of both zero signs)")
+                .spawn(-0.0, 64, 0.0, 0, 0).velocity(-0.0, 0.0, -0.0).run(25, 0).run(10, FORWARD));
+        l.add(with(flat("boat_push_aligned"), sp(100, "boat", 0.5, 64, 1.5), sp(101, "boat", -0.85, 64, 0.5))
+                .desc("boats exactly on the player's x and z push along one axis each")
+                .spawn(0.5, 64, 0.5, 0, 0).velocity(-0.0, -0.0, -0.0).run(30, 0).run(10, LEFT));
+        l.add(with(flat("boat_push_aligned_zero"), sp(100, "boat", 0.0, 64, 1.2))
+                .desc("player at x = -0.0, a boat at x = +0.0")
+                .spawn(-0.0, 64, 0.0, 0, 0).velocity(0.0, -0.0, 0.0).run(30, 0));
         return l;
     }
 
