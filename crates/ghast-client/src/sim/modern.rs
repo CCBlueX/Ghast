@@ -19,6 +19,11 @@ pub(crate) struct ModernSim {
     world: super::world::World,
     player: modern::PlayerState,
     packets: ghast_physics::Packets,
+    /// 26.3 (`Rules::SEND_AFTER_ENTITIES`): this tick's player tick ran among moving blocks,
+    /// so its movement packets are built after the block-entity phase.
+    piston_step: bool,
+    /// Those packets are built and wait for [`Sim::send_changes`].
+    send_due: bool,
     /// Block changes since the last drain (position, state id), when collected.
     updates: BlockUpdates,
     /// `mining_efficiency`, `block_break_speed`, `submerged_mining_speed` (digging).
@@ -309,6 +314,45 @@ fn block_free(
             ..Default::default()
         },
     )
+}
+
+/// 26.3 `AbstractBedBlock.getSleepHeight` of the block at `pos`: the top of its outline shape
+/// for a bed (`BedBlock`) or a straw bed (`StrawBedBlock`: the head half reads the foot half it
+/// is connected to, `None` without one), `None` for any other block or an empty shape. The
+/// entity tracker asks only on 26.3.
+#[cold]
+fn sleep_height(world: &super::world::World, pos: [i32; 3]) -> Option<f64> {
+    use super::data::Property;
+    let s = world.block_state(pos[0], pos[1], pos[2])?;
+    let b = s.block();
+    let shape_of = if b.data().flags & ghast_data::modern::block_flags::BED != 0 {
+        s
+    } else if b.name() == "straw_bed" {
+        if s.get(Property::Part) == Some("head") {
+            // getConnectedDirection: the head's foot lies opposite its facing
+            let [dx, dz] = match s.get(Property::Facing)? {
+                "north" => [0, 1],
+                "south" => [0, -1],
+                "west" => [1, 0],
+                "east" => [-1, 0],
+                _ => return None,
+            };
+            let foot = world.block_state(pos[0] + dx, pos[1], pos[2] + dz)?;
+            if foot.block() != b || foot.get(Property::Part) != Some("foot") {
+                return None;
+            }
+            foot
+        } else {
+            s
+        }
+    } else {
+        return None;
+    };
+    let shape = shape_of.outline_shape();
+    if shape.sizes == [0, 0, 0] {
+        return None;
+    }
+    shape.ys.last().copied()
 }
 
 /// `SectionPos` of a position, as `getEntities` orders sections: x, then z, then y.
@@ -1003,6 +1047,8 @@ impl ModernSim {
             world: new_world(config()),
             player: modern::PlayerState::new([0.0; 3], 0.0, 0.0),
             packets: ghast_physics::Packets::new(),
+            piston_step: false,
+            send_due: false,
             updates: BlockUpdates::default(),
             mining: mining_attributes(),
             conduit_power: None,
@@ -1099,6 +1145,8 @@ impl ModernSim {
         feature = "v1_16_5",
         feature = "v26_1"
     ))]
+    // the bench mounts some versions only
+    #[allow(dead_code)]
     pub(crate) fn test_share_chunks(&mut self, cache: Option<ghast_world::SharedChunks>) {
         self.world.set_shared_chunks(cache);
     }
@@ -1596,7 +1644,9 @@ impl Sim for ModernSim {
         if let Some(t) = &mut self.entities
             && t.wants(raw.id)
         {
-            t.apply(raw)?;
+            // 26.3 puts a sleeping entity on a bed only when a bed is there
+            let world = &self.world;
+            t.apply_body_in(raw.id, &raw.body, &mut |p| sleep_height(world, p))?;
         }
         // The vehicles-only tracker follows the level and its columns (which entities tick).
         if let Some(v) = &mut self.vehicles
@@ -1901,6 +1951,11 @@ impl Sim for ModernSim {
     }
 
     fn teleport(&mut self, pose: &mut Pose, t: &Teleport) {
+        if self.riding.is_some() {
+            // handleMovePlayer: a passenger keeps its position and look (`!isPassenger()`);
+            // the answer carries the current pose.
+            return;
+        }
         // The engine keeps the look (its rotation may have moved it since the last tick).
         self.player.yaw = pose.yaw;
         self.player.pitch = pose.pitch;
@@ -2272,12 +2327,33 @@ impl Sim for ModernSim {
         self.entity_push = on;
     }
 
+    fn entity_event(&mut self, entity_id: i32, status: i8) {
+        // 26.3 AbstractBoat.handleEntityEvent: BOAT_SINK (71) / BOAT_LAUNCH (72) move the boat
+        // the client simulates (no earlier server sends these numbers).
+        if let (71 | 72, Some(Riding::Boat { id, boat })) = (status, &mut self.riding)
+            && *id == entity_id
+        {
+            boat.bubble_column_event(status == 71);
+        }
+    }
+
+    #[inline]
+    fn send_changes(&mut self, entity_id: i32, out: &mut Vec<Outbound>) {
+        // Only 26.3 defers packets: the const folds the check away for 26.1 / 26.2.
+        if <Rules as modern::Rules>::SEND_AFTER_ENTITIES && std::mem::take(&mut self.send_due) {
+            push_packets(&self.packets, entity_id, out);
+        }
+    }
+
     fn tick_entities(&mut self, pose: &mut Pose) {
         // ClientLevel.tickEntities; a moved interpolation target must be free of blocks and
         // the border (Level.noCollision without the entity part).
         let (world, level) = (&self.world, &self.player.level);
         let tracking = if let Some(t) = &mut self.entities {
-            t.tick_with(|e, bb| block_free(world, level, e, bb));
+            t.tick_in(
+                |e, bb| block_free(world, level, e, bb),
+                |p| sleep_height(world, p),
+            );
             true
         } else {
             false
@@ -2647,6 +2723,11 @@ impl ModernSim {
         type Key = ((i32, u64), (u64, u64));
         let mut others: Vec<(Key, i32, pm::PistonEntity)> = Vec::new();
         let mut unmodelled = false;
+        // The boat we left: its client copy is ours (with or without the tracker: the player
+        // collides with it and it pushes the player either way), not moved here.
+        if let Some(k) = self.parked.as_ref() {
+            unmodelled |= self.pistons.touches(&aabb(k.bb));
+        }
         if let Some(t) = self.entities.as_ref() {
             let me = self.own.id;
             for e in t.iter() {
@@ -2815,6 +2896,16 @@ impl ModernSim {
             self.piston_uncertain_at = Some(self.player.age);
         }
         self.apply_piston_edits();
+        if <Rules as modern::Rules>::SEND_AFTER_ENTITIES && std::mem::take(&mut self.piston_step) {
+            // 26.3 Minecraft.tick: LocalPlayer.sendChanges after tickBlockEntities, with the
+            // pose the moving blocks left.
+            self.packets.clear();
+            super::pistons::send_after_pistons(&mut self.player, &mut self.packets);
+            if self.force_step != ForceStepPosition::Off {
+                force_modern_position(&mut self.packets, &mut self.player, self.force_step);
+            }
+            self.send_due = true;
+        }
         sync_pose_26(pose, &self.player);
     }
 
@@ -2880,6 +2971,8 @@ impl ModernSim {
             &self.pistons,
             &mut self.packets,
         );
+        // 26.3: the packets come after the block-entity phase (`send_changes`)
+        self.piston_step = <Rules as modern::Rules>::SEND_AFTER_ENTITIES;
         self.ext_active = self.ext_wanted();
         if self.force_step != ForceStepPosition::Off {
             force_modern_position(&mut self.packets, &mut self.player, self.force_step);
@@ -3045,7 +3138,11 @@ pub(crate) fn held_item_facts(id: u16, count: u8, efficiency: u8) -> HeldItem {
         swing_on_use: false,
         equips: false,
         equip_swings: false,
-        creative_keeps_blocks: false,
+        // `Item.canDestroyBlock`: a tool component that cannot destroy blocks in creative
+        // (swords, the trident, the mace, spears).
+        creative_keeps_blocks: item
+            .and_then(super::data::Item::tool)
+            .is_some_and(|t| !t.can_destroy_blocks_in_creative),
         use_succeeds: false,
     }
 }

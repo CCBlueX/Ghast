@@ -77,6 +77,9 @@ pub(crate) enum ExactDig {
     /// `ghast_data::v26_2::dig` with the player's mining attributes.
     #[cfg(feature = "v26_2")]
     V26_2(ModernDig),
+    /// `ghast_data::v26_3::dig` with the player's mining attributes.
+    #[cfg(feature = "v26_3")]
+    V26_3(ModernDig),
 }
 
 /// The facts of the modern destroy-progress formula (attributes replace enchantment levels).
@@ -390,6 +393,8 @@ fn exact_progress(b: &BlockQuery, e: ExactDig, held: Option<&HeldItem>, f: DigFa
         ExactDig::V26_1(m) => crate::sim::v26_1::dig_progress(&m, held, f),
         #[cfg(feature = "v26_2")]
         ExactDig::V26_2(m) => crate::sim::v26_2::dig_progress(&m, held, f),
+        #[cfg(feature = "v26_3")]
+        ExactDig::V26_3(m) => crate::sim::v26_3::dig_progress(&m, held, f),
     }
 }
 
@@ -826,8 +831,6 @@ pub(crate) struct HandsIo<'a> {
     /// Food level (food is only eaten below 20 unless always edible); -1: no food can be
     /// eaten (1.8 / 1.12 `canConsume` while invulnerable).
     pub food: i32,
-    /// 1.9+ rules: swing after the click, both hands tried on right click.
-    pub modern: bool,
     /// The off-hand stack's facts (1.9+).
     pub off_held: Option<HeldItem>,
     /// The off-hand stack itself.
@@ -847,10 +850,14 @@ pub(crate) struct HandsIo<'a> {
     /// Spectator mode: items are never used (vanilla's `useItem` passes without a packet), a
     /// right click on a block sends the block packet and ends the click there.
     pub spectator: bool,
-    /// That spectator block click swings the arm: 1.8 – 1.16 (`interactBlock` true / SUCCESS);
-    /// 26.x answers CONSUME, whose swing source is none
-    /// ([`crate::version::Capabilities::spectator_block_click_swings`]).
-    pub spectator_swings: bool,
+    /// The version's capability row, read only on the paths that need a flag (filling
+    /// per-tick bools from it costs the plain tick): 1.9+ rules (`combat_1_9`: swing after
+    /// the click, both hands tried on right click), the spectator block click's swing
+    /// (`spectator_block_click_swings`: 1.8 – 1.16 swing, 26.x answers CONSUME), 26.3's
+    /// `punch` in place of the attack / dig swing and no use swing on the wire
+    /// (`sends_punch`), its `CHANGE_DESTROY_DIRECTION` (`dig_change_direction`) and the
+    /// 5-tick dig delay after a creative attack (`creative_attack_dig_delay`).
+    pub caps: &'static crate::version::Capabilities,
     /// Creative mode: a missed attack sets no miss delay (`hasLimitedAttackSpeed` /
     /// `hasMissTime` is false).
     pub creative: bool,
@@ -895,6 +902,28 @@ impl RightRules for NoRightRules {
 }
 
 impl HandsIo<'_> {
+    /// The swing of an attack or a dig click (26.3: `punch`).
+    #[inline]
+    fn attack_swing(&mut self) {
+        self.out.push(if self.caps.sends_punch {
+            Outbound::Punch
+        } else {
+            Outbound::Swing
+        });
+    }
+
+    /// The swing of a use (26.3: only the hand animation, no packet).
+    #[inline]
+    fn use_swing(&mut self, off_hand: bool) {
+        if !self.caps.sends_punch {
+            self.out.push(if off_hand {
+                Outbound::SwingOffHand
+            } else {
+                Outbound::Swing
+            });
+        }
+    }
+
     /// The non-air block at `pos` (`None`: air or not loaded). A block broken earlier in this
     /// tick (by the behaviour's `dig` or the hands) reads as air, like vanilla, which sets it
     /// to air in the world at once: the held button must not start it again in the same tick.
@@ -915,6 +944,9 @@ pub struct Hands {
     /// The main-hand stack of the last start (`selectedStack`).
     hit_stack: Option<ghast_inventory::Stack>,
     hit_delay: u32,
+    /// 26.3 `destroyDirection`: the face of the block being dug the server was told (set by a
+    /// start, cleared by a finish; an abort keeps it).
+    destroy_face: Option<Face>,
     left_click_counter: u32,
     right_click_delay: u32,
     using: bool,
@@ -1102,6 +1134,9 @@ impl Hands {
             self.attacks.push((id, self.ticks_since_swing));
         }
         self.ticks_since_swing = 0;
+        if io.caps.creative_attack_dig_delay && io.creative {
+            self.hit_delay = 5;
+        }
     }
 
     /// Right click on an entity: interact-at then interact.
@@ -1218,16 +1253,16 @@ impl Hands {
             return;
         }
         if let Some(e) = io.entity {
-            if io.modern {
+            if io.caps.combat_1_9 {
                 self.attack(e.id, io);
-                io.out.push(Outbound::Swing);
+                io.attack_swing();
             } else {
-                io.out.push(Outbound::Swing);
+                io.attack_swing();
                 self.attack(e.id, io);
             }
             return;
         }
-        if io.modern {
+        if io.caps.combat_1_9 {
             // 1.16 MinecraftClient.doAttack: the action, then the swing; a block hit on air falls
             // through to the miss case.
             match t {
@@ -1242,10 +1277,10 @@ impl Hands {
                     self.ticks_since_swing = 0;
                 }
             }
-            io.out.push(Outbound::Swing);
+            io.attack_swing();
             return;
         }
-        io.out.push(Outbound::Swing);
+        io.attack_swing();
         // 1.8 clickMouse: a block hit on air falls through to the miss (the miss delay outside
         // creative).
         match t {
@@ -1273,7 +1308,7 @@ impl Hands {
             Some(hit) if left => {
                 let solid = io.solid(hit.pos).is_some();
                 if solid && self.damage_block(hit.pos, hit.face, io) {
-                    io.out.push(Outbound::Swing);
+                    io.attack_swing();
                 }
             }
             _ => self.reset_block_removing(io),
@@ -1299,6 +1334,27 @@ impl Hands {
                     && (now.is_damageable(io.inv_version) || was.damage() == now.damage())
             }
             _ => false,
+        }
+    }
+
+    /// Whether a dig start's stack is kept (the drop's in-place change must then follow it).
+    #[inline]
+    pub(crate) fn dig_follows_held(&self) -> bool {
+        self.current.is_some()
+    }
+
+    /// The client changed the held stack in place (26.x and 1.16.5 drop prediction shrinks
+    /// the stack object): the dig's stack is that object in vanilla (`destroyingItem` /
+    /// `selectedStack` is the held stack itself, not a copy), so it follows the change and a
+    /// held button goes on with it; a stack the server's slot update puts there is a new
+    /// object and does not.
+    pub(crate) fn held_changed_in_place(
+        &mut self,
+        before: Option<&ghast_inventory::Stack>,
+        after: Option<&ghast_inventory::Stack>,
+    ) {
+        if self.hit_stack.as_ref() == before {
+            self.hit_stack = after.cloned();
         }
     }
 
@@ -1341,6 +1397,7 @@ impl Hands {
         self.current = Some(pos);
         self.hit_stack.clone_from(&io.held_stack);
         self.damage = 0.0;
+        self.destroy_face = Some(face);
         true
     }
 
@@ -1389,8 +1446,17 @@ impl Hands {
             });
             self.dug = true;
             self.destroyed(pos, io);
+            self.destroy_face = None;
             self.damage = 0.0;
             self.hit_delay = 5;
+        } else if io.caps.dig_change_direction && self.destroy_face != Some(face) {
+            // 26.3 continueDestroyBlock: the crosshair on another face of the same block.
+            self.destroy_face = Some(face);
+            io.out.push(Outbound::Dig {
+                status: DigStatus::ChangeDirection,
+                pos,
+                face,
+            });
         }
         true
     }
@@ -1407,6 +1473,26 @@ impl Hands {
             self.current = Some(BlockPos::new(c.x, -1, c.z));
         }
         self.broken += 1;
+    }
+
+    /// 26.3 `MultiPlayerGameMode.stopDestroyBlock` outside the key handling (a server
+    /// teleport): the abort of the block being dug, the progress gone, the attack strength
+    /// reset. Nothing while no block is being dug.
+    pub(crate) fn stop_destroy_block(&mut self, out: &mut Vec<Outbound>) {
+        if !self.hitting {
+            return;
+        }
+        if let Some(cur) = self.current {
+            out.push(Outbound::Dig {
+                status: DigStatus::Abort,
+                pos: cur,
+                face: Face::Down,
+            });
+            self.dug = true;
+        }
+        self.hitting = false;
+        self.damage = 0.0;
+        self.ticks_since_swing = 0;
     }
 
     /// `cancelBlockBreaking`.
@@ -1432,7 +1518,7 @@ impl Hands {
             return;
         }
         self.right_click_delay = 4;
-        if io.modern {
+        if io.caps.combat_1_9 {
             self.right_click_modern(t, io);
             return;
         }
@@ -1461,7 +1547,7 @@ impl Hands {
         {
             if self.right_click_block(hit, &b, io) {
                 fall_through = false;
-                io.out.push(Outbound::Swing);
+                io.use_swing(false);
             }
             if io.held.is_none() {
                 return;
@@ -1490,7 +1576,7 @@ impl Hands {
                 self.start_using(false, h.id);
             }
             if a.result == crate::sim::predict::AirResult::Success {
-                io.out.push(Outbound::Swing);
+                io.use_swing(false);
             }
             if !matches!(a.hand, crate::sim::predict::HandChange::Keep)
                 || a.blocks.as_ref().is_some_and(|b| !b.is_empty())
@@ -1518,11 +1604,6 @@ impl Hands {
             } else {
                 (io.held, io.held_stack.clone())
             };
-            let swing = if off_hand {
-                Outbound::SwingOffHand
-            } else {
-                Outbound::Swing
-            };
             if let Some(e) = io.entity {
                 match e.interact[usize::from(off_hand)].0 {
                     Interact::AtHandled => {
@@ -1535,7 +1616,7 @@ impl Hands {
                     }
                     Interact::HandledSwing => {
                         self.interact(e, off_hand, io);
-                        io.out.push(swing);
+                        io.use_swing(off_hand);
                         return;
                     }
                     Interact::NotHandled => self.interact(e, off_hand, io),
@@ -1598,8 +1679,8 @@ impl Hands {
                 // interactBlock / useItemOn of a spectator: the packet, then SUCCESS (1.12, 1.16:
                 // swing) or CONSUME (26.x: no swing); the click ends (no off hand, no item use).
                 if io.spectator {
-                    if io.spectator_swings {
-                        io.out.push(swing);
+                    if io.caps.spectator_block_click_swings {
+                        io.use_swing(off_hand);
                     }
                     return;
                 }
@@ -1621,7 +1702,7 @@ impl Hands {
                             self.placing.push(io.out.len() as u32 - 1);
                         }
                         if !rules.no_swing {
-                            io.out.push(swing);
+                            io.use_swing(off_hand);
                         }
                         return;
                     }
@@ -1630,7 +1711,7 @@ impl Hands {
                     }
                 } else if b.activates && !(io.sneaking && any_item) {
                     // Sneaking with something in either hand skips the block's activation.
-                    io.out.push(swing);
+                    io.use_swing(off_hand);
                     return;
                 }
                 if rules.used.is_none()
@@ -1645,7 +1726,7 @@ impl Hands {
                     if !off_hand || main_decided {
                         self.placing.push(io.out.len() as u32 - 1);
                     }
-                    io.out.push(swing);
+                    io.use_swing(off_hand);
                     return;
                 }
             }
@@ -1673,7 +1754,7 @@ impl Hands {
                             continue;
                         }
                         if result == AirResult::Success {
-                            io.out.push(swing);
+                            io.use_swing(off_hand);
                         }
                         return;
                     }
@@ -1687,7 +1768,7 @@ impl Hands {
                 }
                 if h.swing_on_use {
                     // InteractionResult.SUCCESS with a client swing: the use ends here.
-                    io.out.push(swing);
+                    io.use_swing(off_hand);
                     return;
                 }
                 if h.use_succeeds {
@@ -1704,7 +1785,7 @@ impl Hands {
                     // SUCCESS (1.16.5 / 26.x swing on the client), the click ends.
                     self.equipped = Some(off_hand);
                     if h.equip_swings {
-                        io.out.push(swing);
+                        io.use_swing(off_hand);
                     }
                     return;
                 }
@@ -1782,6 +1863,15 @@ impl Hands {
 
 #[cfg(test)]
 mod tests {
+
+    /// The 1.8.9 capability row with the 1.9+ rules and the spectator click swing as given.
+    fn test_caps(modern: bool, swings: bool) -> &'static crate::version::Capabilities {
+        Box::leak(Box::new(crate::version::Capabilities {
+            combat_1_9: modern,
+            spectator_block_click_swings: swings,
+            ..*crate::version::GameVersion::V1_8_9.caps()
+        }))
+    }
     use super::*;
 
     fn stone() -> BlockQuery {
@@ -1897,7 +1987,6 @@ mod tests {
                         held_stack: None,
                         inv_version: ghast_inventory::Version::V1_8,
                         food: 20,
-                        modern,
                         off_held: None,
                         off_stack: None,
                         entity: None,
@@ -1907,7 +1996,7 @@ mod tests {
                         broken: &mut broken,
                         placed: &mut placed,
                         spectator: false,
-                        spectator_swings: true,
+                        caps: test_caps(modern, true),
                         creative,
                         creative_dig: creative,
                         place_blocked: &|_, _, _| false,
@@ -1947,7 +2036,6 @@ mod tests {
                 held_stack: None,
                 inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
-                modern: true,
                 off_held: None,
                 off_stack: None,
                 entity: None,
@@ -1957,7 +2045,7 @@ mod tests {
                 broken: &mut broken,
                 placed: &mut placed,
                 spectator: false,
-                spectator_swings: true,
+                caps: test_caps(true, true),
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| false,
@@ -2011,7 +2099,6 @@ mod tests {
                 held_stack: None,
                 inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
-                modern,
                 off_held: None,
                 off_stack: None,
                 entity: None,
@@ -2021,7 +2108,7 @@ mod tests {
                 broken: &mut broken,
                 placed: &mut placed,
                 spectator: false,
-                spectator_swings: true,
+                caps: test_caps(modern, true),
                 creative: false,
                 creative_dig: false,
                 place_blocked: &check,
@@ -2065,7 +2152,6 @@ mod tests {
                 held_stack: None,
                 inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
-                modern,
                 off_held: None,
                 off_stack: None,
                 entity: None,
@@ -2075,7 +2161,7 @@ mod tests {
                 broken: &mut broken,
                 placed: &mut placed,
                 spectator: true,
-                spectator_swings: swings,
+                caps: test_caps(modern, swings),
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| true,
@@ -2137,7 +2223,6 @@ mod tests {
                     held_stack: None,
                     inv_version: ghast_inventory::Version::V1_8,
                     food: 20,
-                    modern,
                     off_held: None,
                     off_stack: None,
                     entity: None,
@@ -2147,7 +2232,7 @@ mod tests {
                     broken: &mut broken,
                     placed: &mut placed,
                     spectator: false,
-                    spectator_swings: true,
+                    caps: test_caps(modern, true),
                     creative: false,
                     creative_dig: false,
                     place_blocked: &|_, _, _| false,
@@ -2195,7 +2280,6 @@ mod tests {
                 held_stack: None,
                 inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
-                modern,
                 off_held: None,
                 off_stack: None,
                 entity: None,
@@ -2205,7 +2289,7 @@ mod tests {
                 broken: &mut broken,
                 placed: &mut placed,
                 spectator: false,
-                spectator_swings: true,
+                caps: test_caps(modern, true),
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| false,
@@ -2251,7 +2335,6 @@ mod tests {
                 held_stack: None,
                 inv_version: ghast_inventory::Version::V1_8,
                 food: 20,
-                modern: false,
                 off_held: None,
                 off_stack: None,
                 entity: None,
@@ -2264,7 +2347,7 @@ mod tests {
                 broken: &mut broken,
                 placed: &mut placed,
                 spectator: false,
-                spectator_swings: true,
+                caps: test_caps(false, true),
                 creative: false,
                 creative_dig: false,
                 place_blocked: &|_, _, _| false,

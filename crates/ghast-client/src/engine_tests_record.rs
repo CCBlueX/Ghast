@@ -14,6 +14,8 @@ fn sim_with(v: GameVersion, o: &SimOptions) -> Box<dyn Sim> {
         GameVersion::V26_1 => Box::new(crate::sim::Sim26::test_overworld_with(o)),
         #[cfg(feature = "v26_2")]
         GameVersion::V26_2 => Box::new(crate::sim::Sim262::test_overworld_with(o)),
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => Box::new(crate::sim::Sim263::test_overworld_with(o)),
         _ => Box::new(crate::sim::Sim16::with(o)),
     }
 }
@@ -25,6 +27,7 @@ fn row(v: GameVersion) -> &'static str {
         GameVersion::V1_12_2 => "1.12.2",
         GameVersion::V1_16_5 => "1.16.5",
         GameVersion::V26_2 => "26.2",
+        GameVersion::V26_3 => "26.3",
         _ => "26.1",
     }
 }
@@ -33,7 +36,7 @@ fn row(v: GameVersion) -> &'static str {
 fn every_version_records_a_session() {
     let keep = std::env::var_os("GHAST_KEEP_RECORDINGS").map(std::path::PathBuf::from);
     let tmp = std::env::temp_dir().join(format!("ghast-record-test-{}", std::process::id()));
-    for &v in GameVersion::ALL {
+    for &v in GameVersion::ALL.iter().filter(|v| v.enabled()) {
         let path = keep
             .clone()
             .unwrap_or_else(|| tmp.clone())
@@ -164,7 +167,7 @@ fn every_version_records_a_session() {
         let end_x = last["state"]["pos"][0][0].as_f64().unwrap();
         assert!((end_x - 8.5).abs() > 1.0, "{v}: x {end_x}");
         let _ = pose_x;
-        if matches!(v.instance(), GameVersion::V26_1 | GameVersion::V26_2) {
+        if v.caps().item_model == crate::version::ItemModel::Components {
             // State ids are named for the replay's remapping.
             let states = head["states"].as_object().unwrap();
             assert!(

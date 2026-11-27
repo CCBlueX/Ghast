@@ -1,13 +1,14 @@
-//! Server dialogs (26.1, 26.2) through the whole client against a fake server that replays a
+//! Server dialogs (26.1, 26.2, 26.3) through the whole client against a fake server that replays a
 //! real vanilla server session (the captures of `ghast-protocol/tests/fixtures`) and adds
 //! `show_dialog` packets: a dialog in the configuration state answered by
 //! `Behavior::configuration_dialog` (the login then goes on into play), then dialogs in the
 //! play state answered with every action type. The packet bodies the client sends must equal
 //! the ones the vanilla client classes write for the same dialog and inputs
-//! (`tests/golden/26.2/dialog_answers.txt`, see `oracle/dialogs/`; the dialog classes of 26.1 are
-//! the same).
+//! (`tests/golden/26.2/dialog_answers.txt` and `tests/golden/26.3/dialog_answers.txt`, see
+//! `oracle/dialogs/`; the dialog classes of 26.1 are the same as 26.2's, and 26.3's vectors equal
+//! 26.2's).
 
-#![cfg(all(feature = "v26_1", feature = "v26_2"))]
+#![cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
 
 use std::io::Read;
 use std::sync::{Arc, Mutex};
@@ -43,10 +44,10 @@ fn hex(s: &str) -> Vec<u8> {
         .collect()
 }
 
-fn cases() -> Vec<Case> {
-    let text = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../tests/golden/26.2/dialog_answers.txt"
+fn cases(golden: &str) -> Vec<Case> {
+    let text = std::fs::read_to_string(format!(
+        "{}/../../tests/golden/{golden}/dialog_answers.txt",
+        env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
     text.lines()
@@ -222,7 +223,7 @@ fn chat_text(body: &Bytes) -> String {
 }
 
 macro_rules! dialog_session {
-    ($name:ident, $proto:ident, $fixture:literal, $game:expr) => {
+    ($name:ident, $proto:ident, $fixture:literal, $game:expr, $golden:literal) => {
         #[tokio::test]
         async fn $name() {
             use ghast_protocol::$proto::{configuration, play};
@@ -230,7 +231,7 @@ macro_rules! dialog_session {
                 "../../ghast-protocol/tests/fixtures/",
                 $fixture
             )));
-            let all = cases();
+            let all = cases($golden);
             let case = |n: &str| all.iter().find(|c| c.name == n).unwrap().clone();
             let config = case("notice_custom_defaults");
             // (case, confirm commands): every vanilla vector; the commands confirmed (vanilla's
@@ -398,5 +399,28 @@ macro_rules! dialog_session {
     };
 }
 
-dialog_session!(v26_1, v26_1, "capture_26_1_2.bin.zz", GameVersion::V26_1);
-dialog_session!(v26_2, v26_2, "capture_26_2.bin.zz", GameVersion::V26_2);
+// 26.1 is checked against 26.2's vectors (its dialog classes are the same).
+#[cfg(feature = "v26_1")]
+dialog_session!(
+    v26_1,
+    v26_1,
+    "capture_26_1_2.bin.zz",
+    GameVersion::V26_1,
+    "26.2"
+);
+#[cfg(feature = "v26_2")]
+dialog_session!(
+    v26_2,
+    v26_2,
+    "capture_26_2.bin.zz",
+    GameVersion::V26_2,
+    "26.2"
+);
+#[cfg(feature = "v26_3")]
+dialog_session!(
+    v26_3,
+    v26_3,
+    "capture_26_3.bin.zz",
+    GameVersion::V26_3,
+    "26.3"
+);

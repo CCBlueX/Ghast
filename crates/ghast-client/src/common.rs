@@ -1113,6 +1113,9 @@ pub enum DigStatus {
     DropItem,
     /// Swap the main- and off-hand stacks (6; 1.9+, the swap-hands key).
     SwapHands,
+    /// 26.3 `CHANGE_DESTROY_DIRECTION` (1 on the 26.3 wire, which shifts the later ids by
+    /// one): the crosshair moved to another face of the block being dug.
+    ChangeDirection,
 }
 
 impl DigStatus {
@@ -1127,6 +1130,24 @@ impl DigStatus {
             DigStatus::DropStack => 3,
             DigStatus::DropItem => 4,
             DigStatus::SwapHands => 6,
+            // 26.3 only (its own numbering: `id_777`)
+            DigStatus::ChangeDirection => 1,
+        }
+    }
+
+    /// The 26.3 wire value: `CHANGE_DESTROY_DIRECTION` took 1 and every later action moved
+    /// up by one (abort 2, stop 3, drop all 4, drop 5, release 6, swap 7).
+    #[cfg_attr(not(feature = "v26_3"), allow(dead_code))]
+    pub(crate) const fn id_777(self) -> i32 {
+        match self {
+            DigStatus::Start => 0,
+            DigStatus::ChangeDirection => 1,
+            DigStatus::Abort => 2,
+            DigStatus::Finish => 3,
+            DigStatus::DropStack => 4,
+            DigStatus::DropItem => 5,
+            DigStatus::ReleaseUseItem => 6,
+            DigStatus::SwapHands => 7,
         }
     }
 }
@@ -1157,6 +1178,18 @@ pub enum Outbound {
     KeepAlive(i64),
     /// Teleport confirm (1.9+; never produced for 1.8).
     TeleportConfirm(i32),
+    /// 26.3 teleport confirm: the teleport id with the position and rotation the player took
+    /// (`ServerboundAcceptTeleportationPacket`; no movement packet follows it).
+    TeleportConfirmPose {
+        /// Teleport id.
+        id: i32,
+        /// The player's position after the teleport.
+        pos: Vec3,
+        /// Yaw after the teleport.
+        yaw: f32,
+        /// Pitch after the teleport.
+        pitch: f32,
+    },
     /// The movement packet.
     Move(MovePacket),
     /// Sneak / sprint change.
@@ -1192,6 +1225,9 @@ pub enum Outbound {
     HeldSlot(i16),
     /// Arm swing (main hand).
     Swing,
+    /// 26.3 `punch`: the payload-less packet an attack or a dig click sends where earlier
+    /// versions sent the main-hand swing.
+    Punch,
     /// `block_dig`.
     Dig {
         /// Status.

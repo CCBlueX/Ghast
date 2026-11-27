@@ -11,12 +11,23 @@ use ghast_protocol::RawPacket;
 use ghast_protocol::codec::McWrite;
 
 /// Every version the client engine runs.
+#[cfg(not(feature = "v26_3"))]
 const VERSIONS: [GameVersion; 5] = [
     GameVersion::V1_8_9,
     GameVersion::V1_12_2,
     GameVersion::V1_16_5,
     GameVersion::V26_1,
     GameVersion::V26_2,
+];
+/// With 26.3.
+#[cfg(feature = "v26_3")]
+const VERSIONS: [GameVersion; 6] = [
+    GameVersion::V1_8_9,
+    GameVersion::V1_12_2,
+    GameVersion::V1_16_5,
+    GameVersion::V26_1,
+    GameVersion::V26_2,
+    GameVersion::V26_3,
 ];
 
 /// What an attack target is.
@@ -43,11 +54,7 @@ pub(super) fn put(e: &mut Engine<Box<dyn Sim>>, id: i32, kind: Kind, pos: Vec3) 
         b.put_varint(6);
         b.put_slice(b"Target");
         b.put_varint(0);
-        let pid = if v == GameVersion::V26_1 {
-            ghast_protocol::v26_1::play::clientbound::id::PLAYER_INFO
-        } else {
-            ghast_protocol::v26_2::play::clientbound::id::PLAYER_INFO
-        };
+        let pid = modern_cb_id!(v, PLAYER_INFO);
         e.sim
             .world_packet(&RawPacket::new(pid, b.freeze()))
             .unwrap();
@@ -168,17 +175,10 @@ fn spawn(v: GameVersion, id: i32, kind: Kind, pos: Vec3) -> RawPacket {
                 Kind::Player => "player",
                 Kind::Zombie => "zombie",
             };
-            let (ty, id_spawn) = if modern == GameVersion::V26_1 {
-                (
-                    ghast_data::v26_1::entity_by_name(name).unwrap().id,
-                    ghast_protocol::v26_1::play::clientbound::id::SPAWN_ENTITY,
-                )
-            } else {
-                (
-                    ghast_data::v26_2::entity_by_name(name).unwrap().id,
-                    ghast_protocol::v26_2::play::clientbound::id::SPAWN_ENTITY,
-                )
-            };
+            let (ty, id_spawn) = (
+                modern_entity_type!(modern, name),
+                modern_cb_id!(modern, SPAWN_ENTITY),
+            );
             let mut b = bytes::BytesMut::new();
             b.put_varint(id);
             b.put_u128(uuid(id).as_u128());
@@ -214,8 +214,7 @@ fn own_flags(v: GameVersion, flags: u8) -> RawPacket {
         }
         GameVersion::V1_12_2 => ghast_protocol::v1_12_2::play::clientbound::id::ENTITY_METADATA,
         GameVersion::V1_16_5 => ghast_protocol::v1_16_5::play::clientbound::id::ENTITY_METADATA,
-        GameVersion::V26_1 => ghast_protocol::v26_1::play::clientbound::id::ENTITY_METADATA,
-        _ => ghast_protocol::v26_2::play::clientbound::id::ENTITY_METADATA,
+        v => modern_cb_id!(v, ENTITY_METADATA),
     };
     // index 0, type 0 (byte), the byte, the end marker.
     b.put_u8(0);
@@ -401,8 +400,7 @@ fn destroy(v: GameVersion, id: i32) -> RawPacket {
         GameVersion::V1_8_9 => ghast_protocol::v1_8::play::clientbound::id::ENTITY_DESTROY,
         GameVersion::V1_12_2 => ghast_protocol::v1_12_2::play::clientbound::id::ENTITY_DESTROY,
         GameVersion::V1_16_5 => ghast_protocol::v1_16_5::play::clientbound::id::ENTITY_DESTROY,
-        GameVersion::V26_1 => ghast_protocol::v26_1::play::clientbound::id::ENTITY_DESTROY,
-        _ => ghast_protocol::v26_2::play::clientbound::id::ENTITY_DESTROY,
+        v => modern_cb_id!(v, ENTITY_DESTROY),
     };
     RawPacket::new(pid, b.freeze())
 }

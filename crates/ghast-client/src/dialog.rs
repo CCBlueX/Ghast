@@ -11,9 +11,10 @@
 //! configuration-state dialog is only logged (a warning: a server that waits for the answer would
 //! otherwise stall the login without a word).
 //!
-//! # What the vanilla client does (26.1 and 26.2 behave the same)
+//! # What the vanilla client does (26.1, 26.2 and 26.3 behave the same)
 //!
-//! Established from the vanilla 26.1 / 26.2 client code; written down here in our own words.
+//! Established from the vanilla 26.1 / 26.2 client code (26.3's dialog classes write the same
+//! answers: `tests/golden/26.3/dialog_answers.txt`); written down here in our own words.
 //!
 //! - **Packets.** `show_dialog` and `clear_dialog` exist in both the configuration and the play
 //!   state. In configuration the dialog is always sent inline (unnamed network NBT); in play it is

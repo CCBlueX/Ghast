@@ -121,9 +121,15 @@ fn filter_of<V: ClientVersion, S: Sim>(e: &mut Engine<S>, metadata: bool) -> Pac
     let tracked = std::env::var_os("GHAST_COMBAT_UNTRACKED").is_none();
     e.sim
         .set_entities(crate::client::entity_config(interests, V::GAME.caps()).filter(|_| tracked));
+    // The replay starts the tracker after its join packet, before any entity spawns.
+    e.sim.test_tracker_from_join();
     let mut filter = V::play_filter(interests);
     for id in e.sim.entity_packet_ids() {
         filter.insert(id);
+    }
+    if LATE_TRACKER.get() {
+        // Started again after the setup packets (`replay`).
+        e.sim.set_entities(None);
     }
     for id in e.sim.world_packet_ids() {
         filter.insert(id);
@@ -211,6 +217,12 @@ fn piston_packet(ev: &Value, ids: PistonIds) -> RawPacket {
     RawPacket::new(id, bytes::Bytes::from(b))
 }
 
+thread_local! {
+    /// The replay starts entity tracking only after the case's setup packets (its spawns):
+    /// a tracker started mid-session, which has not seen those entities.
+    static LATE_TRACKER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Replays one version's file: `setup` builds the engine (join, world, player) from the case
 /// header and its tick 0 record; `vel` reads the player's velocity.
 fn replay<V: ClientVersion, S: Sim>(
@@ -258,6 +270,12 @@ where
         for p in sc["setup"]["ext"]["packets"].as_array().unwrap() {
             let raw = RawPacket::new(p[0].as_i64().unwrap() as i32, unhex(p[1].as_str().unwrap()));
             feed::<V, S>(&mut e, &filter, &mut wire, &raw);
+        }
+        if LATE_TRACKER.get() {
+            e.sim.set_entities(crate::client::entity_config(
+                Interests::ENTITY_TRACKING | Interests::ENTITIES,
+                V::GAME.caps(),
+            ));
         }
         e.core.ready = true;
         e.outbound().clear();
@@ -404,7 +422,10 @@ where
 /// The first entity whose drawn position differs from the oracle's (removed ones skipped).
 fn entities_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
     let list = rec["combat"]["entities"].as_array()?;
-    // Not tracked (GHAST_COMBAT_UNTRACKED): nothing to compare.
+    // Not tracked (GHAST_COMBAT_UNTRACKED) or tracked late: nothing to compare.
+    if LATE_TRACKER.get() {
+        return None;
+    }
     let view = Some(e.sim.entities()?);
     for x in list {
         if x[4].as_bool() == Some(true) {
@@ -432,6 +453,9 @@ fn entities_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
 /// from the oracle's `pistons.others` record.
 fn piston_others_differ<S: Sim>(e: &Engine<S>, rec: &Value) -> Option<String> {
     let list = rec["pistons"]["others"].as_array()?;
+    if LATE_TRACKER.get() {
+        return None;
+    }
     let view = e.sim.entities()?;
     for x in list {
         let id = x[0].as_i64().unwrap() as i32;
@@ -625,6 +649,47 @@ mod v1_8 {
             "piston_entity_flagged_minecart",
             "piston_entity_flagged_rider",
         ] {
+            assert!(flagged.contains(&n), "{n} is not flagged");
+        }
+        // An empty boat or a minecart at rest does not move through `Entity.move` on the
+        // client: the bounds the ray left stay (not flagged with entity tracking).
+        if std::env::var_os("GHAST_COMBAT_UNTRACKED").is_none() {
+            for n in [
+                "piston_entity_boat_stairs_1",
+                "piston_entity_boat_stairs_3",
+                "piston_entity_boat_head_bounds_down",
+                "piston_entity_minecart_stairs_1",
+                "piston_entity_minecart_stairs_3",
+                "piston_entity_minecart_head_bounds_down",
+            ] {
+                assert!(!flagged.contains(&n), "{n} is flagged");
+            }
+        }
+    }
+
+    /// The items at rest of [`piston_entities_match_the_oracle_1_8_9`] with a tracker that
+    /// started after they spawned (it does not know them): the shared bounds are not known,
+    /// so the pushes are flagged.
+    #[test]
+    fn piston_entities_late_tracker_1_8_9() {
+        use ghast_protocol::v1_8::play::clientbound::id;
+        super::LATE_TRACKER.set(true);
+        let s = super::replay::<V1_8, Sim18>(
+            &super::golden("1.8.9", "piston_entities.jsonl.gz"),
+            setup,
+            |e| e.sim.test_player().vel,
+            (),
+            Some(PistonIds {
+                action: id::BLOCK_ACTION,
+                change: id::BLOCK_CHANGE,
+                time: None,
+            }),
+        );
+        super::LATE_TRACKER.set(false);
+        let flagged: Vec<&str> = s.flagged.iter().map(|f| f.0.as_str()).collect();
+        let items: Vec<&String> = s.failed.iter().filter(|f| f.contains("_item_")).collect();
+        assert!(items.is_empty(), "{items:?}");
+        for n in ["piston_entity_item_stairs_1", "piston_entity_item_stairs_3"] {
             assert!(flagged.contains(&n), "{n} is not flagged");
         }
     }

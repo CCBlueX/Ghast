@@ -21,6 +21,9 @@ pub enum PhysicsRules {
     Modern26_1,
     /// `ghast_physics::modern` with the `V26_2` rules (26.2: collision restitution).
     Modern26_2,
+    /// `ghast_physics::modern` with the `V26_3` rules (26.3: movement packets after the
+    /// level's entities and block entities ticked, the teleport answer with the pose).
+    Modern26_3,
 }
 
 /// When a change of the stack in the used hand ends an item use.
@@ -80,6 +83,8 @@ pub enum DataSet {
     V26_1,
     /// `ghast_data::v26_2`: flattened block states and item ids.
     V26_2,
+    /// `ghast_data::v26_3`: flattened block states and item ids.
+    V26_3,
 }
 
 /// How item stacks carry their extra data on the wire.
@@ -185,9 +190,11 @@ pub struct Capabilities {
     pub own_inventory_passes_keys: bool,
     /// When a change of the used hand's stack ends an item use.
     pub use_stop: UseStop,
-    /// Creative digging as 1.8 – 1.16.5 `attackBlock` / `updateBlockBreakingProgress` do it: a
-    /// start packet and the block broken at once (not by a sword), then every 5 ticks while
-    /// the button is held; nothing is aborted. Off: the survival path (26.x, not verified).
+    /// Creative digging as `attackBlock` / `updateBlockBreakingProgress` (26.x
+    /// `startDestroyBlock` / `continueDestroyBlock`) do it: a start packet and the block broken
+    /// at once (not by a sword, 26.x: a tool that cannot destroy blocks in creative), then
+    /// every 5 ticks while the button is held; nothing is aborted (oracle: 26.x
+    /// `held_dig.jsonl.gz`). Off: the survival path.
     pub creative_instant_dig: bool,
     /// What an invulnerable (creative) player may eat (`canConsume`).
     pub invulnerable_eating: InvulnerableEating,
@@ -208,6 +215,26 @@ pub struct Capabilities {
     /// selected slot (oracle `clicks_creative`); 1.12.2 / 1.16.5 also load saved toolbars.
     /// Off: not modelled (refused).
     pub legacy_pick_block: bool,
+    /// The client sends its arm swings (`swing` / `arm_animation`); 26.3 removed the
+    /// serverbound swing: an attack sends the payload-less `punch` instead and a used item
+    /// only animates the hand (`LocalPlayer.itemUsed`).
+    pub sends_swing: bool,
+    /// 26.3 `ClientPacketListener.handleMovePlayer`: the teleport answer is one
+    /// `accept_teleportation` carrying the resulting position and rotation (no
+    /// position-rotation packet after it), and the teleport aborts a dig in progress
+    /// (`MultiPlayerGameMode.stopDestroyBlock`).
+    pub teleport_confirm_pose: bool,
+    /// 26.3 `MultiPlayerGameMode.continueDestroyBlock`: while the same block is dug, a hit on
+    /// another face sends `CHANGE_DESTROY_DIRECTION` (player action 1) with the new face; the
+    /// later player-action ids are shifted by one.
+    pub dig_change_direction: bool,
+    /// 26.3 `MultiPlayerGameMode.attack`: an attack in creative sets the 5-tick dig delay, so a
+    /// held button that reaches a block right after sends only swings until it ran out
+    /// (oracle: 26.3 `held_dig.jsonl.gz`, `attack_mob_creative`).
+    pub creative_attack_dig_delay: bool,
+    /// The serverbound swing-free `punch` packet goes out where 1.9+ sends the swing after an
+    /// attack or a missed click (26.3 `Minecraft.startAttack` / `LocalPlayer.swing` path).
+    pub sends_punch: bool,
 }
 
 const fn f(v: f32) -> f64 {
@@ -276,6 +303,11 @@ pub(crate) const V1_8_9: Capabilities = Capabilities {
     cooldown_reset: CooldownReset::AtSelect,
     pick_head_yaw: true,
     legacy_pick_block: true,
+    sends_swing: true,
+    teleport_confirm_pose: false,
+    dig_change_direction: false,
+    creative_attack_dig_delay: false,
+    sends_punch: false,
 };
 
 /// 1.12.2 (protocol 340).
@@ -336,7 +368,7 @@ pub(crate) const V26_1: Capabilities = Capabilities {
     spectator_block_click_swings: false,
     spectator_switch_stops_use: true,
     attack_knockback_enchantment: false,
-    creative_instant_dig: false,
+    creative_instant_dig: true,
     invulnerable_eating: InvulnerableEating::Hunger,
     living_flags_drive_use: false,
     cooldown_reset: CooldownReset::AtSelect,
@@ -354,4 +386,19 @@ pub(crate) const V26_2: Capabilities = Capabilities {
     physics: PhysicsRules::Modern26_2,
     data: DataSet::V26_2,
     ..V26_1
+};
+
+/// 26.3 (protocol 777): the 26.2 row with its own physics rules and data, no serverbound
+/// swing, the teleport answer with the pose and the dig direction changes.
+pub(crate) const V26_3: Capabilities = Capabilities {
+    version: GameVersion::V26_3,
+    protocol: 777,
+    physics: PhysicsRules::Modern26_3,
+    data: DataSet::V26_3,
+    sends_swing: false,
+    teleport_confirm_pose: true,
+    dig_change_direction: true,
+    creative_attack_dig_delay: true,
+    sends_punch: true,
+    ..V26_2
 };

@@ -200,6 +200,9 @@ fn all_versions() -> Vec<GameVersion> {
     if cfg!(feature = "v26_2") {
         v.push(GameVersion::V26_2);
     }
+    if cfg!(feature = "v26_3") {
+        v.push(GameVersion::V26_3);
+    }
     v
 }
 
@@ -213,6 +216,11 @@ fn frame_of(v: GameVersion, o: &Outbound) -> Vec<u8> {
         GameVersion::V26_2 => {
             let mut w = crate::version::Wire26_2::default();
             crate::version::V26_2::write_play(&mut enc, o, &mut w).unwrap();
+        }
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => {
+            let mut w = crate::version::Wire26_3::default();
+            crate::version::V26_3::write_play(&mut enc, o, &mut w).unwrap();
         }
         _ => {
             let mut w = crate::version::Wire26_1::default();
@@ -233,12 +241,15 @@ fn drop_and_swap_packets_are_byte_exact() {
             GameVersion::V1_16_5 => (0x1b, &[]),
             _ => (0x29, &[0]),
         };
+        // 26.3: CHANGE_DESTROY_DIRECTION took 1, the later actions moved up by one
+        let shift = i32::from(v.caps().dig_change_direction);
         for (status, wire) in [
             (DigStatus::DropStack, 3),
             (DigStatus::DropItem, 4),
             (DigStatus::SwapHands, 6),
         ] {
             assert_eq!(status.id(), wire);
+            let wire = wire + shift;
             let o = Outbound::Dig {
                 status,
                 pos: ghast_protocol::BlockPos::new(0, 0, 0),
@@ -256,7 +267,12 @@ fn drop_and_swap_packets_are_byte_exact() {
             GameVersion::V1_16_5 => vec![2, 0x2c, 0],
             _ => vec![2, 0x3f, 0],
         };
-        assert_eq!(frame_of(v, &Outbound::Swing), swing, "{v:?}");
+        if v.caps().sends_swing {
+            assert_eq!(frame_of(v, &Outbound::Swing), swing, "{v:?}");
+        } else {
+            // 26.3: no serverbound swing
+            assert!(frame_of(v, &Outbound::Swing).is_empty(), "{v:?}");
+        }
     }
 }
 
@@ -271,6 +287,8 @@ fn item(v: GameVersion, name: &str) -> i32 {
         GameVersion::V1_16_5 => i32::from(ghast_data::v1_16_5::Item::from_name(name).unwrap().id()),
         #[cfg(feature = "v26_2")]
         GameVersion::V26_2 => i32::from(ghast_data::v26_2::Item::from_name(name).unwrap().id()),
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => i32::from(ghast_data::v26_3::Item::from_name(name).unwrap().id()),
         _ => i32::from(ghast_data::v26_1::Item::from_name(name).unwrap().id()),
     }
 }
@@ -322,7 +340,7 @@ fn drop_predicts_like_vanilla_and_the_server_corrects() {
     for v in all_versions() {
         let predicts = matches!(
             v,
-            GameVersion::V1_16_5 | GameVersion::V26_1 | GameVersion::V26_2
+            GameVersion::V1_16_5 | GameVersion::V26_1 | GameVersion::V26_2 | GameVersion::V26_3
         );
         let mut e = engine(v);
         join(&mut e);
@@ -340,7 +358,8 @@ fn drop_predicts_like_vanilla_and_the_server_corrects() {
             ctx.chat("b");
         });
         assert!(ok, "{v:?}");
-        let want: &[&str] = if predicts {
+        // (26.3: no swing packet)
+        let want: &[&str] = if predicts && v.caps().sends_swing {
             &["chat", "block_dig", "swing", "chat"]
         } else {
             &["chat", "block_dig", "chat"]
@@ -357,7 +376,7 @@ fn drop_predicts_like_vanilla_and_the_server_corrects() {
         tick_with(&mut e, t, |_| {});
         assert_eq!(
             actions(&n),
-            if predicts {
+            if predicts && v.caps().sends_swing {
                 &["block_dig", "swing"][..]
             } else {
                 &["block_dig"][..]

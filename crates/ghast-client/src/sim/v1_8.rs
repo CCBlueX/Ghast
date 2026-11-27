@@ -80,6 +80,13 @@ pub(crate) struct Sim18 {
     /// The piston heads around [`Sim18::heads_center`] ([`Sim18::update_ray_need`]).
     heads: Vec<[i32; 3]>,
     heads_center: Option<[i32; 3]>,
+    /// Boats we boarded (`onEntityAttach` naming us clears vanilla's empty flag): their client
+    /// tick runs `Entity.move` from then on, even after we leave, until another entity boards
+    /// them ([`Sim18::bounds_movers`]).
+    boarded: Vec<i32>,
+    /// The entity tracker started (or restarted) after the join: entities spawned before are
+    /// not known until the next join or a respawn into another dimension.
+    tracker_late: bool,
     /// Test hook: the JVM's `Math.sin` / `Math.cos` of the next boat tick (argument bits, sine,
     /// cosine), from an oracle record.
     #[cfg(test)]
@@ -198,6 +205,8 @@ impl Sim18 {
             head_watch: false,
             heads: Vec::new(),
             heads_center: None,
+            boarded: Vec::new(),
+            tracker_late: false,
             #[cfg(test)]
             trig: Vec::new(),
         }
@@ -444,27 +453,30 @@ impl Sim18 {
 
     /// `true` when the client world may hold an entity that vanilla moves (`Entity.move`) or
     /// that traces block rays on the client: items, orbs, projectiles, falling blocks, TNT,
-    /// boats, minecarts, ... Their collision queries and rays change the shared bounds of slabs,
-    /// stairs, fences, ... and of the piston head (anywhere in the loaded world: a query that
-    /// meets a static head leaves the full cube, a ray through one its plate), which moving
-    /// boxes are built from and this model does not follow. Players, mobs, armor stands,
-    /// paintings, item frames, leash knots and end crystals do neither on the client. Without
-    /// entity tracking the client view cannot rule such an entity out: always `true`.
+    /// boats we boarded, ... Their collision queries and rays change the shared bounds of
+    /// slabs, stairs, fences, ... and of the piston head (anywhere in the loaded world: a query
+    /// that meets a static head leaves the full cube, a ray through one its plate), which
+    /// moving boxes are built from and this model does not follow. Players, mobs, armor stands,
+    /// paintings, item frames, leash knots, end crystals and minecarts do neither on the
+    /// client; nor does a boat whose empty flag is set (`BoatEntity.tick`: it only steps
+    /// toward the server's position), which holds until we board it. Without entity tracking,
+    /// or with a tracker that started after the join, the client view cannot rule such an
+    /// entity out: always `true`.
     #[cold]
     #[inline(never)]
     fn bounds_movers(&self) -> bool {
         use ghast_entity::EntityType;
-        self.entities.as_ref().is_none_or(|t| {
-            t.iter().any(|e| {
-                !matches!(
-                    e.entity_type(),
+        self.tracker_late
+            || self.entities.as_ref().is_none_or(|t| {
+                t.iter().any(|e| match e.entity_type() {
                     EntityType::Player
-                        | EntityType::LegacyMob(_)
-                        | EntityType::Painting
-                        | EntityType::LegacyObject(51 | 71 | 77 | 78)
-                )
+                    | EntityType::LegacyMob(_)
+                    | EntityType::Painting
+                    | EntityType::LegacyObject(10 | 51 | 71 | 77 | 78) => false,
+                    EntityType::LegacyObject(1) => self.boarded.contains(&e.id()),
+                    _ => true,
+                })
             })
-        })
     }
 
     /// Other entities may tick here ([`Sim18::bounds_movers`]): the shared bounds of slabs,
@@ -694,7 +706,12 @@ impl Sim18 {
         };
         if raw.id == cb::id::ATTACH_ENTITY {
             let p: cb::AttachEntity = raw.decode_as()?;
-            if p.leash || t.self_id() != Some(p.entity_id) {
+            if p.leash {
+                return Ok(());
+            }
+            if t.self_id() != Some(p.entity_id) {
+                // Another entity boards a boat: vanilla sets its empty flag again.
+                self.boarded.retain(|&b| b != p.vehicle_id);
                 return Ok(());
             }
             if p.vehicle_id == -1 {
@@ -720,6 +737,10 @@ impl Sim18 {
                     _ => None,
                 }
             });
+            if matches!(seat, Some(Seat18::Boat(_))) && !self.boarded.contains(&p.vehicle_id) {
+                // Vanilla clears the boat's empty flag ([`Sim18::bounds_movers`]).
+                self.boarded.push(p.vehicle_id);
+            }
             match seat {
                 Some(seat) => {
                     log::debug!("riding {}", p.vehicle_id);
@@ -1025,13 +1046,20 @@ impl Sim for Sim18 {
                 let p: cb::Login = raw.decode_as()?;
                 self.own_id = Some(p.entity_id);
                 w.apply_login(&p);
+                // A new client world: the tracker has seen every entity of it.
+                self.tracker_late = false;
+                self.boarded.clear();
                 self.world_replaced();
             }
             cb::id::ENTITY_METADATA => return self.own_metadata(raw),
             cb::id::RESPAWN => {
                 self.ride = None;
                 self.pistons.clear();
-                w.apply_respawn(&raw.decode_as()?);
+                if w.apply_respawn(&raw.decode_as()?) == ghast_world::Applied::Changed {
+                    // Another dimension: a new client world.
+                    self.tracker_late = false;
+                    self.boarded.clear();
+                }
                 self.world_replaced();
             }
             cb::id::MAP_CHUNK => {
@@ -1364,6 +1392,8 @@ impl Sim for Sim18 {
         if self.entity_config() == config {
             return;
         }
+        // A tracker started after the join does not know the entities spawned before.
+        self.tracker_late = config.is_some() && self.session.login.is_some();
         self.entities = config.map(|c| {
             let mut t = ghast_entity::v1_8::Tracker::new(c);
             self.session.replay(|r| {
@@ -1459,6 +1489,11 @@ impl Sim for Sim18 {
     #[cfg(test)]
     fn test_air_case(&mut self, case: &serde_json::Value) {
         self.vaporizes = case["ultrawarm"].as_bool().unwrap_or(false);
+    }
+
+    #[cfg(test)]
+    fn test_tracker_from_join(&mut self) {
+        self.tracker_late = false;
     }
 
     fn place_suppressed(&self, pos: BlockPos, face: crate::common::Face, held: u16) -> bool {

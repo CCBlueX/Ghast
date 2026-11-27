@@ -992,6 +992,16 @@ fn air_used(c: &mut Core, sim: &mut (impl Sim + ?Sized)) {
     }
 }
 
+/// The swing packet of an attack or a dig click: the main-hand swing, 26.3's `punch`.
+#[inline]
+fn attack_swing(caps: &crate::version::Capabilities) -> Outbound {
+    if caps.sends_punch {
+        Outbound::Punch
+    } else {
+        Outbound::Swing
+    }
+}
+
 /// One hand's [`air_used`]; returns the packets it inserted.
 fn air_used_one(
     c: &mut Core,
@@ -1025,6 +1035,10 @@ fn air_used_one(
             if c.inv
                 .exchange_hand(off_hand, output, creative, creative_keeps)
             {
+                if !c.opts.caps.sends_swing {
+                    // 26.3: the hand animation only
+                    return 0;
+                }
                 let at = (k + 1).min(c.out.len());
                 c.out.insert(at, Outbound::Swing);
                 return 1;
@@ -1758,16 +1772,29 @@ impl<S: Sim> Engine<S> {
                         after: c.pose,
                     });
                 }
-                if let Some(id) = t.teleport_id {
-                    c.out.push(Outbound::TeleportConfirm(id));
+                if c.opts.caps.teleport_confirm_pose {
+                    // 26.3 handleMovePlayer: one accept_teleportation with the pose the player
+                    // took (the server runs it through its movement checks), and
+                    // `gameMode.stopDestroyBlock()`.
+                    c.out.push(Outbound::TeleportConfirmPose {
+                        id: t.teleport_id.unwrap_or(0),
+                        pos: c.pose.pos,
+                        yaw: c.pose.yaw,
+                        pitch: c.pose.pitch,
+                    });
+                    c.hands.stop_destroy_block(&mut c.out);
+                } else {
+                    if let Some(id) = t.teleport_id {
+                        c.out.push(Outbound::TeleportConfirm(id));
+                    }
+                    c.out.push(Outbound::Move(MovePacket::PositionLook {
+                        horizontal_collision: false,
+                        pos: c.pose.pos,
+                        yaw: c.pose.yaw,
+                        pitch: c.pose.pitch,
+                        on_ground: false,
+                    }));
                 }
-                c.out.push(Outbound::Move(MovePacket::PositionLook {
-                    horizontal_collision: false,
-                    pos: c.pose.pos,
-                    yaw: c.pose.yaw,
-                    pitch: c.pose.pitch,
-                    on_ground: false,
-                }));
                 // The server now has this pose; vanilla's lastReported* are not touched.
                 c.sent = Pose {
                     on_ground: false,
@@ -1964,6 +1991,9 @@ impl<S: Sim> Engine<S> {
                 }
             }
             Inbound::EntityStatus { entity_id, status } => {
+                if entity_id != c.entity_id {
+                    sim.entity_event(entity_id, status);
+                }
                 // 9: the server finished our item use (eating, drinking).
                 if entity_id == c.entity_id && status == 9 {
                     finish_food(c);
@@ -2407,7 +2437,6 @@ impl<S: Sim> Engine<S> {
                 held_stack: c.inv.held().cloned(),
                 inv_version: c.inv.version(),
                 food: use_food_level(c),
-                modern: c.opts.caps.combat_1_9,
                 off_held,
                 off_stack: c.inv.offhand().cloned(),
                 entity,
@@ -2423,7 +2452,7 @@ impl<S: Sim> Engine<S> {
                 broken: &mut c.broken_now,
                 placed: &mut placed,
                 spectator: c.game_mode == GameMode::Spectator,
-                spectator_swings: c.opts.caps.spectator_block_click_swings,
+                caps: c.opts.caps,
                 creative,
                 creative_dig: creative && c.opts.caps.creative_instant_dig,
                 place_blocked: &blocked,
@@ -2539,6 +2568,9 @@ impl<S: Sim> Engine<S> {
         // player (the first entity in the client's tick list): the other entities' ticks see
         // the moved player and push it (1.12.2, 26.1+).
         self.sim.tick_entities(&mut c.pose);
+        // 26.3 Minecraft.tick: LocalPlayer.sendChanges after the entities and block entities
+        // (the movement packets of a tick among moving blocks wait for it).
+        self.sim.send_changes(c.entity_id, &mut c.out);
         c.stamp_entities(&mut self.sim);
         c.hands.count_use_tick();
         for o in &c.out[first..] {
@@ -2667,8 +2699,9 @@ impl TickView<'_> {
     /// crosshair ray may have left on ticks the engine did not trace it (it traces the ray while
     /// blocks move or piston heads are within reach); 1.8 moving heads, slabs, stairs, fences,
     /// panes and trapdoors whose box comes from shared bounds another entity's client-side move
-    /// or ray may have changed (items, orbs, projectiles, falling blocks, TNT, boats, minecarts:
-    /// without entity tracking the engine cannot rule them out, so it always assumes one); 1.8
+    /// or ray may have changed (items, orbs, projectiles, falling blocks, TNT, boats the player
+    /// has boarded: without entity tracking, or with a tracker started after the join, the
+    /// engine cannot rule them out, so it always assumes one); 1.8
     /// a push that meets a boat, a minecart,
     /// TNT, an end crystal, a fireball, a falling block, a rider or a ridden entity (with entity
     /// tracking the engine moves its copies of players, mobs and armor stands, which the
@@ -3247,8 +3280,9 @@ impl TickContext<'_> {
     /// crosshair ray may have left on ticks the engine did not trace it (it traces the ray while
     /// blocks move or piston heads are within reach); 1.8 moving heads, slabs, stairs, fences,
     /// panes and trapdoors whose box comes from shared bounds another entity's client-side move
-    /// or ray may have changed (items, orbs, projectiles, falling blocks, TNT, boats, minecarts:
-    /// without entity tracking the engine cannot rule them out, so it always assumes one); 1.8
+    /// or ray may have changed (items, orbs, projectiles, falling blocks, TNT, boats the player
+    /// has boarded: without entity tracking, or with a tracker started after the join, the
+    /// engine cannot rule them out, so it always assumes one); 1.8
     /// a push that meets a boat, a minecart,
     /// TNT, an end crystal, a fireball, a falling block, a rider or a ridden entity (with entity
     /// tracking the engine moves its copies of players, mobs and armor stands, which the
@@ -3458,14 +3492,8 @@ impl TickContext<'_> {
             // The server changed the slot since the last sync: its echo goes first, as the
             // tick's `syncSelectedSlot` sends it before a hotbar key changes the slot again
             // (without it the server would keep its slot while ours is the old one).
-            if self.core.slot_from_server && self.core.held_slot != slot {
-                self.core.slot_from_server = false;
-                if self.core.sent_slot != self.core.held_slot {
-                    self.core.sent_slot = self.core.held_slot;
-                    self.core
-                        .out
-                        .push(Outbound::HeldSlot(i16::from(self.core.held_slot)));
-                }
+            if self.core.held_slot != slot {
+                self.echo_server_slot();
             }
             if self.core.held_slot != slot {
                 // 1.8 – 1.16.5: the use ends in the player tick after the key handling
@@ -3498,12 +3526,14 @@ impl TickContext<'_> {
         self.world.entities().is_some_and(|e| e.config().metadata)
     }
 
-    /// Swings the arm (`arm_animation`) and nothing else. Vanilla's left click on air also
+    /// Swings the arm (`arm_animation`; 26.3, which has no serverbound swing: `punch`, the
+    /// packet its attack and dig clicks send) and nothing else. Vanilla's left click on air also
     /// starts the 10-tick miss delay outside creative (no click until it ran out or the button
     /// is released; 1.9+ resets the attack cooldown too): the left button of
     /// [`TickContext::set_buttons`] models that, this swing does not.
     pub fn swing(&mut self) {
-        self.core.out.push(Outbound::Swing);
+        let caps = self.core.opts.caps;
+        self.core.out.push(attack_swing(caps));
     }
 
     /// The drop key outside a screen (`MinecraftClient.handleInputEvents`): a `player_action`
@@ -3513,13 +3543,16 @@ impl TickContext<'_> {
     /// `LocalPlayer.drop`): the item leaves the held slot at once (the server's `set_slot`
     /// then confirms or corrects it) and, when one did, the main arm swings (`arm_animation`
     /// after the drop); a use of the held item ends with its stack. 1.8.9 and 1.12.2 send the
-    /// drop alone and wait for the server's slot update. Refused (nothing sent, `false`) while
-    /// a screen is open (a window, the player inventory, a dialog: vanilla's keys then go to
-    /// the screen), while dead, or in spectator mode.
+    /// drop alone and wait for the server's slot update. A held slot the server set since the
+    /// last sync is echoed first (vanilla syncs the slot before its key handling; 26.3's
+    /// `dropItem` syncs it again). Refused (nothing sent, `false`) while a screen is open (a
+    /// window, the player inventory, a dialog: vanilla's keys then go to the screen), while
+    /// dead, or in spectator mode.
     pub fn drop_held(&mut self, whole_stack: bool) -> bool {
         if !self.keys_reach_player() {
             return false;
         }
+        self.echo_server_slot();
         let c = &mut *self.core;
         c.out.push(Outbound::Dig {
             status: if whole_stack {
@@ -3530,12 +3563,18 @@ impl TickContext<'_> {
             pos: ghast_protocol::BlockPos::new(0, 0, 0),
             face: crate::common::Face::Down,
         });
+        let before = c.hands.dig_follows_held().then(|| c.inv.held().cloned());
         if c.opts.caps.drop_prediction && c.inv.drop_held(whole_stack) {
+            if let Some(before) = before {
+                c.hands.held_changed_in_place(before.as_ref(), c.inv.held());
+            }
             if c.inv.held().is_none() && c.hands.use_item().is_some_and(|(off, _)| !off) {
                 // tickActiveItemStack / updatingUsingItem: the used stack is gone.
                 c.hands.stop_using();
             }
-            c.out.push(Outbound::Swing);
+            if c.opts.caps.sends_swing {
+                c.out.push(Outbound::Swing);
+            }
             // A dig or place later in this tick sees the new hand, as in vanilla's key order.
             self.held = held_item(&self.core.inv, self.world);
         }
@@ -3552,12 +3591,27 @@ impl TickContext<'_> {
         if !self.core.opts.caps.combat_1_9 || !self.keys_reach_player() {
             return false;
         }
+        self.echo_server_slot();
         self.core.out.push(Outbound::Dig {
             status: crate::common::DigStatus::SwapHands,
             pos: ghast_protocol::BlockPos::new(0, 0, 0),
             face: crate::common::Face::Down,
         });
         true
+    }
+
+    /// A held slot the server set since the last sync goes back first: vanilla's tick syncs
+    /// the slot (`ensureHasSentCarriedItem` / `syncSelectedSlot`) before its key handling, so a
+    /// key action of the same tick follows the echo.
+    fn echo_server_slot(&mut self) {
+        let c = &mut *self.core;
+        if c.slot_from_server {
+            c.slot_from_server = false;
+            if c.sent_slot != c.held_slot {
+                c.sent_slot = c.held_slot;
+                c.out.push(Outbound::HeldSlot(i16::from(c.held_slot)));
+            }
+        }
     }
 
     /// Vanilla handles the drop and swap keys only without a screen and for a living,
@@ -4070,7 +4124,6 @@ impl TickContext<'_> {
             held_stack: None,
             inv_version: c.inv.version(),
             food: use_food_level(c),
-            modern,
             off_held: None,
             off_stack: None,
             entity: None,
@@ -4080,7 +4133,7 @@ impl TickContext<'_> {
             broken: &mut c.broken_now,
             placed: &mut placed,
             spectator: c.game_mode == GameMode::Spectator,
-            spectator_swings: c.opts.caps.spectator_block_click_swings,
+            caps: c.opts.caps,
             creative: c.game_mode == GameMode::Creative,
             creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
@@ -4091,7 +4144,7 @@ impl TickContext<'_> {
         }
         c.hands.attack(entity, &mut io);
         if modern {
-            c.out.push(Outbound::Swing);
+            c.out.push(attack_swing(c.opts.caps));
         }
         true
     }
@@ -4125,7 +4178,7 @@ impl TickContext<'_> {
         self.core.hands.using_item()
     }
 
-    /// 1.19+ (26.1, 26.2): the block-prediction sequence number of the last predicting packet
+    /// 1.19+ (26.1 – 26.3): the block-prediction sequence number of the last predicting packet
     /// written so far (`block_dig` start / finish, `block_place`, `use_item` each take the
     /// next one; it restarts at 0 in a new level), the number the server's
     /// `block_changed_ack` answers with (the client then restores the blocks it broke in those
@@ -4278,7 +4331,6 @@ impl TickContext<'_> {
             held_stack: c.inv.held().cloned(),
             inv_version: c.inv.version(),
             food: use_food_level(c),
-            modern: c.opts.caps.combat_1_9,
             off_held: None,
             off_stack: None,
             entity: None,
@@ -4294,14 +4346,14 @@ impl TickContext<'_> {
             broken: &mut c.broken_now,
             placed: &mut placed,
             spectator: c.game_mode == GameMode::Spectator,
-            spectator_swings: c.opts.caps.spectator_block_click_swings,
+            caps: c.opts.caps,
             creative: c.game_mode == GameMode::Creative,
             creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
             rules: &rules,
         };
         c.hands.click_block(pos, face, &mut io);
-        c.out.push(Outbound::Swing);
+        c.out.push(attack_swing(c.opts.caps));
         true
     }
 
@@ -4355,7 +4407,6 @@ impl TickContext<'_> {
             held_stack: c.inv.held().cloned(),
             inv_version: c.inv.version(),
             food: use_food_level(c),
-            modern: c.opts.caps.combat_1_9,
             off_held: None,
             off_stack: None,
             entity: None,
@@ -4365,7 +4416,7 @@ impl TickContext<'_> {
             broken: &mut c.broken_now,
             placed: &mut placed,
             spectator: c.game_mode == GameMode::Spectator,
-            spectator_swings: c.opts.caps.spectator_block_click_swings,
+            caps: c.opts.caps,
             creative: c.game_mode == GameMode::Creative,
             creative_dig: c.game_mode == GameMode::Creative && c.opts.caps.creative_instant_dig,
             place_blocked: &blocked,
@@ -4380,7 +4431,9 @@ impl TickContext<'_> {
             return false;
         }
         predict_planting(c, world, first);
-        c.out.push(Outbound::Swing);
+        if c.opts.caps.sends_swing {
+            c.out.push(Outbound::Swing);
+        }
         true
     }
 
@@ -4442,6 +4495,43 @@ impl TickContext<'_> {
     }
 }
 
+/// Test helper: the clientbound packet id `$name` of a modern version (26.2 for any version
+/// that is neither 26.1 nor 26.3).
+#[cfg(test)]
+#[allow(unused_macros)]
+macro_rules! modern_cb_id {
+    ($v:expr, $name:ident) => {
+        match $v {
+            crate::version::GameVersion::V26_1 => {
+                ghast_protocol::v26_1::play::clientbound::id::$name
+            }
+            #[cfg(feature = "v26_3")]
+            crate::version::GameVersion::V26_3 => {
+                ghast_protocol::v26_3::play::clientbound::id::$name
+            }
+            _ => ghast_protocol::v26_2::play::clientbound::id::$name,
+        }
+    };
+}
+
+/// Test helper: a modern version's entity type id by name (as [`modern_cb_id`]).
+#[cfg(test)]
+#[allow(unused_macros)]
+macro_rules! modern_entity_type {
+    ($v:expr, $name:expr) => {
+        match $v {
+            crate::version::GameVersion::V26_1 => {
+                ghast_data::v26_1::entity_by_name($name).unwrap().id
+            }
+            #[cfg(feature = "v26_3")]
+            crate::version::GameVersion::V26_3 => {
+                ghast_data::v26_3::entity_by_name($name).unwrap().id
+            }
+            _ => ghast_data::v26_2::entity_by_name($name).unwrap().id,
+        }
+    };
+}
+
 /// The engine replays of the modern versions' oracle goldens (`engine_modern_tests.rs`), compiled
 /// once per version with that version's modules.
 #[cfg(all(
@@ -4464,6 +4554,18 @@ mod tests_26_1;
 ))]
 #[path = "engine_tests_26_2.rs"]
 mod tests_26_2;
+
+/// The 26.3 engine replays (`engine_tests_26_3.rs`).
+#[cfg(all(
+    test,
+    feature = "v1_8",
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v26_1",
+    feature = "v26_3"
+))]
+#[path = "engine_tests_26_3.rs"]
+mod tests_26_3;
 
 /// Resource packs and the drop / swap actions on 1.8 – 1.16 (`engine_tests_actions.rs`).
 #[cfg(all(
@@ -4652,6 +4754,8 @@ mod tests {
                 GameVersion::V26_1 => ghast_inventory::Version::V26_1,
                 #[cfg(feature = "v26_2")]
                 GameVersion::V26_2 => ghast_inventory::Version::V26_2,
+                #[cfg(feature = "v26_3")]
+                GameVersion::V26_3 => ghast_inventory::Version::V26_3,
                 _ => ghast_inventory::Version::V1_16_5,
             },
         }
@@ -4665,6 +4769,8 @@ mod tests {
             GameVersion::V26_1 => Box::new(crate::sim::Sim26::test_overworld()),
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => Box::new(crate::sim::Sim262::test_overworld()),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => Box::new(crate::sim::Sim263::test_overworld()),
             _ => Box::new(crate::sim::Sim16::new()),
         };
         Engine::new(opts(version), sim)
@@ -4678,6 +4784,8 @@ mod tests {
             GameVersion::V26_1 => crate::sim::test_chunks::v26_1(x, z),
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => crate::sim::test_chunks::v26_2(x, z),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => crate::sim::test_chunks::v26_3(x, z),
             _ => crate::sim::test_chunks::v1_16_5(x, z),
         };
         e.sim.world_packet(&raw).unwrap();
@@ -4730,7 +4838,10 @@ mod tests {
                 Outbound::EntityAction { .. } => "entity_action",
                 Outbound::KeepAlive(_) => "keep_alive",
                 Outbound::Transaction { .. } => "transaction",
-                Outbound::TeleportConfirm(_) => "teleport_confirm",
+                Outbound::TeleportConfirm(_) | Outbound::TeleportConfirmPose { .. } => {
+                    "teleport_confirm"
+                }
+                Outbound::Punch => "punch",
                 Outbound::Respawn => "respawn",
                 Outbound::Settings(_) => "settings",
                 Outbound::Brand(_) => "brand",
@@ -5122,6 +5233,8 @@ mod tests {
         ];
         #[cfg(feature = "v26_2")]
         versions.push((GameVersion::V26_2, true));
+        #[cfg(feature = "v26_3")]
+        versions.push((GameVersion::V26_3, true));
         for (v, rule) in versions {
             for immediate in [false, true] {
                 let mut e = engine(v);
@@ -5410,7 +5523,7 @@ mod tests {
     #[test]
     fn block_updates_per_version() {
         use ghast_protocol::BlockPos;
-        for &v in GameVersion::ALL {
+        for &v in GameVersion::ALL.iter().filter(|v| v.enabled()) {
             let mut e = engine(v);
             join(&mut e);
             e.sim.collect_block_updates(true);
@@ -5500,6 +5613,28 @@ mod tests {
                         .unwrap(),
                     ]
                 }
+                #[cfg(feature = "v26_3")]
+                GameVersion::V26_3 => {
+                    use ghast_protocol::v26_3::play::clientbound as cb;
+                    // Section y = -1 (20-bit two's complement), local x 5 z 6 y 14.
+                    let local = (5 << 8 | 6 << 4 | 14) as i64;
+                    vec![
+                        RawPacket::from_packet(&cb::BlockChange {
+                            location: BlockPos::new(3, 63, 4),
+                            r#type: 1,
+                        })
+                        .unwrap(),
+                        RawPacket::from_packet(&cb::MultiBlockChange {
+                            chunk_coordinates: cb::MultiBlockChangeChunkCoordinates {
+                                x: 0,
+                                z: 0,
+                                y: -1,
+                            },
+                            records: vec![9 << 12 | local],
+                        })
+                        .unwrap(),
+                    ]
+                }
                 _ => {
                     use ghast_protocol::v1_16_5::play::clientbound as cb;
                     // Section y = -1 (20-bit two's complement), local x 5 z 6 y 14.
@@ -5556,7 +5691,7 @@ mod tests {
     /// `set_flying` sends the abilities packet before the move, only when allowed and changed.
     #[test]
     fn set_flying_needs_may_fly() {
-        for &v in GameVersion::ALL {
+        for &v in GameVersion::ALL.iter().filter(|v| v.enabled()) {
             let mut e = engine(v);
             join(&mut e);
             let t0 = Instant::now();
@@ -5870,7 +6005,7 @@ mod tests {
     /// resolved pose.
     #[test]
     fn teleport_event_has_the_sent_pose_before() {
-        for &v in GameVersion::ALL {
+        for &v in GameVersion::ALL.iter().filter(|v| v.enabled()) {
             let mut e = engine(v);
             join(&mut e);
             let t0 = Instant::now();
@@ -5912,7 +6047,7 @@ mod tests {
     /// buttons are up.
     #[test]
     fn closed_window_frees_the_buttons() {
-        for &v in GameVersion::ALL {
+        for &v in GameVersion::ALL.iter().filter(|v| v.enabled()) {
             let mut e = engine(v);
             join(&mut e);
             let t0 = Instant::now();

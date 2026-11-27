@@ -38,6 +38,8 @@ mod v1_8;
 pub(crate) mod v26_1;
 #[cfg(feature = "v26_2")]
 pub(crate) mod v26_2;
+#[cfg(feature = "v26_3")]
+pub(crate) mod v26_3;
 
 #[cfg(feature = "v1_8")]
 pub(crate) use v1_8::Sim18;
@@ -49,6 +51,8 @@ pub(crate) use v1_16_5::Sim16;
 pub(crate) use v26_1::Sim26;
 #[cfg(feature = "v26_2")]
 pub(crate) use v26_2::Sim262;
+#[cfg(feature = "v26_3")]
+pub(crate) use v26_3::Sim263;
 
 /// The crosshair pick's inputs besides the world (vanilla `GameRenderer.updateTargetedEntity`).
 #[cfg_attr(
@@ -498,6 +502,11 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
     fn test_air_case(&mut self, case: &serde_json::Value) {
         let _ = case;
     }
+    /// Test hook: the entity tracker counts as started before the join (a replay starts it
+    /// after its join packet, with no entity spawned before; 1.8 piston bounds).
+    #[cfg(test)]
+    #[allow(dead_code)] // used by the legacy combat replays
+    fn test_tracker_from_join(&mut self) {}
     /// Test hook: moves the sim's player (as a fall between a prediction and its answer would).
     #[cfg(test)]
     #[allow(dead_code)] // used by the all-version prediction tests
@@ -550,6 +559,19 @@ pub(crate) trait Sim: WorldView + std::fmt::Debug {
     /// crosshair pick. Versions whose tracker has no client-side motion do nothing.
     fn tick_entities(&mut self, pose: &mut Pose) {
         let _ = pose;
+    }
+    /// 26.3 `LocalPlayer.sendChanges` after the level's entities and block entities ticked:
+    /// the movement packets of a player tick whose packets wait for that phase (among moving
+    /// blocks). Earlier versions send them in the step: nothing.
+    #[inline(always)]
+    fn send_changes(&mut self, entity_id: i32, out: &mut Vec<Outbound>) {
+        let _ = (entity_id, out);
+    }
+    /// An entity event (`entity_status`) of another entity the sim simulates (26.3: the bubble
+    /// column events 71 / 72 of the boat the player drives). Default: nothing.
+    #[inline(always)]
+    fn entity_event(&mut self, entity_id: i32, status: i8) {
+        let _ = (entity_id, status);
     }
     /// The entity store, mutable (its clock and event queue); `None` without a tracker.
     fn entities_mut(&mut self) -> Option<&mut ghast_entity::Entities> {
@@ -1017,6 +1039,8 @@ pub(crate) fn held_item_facts(data: DataSet, id: u16, count: u8, efficiency: u8)
         DataSet::V26_1 => v26_1::held_item_facts(id, count, efficiency),
         #[cfg(feature = "v26_2")]
         DataSet::V26_2 => v26_2::held_item_facts(id, count, efficiency),
+        #[cfg(feature = "v26_3")]
+        DataSet::V26_3 => v26_3::held_item_facts(id, count, efficiency),
         // A data set this build does not include: an item without known facts.
         #[allow(unreachable_patterns)]
         _ => HeldItem {
@@ -1457,6 +1481,12 @@ impl Sim for Box<dyn Sim> {
     fn tick_entities(&mut self, pose: &mut Pose) {
         (**self).tick_entities(pose);
     }
+    fn send_changes(&mut self, entity_id: i32, out: &mut Vec<Outbound>) {
+        (**self).send_changes(entity_id, out);
+    }
+    fn entity_event(&mut self, entity_id: i32, status: i8) {
+        (**self).entity_event(entity_id, status);
+    }
     fn entities_mut(&mut self) -> Option<&mut ghast_entity::Entities> {
         (**self).entities_mut()
     }
@@ -1665,6 +1695,57 @@ pub(crate) mod test_chunks {
             block_light_mask: Vec::new(),
             empty_sky_light_mask: Vec::new(),
             empty_block_light_mask: Vec::new(),
+            sky_light: Vec::new(),
+            block_light: Vec::new(),
+        })
+        .unwrap()
+    }
+
+    #[cfg(feature = "v26_3")]
+    /// A 26.3 overworld chunk (y −64 … 319) whose layer y = 63 is stone, the rest air.
+    pub(crate) fn v26_3(x: i32, z: i32) -> RawPacket {
+        v26_3_sections(x, z, 24, 7)
+    }
+
+    #[cfg(feature = "v26_3")]
+    /// A 26.3 column of `sections` sections with the stone layer at the top of section
+    /// `stone` (the nether: 16 sections, stone layer section 3).
+    pub(crate) fn v26_3_sections(x: i32, z: i32, sections: usize, stone_at: usize) -> RawPacket {
+        use ghast_protocol::McWrite;
+        let stone = ghast_data::v26_3::BlockState::parse("stone").unwrap().id();
+        let mut d = BytesMut::new();
+        for section in 0..sections {
+            if section == stone_at {
+                // y 48 … 63: a 4-bit linear palette (air, stone), the top layer stone.
+                d.put_i16(256);
+                d.put_i16(0);
+                d.put_u8(4);
+                d.put_varint(2);
+                d.put_varint(0);
+                d.put_varint(i32::from(stone));
+                for w in 0..256 {
+                    d.put_u64(if w >= 240 { 0x1111_1111_1111_1111 } else { 0 });
+                }
+            } else {
+                d.put_i16(0);
+                d.put_i16(0);
+                d.put_u8(0);
+                d.put_varint(0);
+            }
+            // Biomes: one value (registry id 0).
+            d.put_u8(0);
+            d.put_varint(0);
+        }
+        RawPacket::from_packet(&ghast_protocol::v26_3::play::clientbound::MapChunk {
+            x,
+            z,
+            heightmaps: Vec::new(),
+            chunk_data: d.freeze(),
+            block_entities: Vec::new(),
+            sky_light_mask: Default::default(),
+            block_light_mask: Default::default(),
+            empty_sky_light_mask: Default::default(),
+            empty_block_light_mask: Default::default(),
             sky_light: Vec::new(),
             block_light: Vec::new(),
         })

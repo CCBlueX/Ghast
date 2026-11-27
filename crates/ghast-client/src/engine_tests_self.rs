@@ -11,12 +11,23 @@ use ghast_protocol::RawPacket;
 use ghast_protocol::codec::McWrite;
 
 /// Every version the client engine runs.
+#[cfg(not(feature = "v26_3"))]
 const VERSIONS: [GameVersion; 5] = [
     GameVersion::V1_8_9,
     GameVersion::V1_12_2,
     GameVersion::V1_16_5,
     GameVersion::V26_1,
     GameVersion::V26_2,
+];
+/// With 26.3.
+#[cfg(feature = "v26_3")]
+const VERSIONS: [GameVersion; 6] = [
+    GameVersion::V1_8_9,
+    GameVersion::V1_12_2,
+    GameVersion::V1_16_5,
+    GameVersion::V26_1,
+    GameVersion::V26_2,
+    GameVersion::V26_3,
 ];
 
 /// Our entity id in the test join.
@@ -42,6 +53,8 @@ fn pid(v: GameVersion, name: &str) -> i32 {
         GameVersion::V1_12_2 => ids!(v1_12_2),
         GameVersion::V1_16_5 => ids!(v1_16_5),
         GameVersion::V26_1 => ids!(v26_1),
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => ids!(v26_3),
         _ => ids!(v26_2),
     }
 }
@@ -57,6 +70,10 @@ fn feed(e: &mut Engine<Box<dyn Sim>>, raw: &RawPacket) {
         GameVersion::V1_16_5 => crate::version::V1_16_5::decode_play(raw, &mut ()),
         GameVersion::V26_1 => {
             crate::version::V26_1::decode_play(raw, &mut crate::version::Wire26_1::default())
+        }
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => {
+            crate::version::V26_3::decode_play(raw, &mut crate::version::Wire26_3::default())
         }
         _ => crate::version::V26_2::decode_play(raw, &mut crate::version::Wire26_2::default()),
     }
@@ -258,11 +275,7 @@ fn spawn_point_hurt_and_death() {
             b.put_varint(43);
             b.put_varint(43);
             b.put_u8(0);
-            let id = if v == GameVersion::V26_1 {
-                ghast_protocol::v26_1::play::clientbound::id::DAMAGE_EVENT
-            } else {
-                ghast_protocol::v26_2::play::clientbound::id::DAMAGE_EVENT
-            };
+            let id = modern_cb_id!(v, DAMAGE_EVENT);
             RawPacket::new(id, b.freeze())
         } else {
             let mut b = bytes::BytesMut::new();
@@ -298,11 +311,7 @@ fn spawn_point_hurt_and_death() {
                 b.put_u8(8);
                 b.put_u16(5);
                 b.put_slice(b"slain");
-                if v == GameVersion::V26_1 {
-                    ghast_protocol::v26_1::play::clientbound::id::DEATH_COMBAT_EVENT
-                } else {
-                    ghast_protocol::v26_2::play::clientbound::id::DEATH_COMBAT_EVENT
-                }
+                modern_cb_id!(v, DEATH_COMBAT_EVENT)
             }
         };
         feed(&mut e, &RawPacket::new(death_id, b.freeze()));
@@ -400,7 +409,7 @@ fn team_packet(v: GameVersion) -> RawPacket {
             b.put_u8(1);
             b.put_varint(12);
             b.put_u8(0);
-            ghast_protocol::v26_2::play::clientbound::id::TEAMS
+            modern_cb_id!(v, TEAMS)
         }
     };
     b.put_varint(1);

@@ -28,6 +28,8 @@ use crate::version::V1_16_5;
 use crate::version::V26_1;
 #[cfg(feature = "v26_2")]
 use crate::version::V26_2;
+#[cfg(feature = "v26_3")]
+use crate::version::V26_3;
 use crate::version::{ClientVersion, GameVersion, HasSim};
 
 /// Length of one client tick.
@@ -298,7 +300,7 @@ impl Client {
     /// store (see [`ghast_world::SharedChunks`]): bots in the same area then hold one copy of
     /// each identical section instead of one each. Reads stay as fast as without it; a block
     /// change copies only the section it touches, for this bot only. Opt-in (default: every
-    /// bot owns its sections). Used by the modern versions (26.1, 26.2); the older versions
+    /// bot owns its sections). Used by the modern versions (26.1 – 26.3); the older versions
     /// ignore it.
     ///
     /// ```no_run
@@ -438,6 +440,8 @@ impl Client {
             GameVersion::V26_1 => sessions::<V26_1, B, S>(self, behavior, shutdown).await,
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => sessions::<V26_2, B, S>(self, behavior, shutdown).await,
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => sessions::<V26_3, B, S>(self, behavior, shutdown).await,
             #[allow(unreachable_patterns)]
             _ => {
                 let _ = (behavior, shutdown);
@@ -1699,6 +1703,12 @@ mod tests {
             crate::sim::Sim262::test_overworld(),
             GameVersion::V26_2,
             ghast_entity::v26_2::PLAYER_LIST_IDS,
+        );
+        #[cfg(feature = "v26_3")]
+        check(
+            crate::sim::Sim263::test_overworld(),
+            GameVersion::V26_3,
+            ghast_entity::v26_3::PLAYER_LIST_IDS,
         );
     }
 }

@@ -9,12 +9,23 @@ use ghast_protocol::RawPacket;
 use ghast_protocol::codec::McWrite;
 
 /// Every version the client engine runs.
+#[cfg(not(feature = "v26_3"))]
 const VERSIONS: [GameVersion; 5] = [
     GameVersion::V1_8_9,
     GameVersion::V1_12_2,
     GameVersion::V1_16_5,
     GameVersion::V26_1,
     GameVersion::V26_2,
+];
+/// With 26.3.
+#[cfg(feature = "v26_3")]
+const VERSIONS: [GameVersion; 6] = [
+    GameVersion::V1_8_9,
+    GameVersion::V1_12_2,
+    GameVersion::V1_16_5,
+    GameVersion::V26_1,
+    GameVersion::V26_2,
+    GameVersion::V26_3,
 ];
 
 /// A zombie spawn at `p` in the version's layout.
@@ -47,17 +58,10 @@ fn zombie(v: GameVersion, id: i32, p: [f64; 3]) -> RawPacket {
         }
         _ => {
             b.put_u128(0x7465_7374 + id as u128);
-            let (ty, pid) = if v == GameVersion::V26_1 {
-                (
-                    ghast_data::v26_1::entity_by_name("zombie").unwrap().id,
-                    ghast_protocol::v26_1::play::clientbound::id::SPAWN_ENTITY,
-                )
-            } else {
-                (
-                    ghast_data::v26_2::entity_by_name("zombie").unwrap().id,
-                    ghast_protocol::v26_2::play::clientbound::id::SPAWN_ENTITY,
-                )
-            };
+            let (ty, pid) = (
+                modern_entity_type!(v, "zombie"),
+                modern_cb_id!(v, SPAWN_ENTITY),
+            );
             b.put_varint(i32::from(ty));
             for c in p {
                 b.put_f64(c);
@@ -78,6 +82,13 @@ fn move_z(v: GameVersion, id: i32, dz: f64) -> RawPacket {
     let pid = if v == GameVersion::V1_8_9 {
         b.put_slice(&[0, 0, (dz * 32.0) as i8 as u8]);
         ghast_protocol::v1_8::play::clientbound::id::REL_ENTITY_MOVE
+    } else if v == GameVersion::V26_3 {
+        // 26.3 EntityMoveDelta: the properties VarInt (on ground, no steps) before the delta.
+        b.put_varint(1);
+        b.put_i16(0);
+        b.put_i16(0);
+        b.put_i16((dz * 4096.0) as i16);
+        return RawPacket::new(modern_cb_id!(v, REL_ENTITY_MOVE), b.freeze());
     } else {
         b.put_i16(0);
         b.put_i16(0);
@@ -85,8 +96,7 @@ fn move_z(v: GameVersion, id: i32, dz: f64) -> RawPacket {
         match v {
             GameVersion::V1_12_2 => ghast_protocol::v1_12_2::play::clientbound::id::REL_ENTITY_MOVE,
             GameVersion::V1_16_5 => ghast_protocol::v1_16_5::play::clientbound::id::REL_ENTITY_MOVE,
-            GameVersion::V26_1 => ghast_protocol::v26_1::play::clientbound::id::REL_ENTITY_MOVE,
-            _ => ghast_protocol::v26_2::play::clientbound::id::REL_ENTITY_MOVE,
+            v => modern_cb_id!(v, REL_ENTITY_MOVE),
         }
     };
     b.put_u8(1);

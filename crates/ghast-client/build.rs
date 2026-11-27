@@ -3,7 +3,11 @@
 
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(ghast_modern)");
-    const MODERN: &[&str] = &["CARGO_FEATURE_V26_1", "CARGO_FEATURE_V26_2"];
+    const MODERN: &[&str] = &[
+        "CARGO_FEATURE_V26_1",
+        "CARGO_FEATURE_V26_2",
+        "CARGO_FEATURE_V26_3",
+    ];
     if MODERN.iter().any(|f| std::env::var_os(f).is_some()) {
         println!("cargo::rustc-cfg=ghast_modern");
     }

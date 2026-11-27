@@ -483,6 +483,8 @@ impl ClientVersion for V1_16_5 {
             Outbound::Respawn => enc.write_packet(&sb::ClientCommand {
                 action_id: sb::ClientCommandActionId::PERFORM_RESPAWN,
             }),
+            // 26.3 only
+            Outbound::TeleportConfirmPose { .. } | Outbound::Punch => Ok(()),
             Outbound::Transaction {
                 window_id,
                 action,

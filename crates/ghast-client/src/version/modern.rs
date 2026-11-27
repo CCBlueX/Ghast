@@ -1263,9 +1263,15 @@ impl ClientVersion for Marker {
         };
         match out {
             Outbound::KeepAlive(id) => enc.write_packet(&sb::KeepAlive { keep_alive_id: *id }),
-            Outbound::TeleportConfirm(teleport_id) => enc.write_packet(&sb::TeleportConfirm {
-                teleport_id: *teleport_id,
-            }),
+            Outbound::TeleportConfirm(teleport_id) => {
+                super::write_teleport_confirm(enc, *teleport_id, None)
+            }
+            Outbound::TeleportConfirmPose {
+                id,
+                pos,
+                yaw,
+                pitch,
+            } => super::write_teleport_confirm(enc, *id, Some((*pos, *yaw, *pitch))),
             Outbound::Move(m) => match *m {
                 MovePacket::Flying {
                     on_ground,
@@ -1407,12 +1413,9 @@ impl ClientVersion for Marker {
             }),
             Outbound::Abilities { flags, .. } => enc.write_packet(&sb::Abilities { flags: *flags }),
             Outbound::HeldSlot(slot) => enc.write_packet(&sb::HeldItemSlot { slot_id: *slot }),
-            Outbound::Swing => enc.write_packet(&sb::ArmAnimation {
-                hand: sb::ArmAnimationHand::MAIN_HAND,
-            }),
-            Outbound::SwingOffHand => enc.write_packet(&sb::ArmAnimation {
-                hand: sb::ArmAnimationHand::OFF_HAND,
-            }),
+            Outbound::Swing => super::write_swing(enc, false),
+            Outbound::SwingOffHand => super::write_swing(enc, true),
+            Outbound::Punch => super::write_punch(enc),
             Outbound::Dig { status, pos, face } => {
                 use crate::common::DigStatus;
                 // Start and finish are predictions (a new sequence); abort and release are not.
@@ -1421,7 +1424,7 @@ impl ClientVersion for Marker {
                     _ => 0,
                 };
                 enc.write_packet(&sb::BlockDig {
-                    status: status.id(),
+                    status: super::dig_status_id(*status),
                     location: *pos,
                     face: face.id(),
                     sequence,
@@ -1517,9 +1520,7 @@ impl ClientVersion for Marker {
                     // from LocalPlayer.drop / the slot's throw), then the click goes out.
                     if let ghast_inventory::Outgoing::ContainerClick(c) = o {
                         for _ in 0..c.swings {
-                            enc.write_packet(&sb::ArmAnimation {
-                                hand: sb::ArmAnimationHand::MAIN_HAND,
-                            })?;
+                            super::write_swing(enc, false)?;
                         }
                     }
                     enc.write_packet(&p)
@@ -1533,13 +1534,12 @@ impl ClientVersion for Marker {
                     ghast_inventory::Outgoing::Creative(list) => {
                         for c in list {
                             match super::inv_creative_packet(c) {
-                                sb::ServerboundPlayPacket::ArmAnimation(p) => {
-                                    enc.write_packet(&p)?
-                                }
-                                sb::ServerboundPlayPacket::SetCreativeSlot(p) => {
+                                Some(sb::ServerboundPlayPacket::SetCreativeSlot(p)) => {
                                     enc.write_packet(&p)?;
                                 }
-                                _ => {}
+                                // the swing (26.1, 26.2; 26.3 has none)
+                                Some(_) => super::write_swing(enc, false)?,
+                                None => {}
                             }
                         }
                         Ok(())
@@ -1705,12 +1705,19 @@ mod tests {
         let mut wire = Wire::default();
         Marker::write_play(&mut enc, &Outbound::Inventory(o), &mut wire).unwrap();
         let ids = frame_ids(&mut enc);
-        assert_eq!(ids[0], sb::id::ARM_ANIMATION);
+        // the swing first (26.3: no swing packet)
+        let slots = match super::super::SWING_PACKET_ID {
+            Some(swing) => {
+                assert_eq!(ids[0], swing);
+                &ids[1..]
+            }
+            None => &ids[..],
+        };
         assert!(
-            ids[1..].iter().all(|&i| i == sb::id::SET_CREATIVE_SLOT),
+            slots.iter().all(|&i| i == sb::id::SET_CREATIVE_SLOT),
             "{ids:?}"
         );
-        assert!(ids.len() >= 2);
+        assert!(!slots.is_empty());
         // The server sets window 0 slot 37 (5 stone): the screen echoes it.
         let mut body = vec![0x00, 0x02, 0x00, 37, 0x05];
         let mut id = stone as u32;
@@ -1935,14 +1942,24 @@ mod tests {
             ghast_inventory::Outgoing::ContainerClick(c) => c.swings,
             other => panic!("{other:?}"),
         };
-        assert_eq!(swings, 1);
+        // 26.3: no swing (the inventory counts none)
+        assert_eq!(
+            usize::from(swings),
+            usize::from(super::super::SWING_PACKET_ID.is_some())
+        );
         let mut enc = FrameEncoder::new();
         let mut wire = Wire::default();
         Marker::write_play(&mut enc, &Outbound::Inventory(o), &mut wire).unwrap();
         let out = enc.out_mut().split().freeze();
-        // frame 1: arm_animation (len 2: id, hand 0); frame 2: the window click.
-        assert_eq!(&out[..3], &[2, sb::id::ARM_ANIMATION as u8, 0]);
-        assert_eq!(out[4], sb::id::WINDOW_CLICK as u8);
+        // frame 1: arm_animation (len 2: id, hand 0); frame 2: the window click (26.3: the
+        // click alone).
+        match super::super::SWING_PACKET_ID {
+            Some(swing) => {
+                assert_eq!(&out[..3], &[2, swing as u8, 0]);
+                assert_eq!(out[4], sb::id::WINDOW_CLICK as u8);
+            }
+            None => assert_eq!(out[1], sb::id::WINDOW_CLICK as u8),
+        }
     }
 
     /// A transfer reconnects with `ClientIntent.TRANSFER` (3).

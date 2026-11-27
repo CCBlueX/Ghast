@@ -14,9 +14,9 @@
 //! - Packets nobody needs are dropped before they are decoded; a behaviour opts into more
 //!   with [`Behavior::interests`].
 //!
-//! Supported versions: 1.8.9 (protocol 47), 1.12.2 (340), 1.16.5 (754), 26.1 – 26.1.2 (775) and
-//! 26.2 (776), one cargo feature each (`v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2`; default:
-//! all), and 1.12.1 (338), 1.16.2 (751), 1.16.3 (753) with their row's feature. What a version can do is its [`version::Capabilities`] row ([`GameVersion::caps`]).
+//! Supported versions: 1.8.9 (protocol 47), 1.12.2 (340), 1.16.5 (754), 26.1 – 26.1.2 (775),
+//! 26.2 (776) and 26.3 (777), one cargo feature each (`v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`,
+//! `v26_2`, `v26_3`; default: all but `v26_3`), and 1.12.1 (338), 1.16.2 (751), 1.16.3 (753) with their row's feature. What a version can do is its [`version::Capabilities`] row ([`GameVersion::caps`]).
 //! Server dialogs (26.1+) are in [`dialog`]. Many bots in one process: [`Swarm`].
 //!
 //! ```no_run
@@ -57,7 +57,8 @@
         feature = "v1_12_2",
         feature = "v1_16_5",
         feature = "v26_1",
-        feature = "v26_2"
+        feature = "v26_2",
+        feature = "v26_3"
     )),
     allow(dead_code, unused_variables, unused_imports)
 )]
@@ -97,7 +98,8 @@ mod phys_golden;
     feature = "v1_12_2",
     feature = "v1_16_5",
     feature = "v26_1",
-    feature = "v26_2"
+    feature = "v26_2",
+    feature = "v26_3"
 ))]
 mod record;
 pub mod rotation;

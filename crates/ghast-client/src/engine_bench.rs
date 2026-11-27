@@ -83,6 +83,7 @@ fn opts(caps_version: GameVersion) -> CoreOptions {
             GameVersion::V1_12_2 => ghast_inventory::Version::V1_12,
             GameVersion::V26_1 => ghast_inventory::Version::V26_1,
             GameVersion::V26_2 => ghast_inventory::Version::V26_2,
+            GameVersion::V26_3 => ghast_inventory::Version::V26_3,
             _ => ghast_inventory::Version::V1_16_5,
         },
     }
@@ -102,6 +103,8 @@ fn run<S: Sim>(
             GameVersion::V26_1 => crate::sim::test_chunks::v26_1(x, z),
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => crate::sim::test_chunks::v26_2(x, z),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => crate::sim::test_chunks::v26_3(x, z),
             _ => crate::sim::test_chunks::v1_16_5(x, z),
         };
         e.sim.world_packet(&raw).unwrap();
@@ -202,6 +205,12 @@ fn run<S: Sim>(
         && let Some(n) = bench_entities
     {
         mobs!(n, ghast_protocol::v26_2, ghast_data::v26_2);
+    }
+    #[cfg(feature = "v26_3")]
+    if version == GameVersion::V26_3
+        && let Some(n) = bench_entities
+    {
+        mobs!(n, ghast_protocol::v26_3, ghast_data::v26_3);
     }
     // GHAST_BENCH_ENTITIES=N on 1.8.9: N cows by `spawn_entity_living` (1.8 layout), entity
     // tracking on.
@@ -396,6 +405,12 @@ fn engine_bench() {
         let mut sim = crate::sim::Sim262::test_overworld();
         sim.test_share_chunks(shared.clone());
         total += run(GameVersion::V26_2, sim, ticks, shared.as_ref());
+    }
+    #[cfg(feature = "v26_3")]
+    if want(GameVersion::V26_3) {
+        let mut sim = crate::sim::Sim263::test_overworld();
+        sim.test_share_chunks(shared.clone());
+        total += run(GameVersion::V26_3, sim, ticks, shared.as_ref());
     }
     println!("engine_bench: {ticks} ticks, {total} packets");
 }

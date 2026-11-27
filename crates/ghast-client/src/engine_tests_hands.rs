@@ -10,12 +10,23 @@ use crate::hands::{Button, PressOutcome};
 use ghast_inventory::Stack;
 
 /// Every version the client engine runs.
+#[cfg(not(feature = "v26_3"))]
 const VERSIONS: [GameVersion; 5] = [
     GameVersion::V1_8_9,
     GameVersion::V1_12_2,
     GameVersion::V1_16_5,
     GameVersion::V26_1,
     GameVersion::V26_2,
+];
+/// With 26.3.
+#[cfg(feature = "v26_3")]
+const VERSIONS: [GameVersion; 6] = [
+    GameVersion::V1_8_9,
+    GameVersion::V1_12_2,
+    GameVersion::V1_16_5,
+    GameVersion::V26_1,
+    GameVersion::V26_2,
+    GameVersion::V26_3,
 ];
 
 const RIGHT: Buttons = Buttons {
@@ -38,6 +49,8 @@ fn item(v: GameVersion, name: &str) -> i32 {
         },
         GameVersion::V1_16_5 => i32::from(ghast_data::v1_16_5::Item::from_name(name).unwrap().id()),
         GameVersion::V26_2 => i32::from(ghast_data::v26_2::Item::from_name(name).unwrap().id()),
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => i32::from(ghast_data::v26_3::Item::from_name(name).unwrap().id()),
         _ => i32::from(ghast_data::v26_1::Item::from_name(name).unwrap().id()),
     }
 }
@@ -121,7 +134,8 @@ fn right_click_puts_armor_on_into_an_empty_slot() {
         set_slot(&mut e, 36, Some(Stack::new(chest, 1, 0)));
         let n = tick_with(&mut e, t, |ctx| ctx.set_buttons(RIGHT));
         let swings = v.caps().use_equip_swings;
-        let want: &[&str] = if swings {
+        // (26.3: the swing is the hand animation only, no packet)
+        let want: &[&str] = if swings && v.caps().sends_swing {
             &["block_place", "swing"]
         } else {
             &["block_place"]
@@ -158,9 +172,14 @@ fn right_click_with_the_slot_taken() {
         set_slot(&mut e, 36, Some(Stack::new(diamond, 1, 0)));
         set_slot(&mut e, 6, Some(Stack::new(iron, 1, 0)));
         let n = tick_with(&mut e, t, |ctx| ctx.set_buttons(RIGHT));
-        let modern = matches!(v, GameVersion::V26_1 | GameVersion::V26_2);
+        let modern = v.caps().item_model == crate::version::ItemModel::Components;
         if modern {
-            assert_eq!(actions(&n), ["block_place", "swing"], "{v}: {n:?}");
+            let want: &[&str] = if v.caps().sends_swing {
+                &["block_place", "swing"]
+            } else {
+                &["block_place"]
+            };
+            assert_eq!(actions(&n), want, "{v}: {n:?}");
             assert_eq!(e.core.inv.held().map(Stack::id), Some(iron), "{v}");
             assert_eq!(e.core.inv.armor(1).map(Stack::id), Some(diamond), "{v}");
         } else {

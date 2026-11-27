@@ -2,10 +2,10 @@
 
 Headless Minecraft Java Edition client for the ghast library: connection, login, the fixed
 50 ms tick loop and a version-agnostic bot API. Supports **1.8.9** (protocol 47),
-**1.12.2** (protocol 340), **1.16.5** (protocol 754), **26.1 – 26.1.2** (protocol 775) and **26.2**
-(protocol 776), plus the sub-versions 1.12.1 (338), 1.16.2 (751) and 1.16.3 (753), which run
+**1.12.2** (protocol 340), **1.16.5** (protocol 754), **26.1 – 26.1.2** (protocol 775), **26.2**
+(protocol 776) and **26.3** (protocol 777), plus the sub-versions 1.12.1 (338), 1.16.2 (751) and 1.16.3 (753), which run
 the 1.12.2 / 1.16.5 code with their own protocol number (and 1.12.1's VarInt keep-alive ids).
-Each version is a cargo feature (`v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2`; default: all;
+Each version is a cargo feature (`v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2`, `v26_3`; default: all;
 a sub-version comes with its row's feature) and builds alone; what a version can do is its `version::Capabilities` row (`GameVersion::caps()`), which
 the core reads instead of comparing version numbers.
 
@@ -111,6 +111,25 @@ no run-time version branches. Ids that versions renumber (entity types, attribut
 command parsers) are resolved by name. The engine replays of the oracle goldens
 (`src/engine_modern_tests.rs`) run for every modern version. Adding a version: see
 CONTRIBUTING.md ("Adding a modern version").
+
+## 26.3 (protocol 777)
+
+26.3 is the 26.2 row with its own modules and the `V26_3` physics rules. Client-visible deltas:
+the teleport confirm carries the pose and no position packet follows it; the movement packet
+is sent after the other entities and moving blocks ticked; there is no serverbound swing
+(`punch` replaces the swing packet); held digs use the new `CHANGE_DESTROY_DIRECTION` action.
+Proven (2026-11-27): the 26.3 engine replays (pistons 206 cases, boats, minecarts, entities,
+border, nether, elytra, riptide, restitution, place) are 0 diffs, and a held-dig oracle for
+26.1 / 26.2 / 26.3 (≈ 265 cases, ≈ 14,900 ticks, ≈ 39,000 packets per version) replays through
+the engine at 0 diffs: the dig packet rules on all three, including `CHANGE_DESTROY_DIRECTION`,
+the teleport that aborts a dig and `punch` instead of the swing. Also on 26.3: a live menu
+session (80 clicks incl. the furnace and brewing stand slot rules, none corrected by the
+server), the dialog answers (identical to 26.2), the nether, the end and a data-pack dimension
+with its own height (12,079 block probes, a tour through them ending at the server's position
+at every stop, a death in the nether and the respawn in the overworld), online-mode login
+against the local stand-in, proxy reconfiguration (Velocity 4.3.1) and server transfers. Not
+shown on 26.3: `force_step_position` making a difference (the sub-threshold landing it exists
+for did not occur in 80 attempts).
 
 ## 26.2 (protocol 776)
 
@@ -564,7 +583,7 @@ sent bookkeeping): (1) disappears on both labs (16 min, 0 setbacks); (2) remains
 also works on 26.1 / 26.2 (a status-only movement packet whose feet height changed gets the
 position).
 
-(3) **26.2, an idle fall onto slime whose landing move is below the position threshold** (in the
+(3) **26.2 (and 26.3), an idle fall onto slime whose landing move is below the position threshold** (in the
 lab: exactly 20 blocks): Grim 2.3.74 and 2.3.75 (alpha e457d55) flag Simulation ≈ 0.0417 at the
 tail of the bounce, on every such drop. The player rests 6.2e-5 above the slime, the next tick's
 landing moves only that far, so the client sends `flying(on_ground = true)` without a position,
@@ -679,6 +698,24 @@ cargo test -p ghast-client
   entity moves, 4 entity velocities; time and keep-alive): client thread CPU from
   `/proc/thread-self/stat`. WSL2 desktop, 2026-11-03: 50 ms CPU in 20 s = **0.25 % of one
   core** at ~900 inbound packets/s.
+
+## Live results: 26.3 (local WSL labs, 2026-11-27)
+
+On a vanilla 26.3 server: 5.5 min AFK without a kick; a 3-minute movement course ending at
+the server's position bit for bit; server teleports, respawns, and 34 digs / 34 places
+confirmed by the server.
+
+On Paper 26.3 build 263 + Grim 2.3.74 (Grim's profile shows the client as "26.3"): AFK, dig /
+place incl. server teleports during a held dig, the movement course, pistons, item use, elytra,
+riptide, entities, the pathfinder course, attack, and the new 26.3 spots (shelf mushroom and
+straw bed landings, signs, poplar doors / gates): 0 Grim flags. The idle drop onto slime from
+20 blocks reproduces corner case (3) as on 26.2. Also passed with `LAB_VER=26.3`:
+`online-26.1.sh` (encrypted login, signed chat and commands), `proxy-switch.sh 10` (10 of 10
+switches) and `transfer.sh`; a 31-minute mixed soak (339 walks, 168 digs, 168 places, 224
+clicks): 0 flags, no kick; a 10-minute soak ended at the server's position bit for bit.
+A Paper 26.3 server logs "moved too quickly" on some first joins far from the world origin:
+the server measures the first teleport confirm before the player's first tick; the real
+client's join sequence draws the same lines (see `lab/README.md`).
 
 ## Live results: 26.2 (local WSL lab, Paper 26.2 build 135 + Grim 2.3.74, 2026-11-12/13)
 

@@ -474,6 +474,7 @@ fn engine_text(o: &Outbound) -> Option<String> {
         Outbound::Dig { status, pos, face } => {
             let a = match status {
                 DigStatus::Start => "START_DESTROY_BLOCK",
+                DigStatus::ChangeDirection => "CHANGE_DESTROY_DIRECTION",
                 DigStatus::Abort => "ABORT_DESTROY_BLOCK",
                 DigStatus::Finish => "STOP_DESTROY_BLOCK",
                 DigStatus::ReleaseUseItem => "RELEASE_USE_ITEM",

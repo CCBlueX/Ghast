@@ -28,3 +28,7 @@ pub(super) fn enchantments_patch(body: &[u8]) -> ghast_protocol::types::slot::v7
 #[allow(clippy::duplicate_mod)]
 #[path = "engine_modern_tests.rs"]
 mod replays;
+
+#[allow(clippy::duplicate_mod)]
+#[path = "engine_modern_tests_dig.rs"]
+mod held_dig;

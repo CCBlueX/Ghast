@@ -93,8 +93,57 @@ pub(crate) fn inv_packet(
 
 pub(crate) fn inv_creative_packet(
     c: &ghast_inventory::CreativePacket,
-) -> proto::play::serverbound::ServerboundPlayPacket {
-    c.to_v26_1()
+) -> Option<proto::play::serverbound::ServerboundPlayPacket> {
+    Some(c.to_v26_1())
+}
+
+/// The serverbound swing's packet id (26.3: none).
+#[cfg(test)]
+pub(crate) const SWING_PACKET_ID: Option<i32> = Some(proto::play::serverbound::id::ARM_ANIMATION);
+
+// The wire deltas the shared body asks the row for (26.3 changed these packets).
+
+/// The arm swing (`swing`, main or off hand).
+#[inline(always)]
+pub(crate) fn write_swing(
+    enc: &mut ghast_protocol::FrameEncoder,
+    off_hand: bool,
+) -> Result<(), ghast_protocol::EncodeError> {
+    use proto::play::serverbound as sb;
+    enc.write_packet(&sb::ArmAnimation {
+        hand: if off_hand {
+            sb::ArmAnimationHand::OFF_HAND
+        } else {
+            sb::ArmAnimationHand::MAIN_HAND
+        },
+    })
+}
+
+/// 26.3's `punch` (no such packet here: the engine never produces it for this version).
+#[inline(always)]
+pub(crate) fn write_punch(
+    enc: &mut ghast_protocol::FrameEncoder,
+) -> Result<(), ghast_protocol::EncodeError> {
+    let _ = enc;
+    Ok(())
+}
+
+/// The player-action (`block_dig`) status number.
+#[inline(always)]
+pub(crate) const fn dig_status_id(s: crate::common::DigStatus) -> i32 {
+    s.id()
+}
+
+/// The teleport answer: the bare `accept_teleportation` (the position-rotation packet after
+/// it is the engine's own `Move`).
+#[inline(always)]
+pub(crate) fn write_teleport_confirm(
+    enc: &mut ghast_protocol::FrameEncoder,
+    id: i32,
+    pose: Option<(crate::common::Vec3, f32, f32)>,
+) -> Result<(), ghast_protocol::EncodeError> {
+    let _ = pose;
+    enc.write_packet(&proto::play::serverbound::TeleportConfirm { teleport_id: id })
 }
 
 #[cfg(test)]

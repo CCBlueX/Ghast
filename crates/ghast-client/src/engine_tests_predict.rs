@@ -15,6 +15,8 @@ fn modern_versions() -> Vec<GameVersion> {
     let mut v = vec![GameVersion::V26_1];
     #[cfg(feature = "v26_2")]
     v.push(GameVersion::V26_2);
+    #[cfg(feature = "v26_3")]
+    v.push(GameVersion::V26_3);
     v
 }
 
@@ -23,6 +25,8 @@ fn state(v: GameVersion, name: &str) -> u16 {
     match v {
         #[cfg(feature = "v26_2")]
         GameVersion::V26_2 => ghast_data::v26_2::BlockState::parse(name).unwrap().id(),
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => ghast_data::v26_3::BlockState::parse(name).unwrap().id(),
         _ => ghast_data::v26_1::BlockState::parse(name).unwrap().id(),
     }
 }
@@ -33,6 +37,12 @@ fn ack(v: GameVersion, sequence: i32) -> RawPacket {
         #[cfg(feature = "v26_2")]
         GameVersion::V26_2 => RawPacket::from_packet(
             &ghast_protocol::v26_2::play::clientbound::AcknowledgePlayerDigging {
+                sequence_id: sequence,
+            },
+        ),
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => RawPacket::from_packet(
+            &ghast_protocol::v26_3::play::clientbound::AcknowledgePlayerDigging {
                 sequence_id: sequence,
             },
         ),
@@ -51,6 +61,13 @@ fn block_update(v: GameVersion, pos: BlockPos, s: u16) -> RawPacket {
         #[cfg(feature = "v26_2")]
         GameVersion::V26_2 => {
             RawPacket::from_packet(&ghast_protocol::v26_2::play::clientbound::BlockChange {
+                location: pos,
+                r#type: i32::from(s),
+            })
+        }
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => {
+            RawPacket::from_packet(&ghast_protocol::v26_3::play::clientbound::BlockChange {
                 location: pos,
                 r#type: i32::from(s),
             })
@@ -80,6 +97,18 @@ fn section_update(v: GameVersion, changes: &[(BlockPos, u16)]) -> RawPacket {
         #[cfg(feature = "v26_2")]
         GameVersion::V26_2 => {
             use ghast_protocol::v26_2::play::clientbound as cb;
+            RawPacket::from_packet(&cb::MultiBlockChange {
+                chunk_coordinates: cb::MultiBlockChangeChunkCoordinates {
+                    x: p0.x >> 4,
+                    z: p0.z >> 4,
+                    y: p0.y >> 4,
+                },
+                records,
+            })
+        }
+        #[cfg(feature = "v26_3")]
+        GameVersion::V26_3 => {
+            use ghast_protocol::v26_3::play::clientbound as cb;
             RawPacket::from_packet(&cb::MultiBlockChange {
                 chunk_coordinates: cb::MultiBlockChangeChunkCoordinates {
                     x: p0.x >> 4,
@@ -372,6 +401,11 @@ fn refused_dig_restores_and_moves_back_26_1() {
 #[test]
 fn refused_dig_restores_and_moves_back_26_2() {
     dig_refused::<crate::version::V26_2>(GameVersion::V26_2);
+}
+#[cfg(feature = "v26_3")]
+#[test]
+fn refused_dig_restores_and_moves_back_26_3() {
+    dig_refused::<crate::version::V26_3>(GameVersion::V26_3);
 }
 
 /// A server teleport after the prediction: the ack restores the block but does not move the
@@ -713,6 +747,10 @@ fn placed_block_is_predicted_and_settled_by_the_ack() {
             GameVersion::V26_2 => {
                 i32::from(ghast_data::v26_2::Item::from_name("stone").unwrap().id())
             }
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => {
+                i32::from(ghast_data::v26_3::Item::from_name("stone").unwrap().id())
+            }
             _ => i32::from(ghast_data::v26_1::Item::from_name("stone").unwrap().id()),
         };
         let stone = state(v, "stone");
@@ -733,6 +771,10 @@ fn placed_block_is_predicted_and_settled_by_the_ack() {
             GameVersion::V26_2 => {
                 i32::from(ghast_data::v26_2::Item::from_name("stick").unwrap().id())
             }
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => {
+                i32::from(ghast_data::v26_3::Item::from_name("stick").unwrap().id())
+            }
             _ => i32::from(ghast_data::v26_1::Item::from_name("stick").unwrap().id()),
         };
         let (e, at) = place_on_floor(v, stick);
@@ -742,6 +784,10 @@ fn placed_block_is_predicted_and_settled_by_the_ack() {
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => {
                 i32::from(ghast_data::v26_2::Item::from_name("oak_log").unwrap().id())
+            }
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => {
+                i32::from(ghast_data::v26_3::Item::from_name("oak_log").unwrap().id())
             }
             _ => i32::from(ghast_data::v26_1::Item::from_name("oak_log").unwrap().id()),
         };
@@ -855,6 +901,8 @@ fn predicted_placement_uses_the_item() {
             }
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => i32::from(ghast_data::v26_2::Item::from_name(name).unwrap().id()),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => i32::from(ghast_data::v26_3::Item::from_name(name).unwrap().id()),
             _ => i32::from(ghast_data::v26_1::Item::from_name(name).unwrap().id()),
         }
     };
@@ -944,6 +992,8 @@ fn spectator_switch_stops_a_use_only_on_26_x() {
     ];
     #[cfg(feature = "v26_2")]
     versions.push((GameVersion::V26_2, true));
+    #[cfg(feature = "v26_3")]
+    versions.push((GameVersion::V26_3, true));
     for (v, stops) in versions {
         let mut e = engine(v);
         join(&mut e);
@@ -1134,6 +1184,8 @@ mod place_golden {
         match v {
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => i32::from(ghast_data::v26_2::Item::from_name(name).unwrap().id()),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => i32::from(ghast_data::v26_3::Item::from_name(name).unwrap().id()),
             _ => i32::from(ghast_data::v26_1::Item::from_name(name).unwrap().id()),
         }
     }
@@ -1142,6 +1194,12 @@ mod place_golden {
         match v {
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => ghast_data::v26_2::BlockState::from_id(id as u16)
+                .unwrap()
+                .block()
+                .name()
+                .to_string(),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => ghast_data::v26_3::BlockState::from_id(id as u16)
                 .unwrap()
                 .block()
                 .name()
@@ -1346,6 +1404,11 @@ mod place_golden {
     fn place_golden_26_2() {
         replay(GameVersion::V26_2, "26.2");
     }
+    #[cfg(feature = "v26_3")]
+    #[test]
+    fn place_golden_26_3() {
+        replay(GameVersion::V26_3, "26.3");
+    }
 }
 
 /// Ghost-block checks of 26.x placement predictions (`BlockStatePredictionHandler`,
@@ -1360,6 +1423,8 @@ mod placement_rollback {
         match v {
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => crate::sim::test_chunks::v26_2(x, z),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => crate::sim::test_chunks::v26_3(x, z),
             _ => crate::sim::test_chunks::v26_1(x, z),
         }
     }
@@ -1368,6 +1433,8 @@ mod placement_rollback {
         let id = match v {
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => ghast_data::v26_2::Item::from_name("stone").unwrap().id(),
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => ghast_data::v26_3::Item::from_name("stone").unwrap().id(),
             _ => ghast_data::v26_1::Item::from_name("stone").unwrap().id(),
         };
         ghast_inventory::Stack::new(i32::from(id), 32, 0)
@@ -1538,6 +1605,11 @@ mod placement_rollback {
     fn numbering_26_2() {
         numbering::<crate::version::V26_2>(GameVersion::V26_2);
     }
+    #[cfg(feature = "v26_3")]
+    #[test]
+    fn numbering_26_3() {
+        numbering::<crate::version::V26_3>(GameVersion::V26_3);
+    }
 }
 
 /// A right click whose ray starts inside the clicked block's outline (the eyes inside a block)
@@ -1561,6 +1633,10 @@ fn place_from_inside_a_block_writes_inside_block() {
             #[cfg(feature = "v26_2")]
             GameVersion::V26_2 => {
                 i32::from(ghast_data::v26_2::Item::from_name("stone").unwrap().id())
+            }
+            #[cfg(feature = "v26_3")]
+            GameVersion::V26_3 => {
+                i32::from(ghast_data::v26_3::Item::from_name("stone").unwrap().id())
             }
             _ => i32::from(ghast_data::v26_1::Item::from_name("stone").unwrap().id()),
         };

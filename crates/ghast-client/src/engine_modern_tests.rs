@@ -38,6 +38,22 @@ fn teleport_reply_matches_the_golden_order() {
     e.handle(Inbound::Teleport(tp));
     e.tick(&mut b, t0);
     let out = std::mem::take(e.outbound());
+    let want = Vec3::new(before.pos.x + 2.0, before.pos.y, before.pos.z - 1.0);
+    if GAME.caps().teleport_confirm_pose {
+        // 26.3: one accept_teleportation with the pose, no position_look after it.
+        assert_eq!(
+            out[0],
+            Outbound::TeleportConfirmPose {
+                id: 9,
+                pos: want,
+                yaw: before.yaw + 120.0,
+                pitch: -20.0,
+            }
+        );
+        assert!(matches!(out[1], Outbound::Move(_)), "{out:?}");
+        assert_eq!(out[2..], [Outbound::TickEnd]);
+        return;
+    }
     assert_eq!(out[0], Outbound::TeleportConfirm(9));
     match out[1] {
         Outbound::Move(MovePacket::PositionLook {
@@ -370,7 +386,9 @@ fn elytra_matches_the_oracle() {
                             body: body(&cb::SpawnEntity {
                                 entity_id: id,
                                 object_uuid: uuid::Uuid::from_u64_pair(0x6669_7265, id as u64),
-                                r#type: 53,
+                                r#type: i32::from(
+                                    data::entity_by_name("firework_rocket").unwrap().id,
+                                ),
                                 x: pos.x,
                                 y: pos.y,
                                 z: pos.z,
@@ -589,7 +607,10 @@ fn riptide_matches_the_oracle() {
             Outbound::Dig {
                 status: crate::common::DigStatus::ReleaseUseItem,
                 ..
-            } => serde_json::json!(["block_dig", 5]),
+            } => serde_json::json!([
+                "block_dig",
+                wire_row::dig_status_id(crate::common::DigStatus::ReleaseUseItem)
+            ]),
             Outbound::UseItem { off_hand, .. } => {
                 serde_json::json!(["use_item", i32::from(off_hand)])
             }
@@ -853,7 +874,9 @@ fn riptide_matches_the_oracle() {
                             body: body(&cb::SpawnEntity {
                                 entity_id: id,
                                 object_uuid: uuid::Uuid::from_u64_pair(0x6669_7265, id as u64),
-                                r#type: 53,
+                                r#type: i32::from(
+                                    data::entity_by_name("firework_rocket").unwrap().id,
+                                ),
                                 x: pos.x,
                                 y: pos.y,
                                 z: pos.z,
@@ -1825,6 +1848,18 @@ fn joins_match_the_oracle() {
         let bits = |p: Vec3| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
         Some(match *o {
             Outbound::TeleportConfirm(id) => serde_json::json!(["teleport_confirm", id]),
+            Outbound::TeleportConfirmPose {
+                id,
+                pos,
+                yaw,
+                pitch,
+            } => serde_json::json!([
+                "teleport_confirm",
+                id,
+                bits(pos),
+                yaw.to_bits(),
+                pitch.to_bits()
+            ]),
             Outbound::PlayerLoaded => serde_json::json!(["player_loaded"]),
             Outbound::ChatSessionUpdate => serde_json::json!(["chat_session_update"]),
             Outbound::TickEnd => serde_json::json!(["tick_end"]),
@@ -1879,6 +1914,14 @@ fn joins_match_the_oracle() {
         let og = &p["on_ground"];
         let hc = &p["horizontal_collision"];
         match p["name"].as_str().unwrap() {
+            // 26.3: the confirm carries the pose
+            "teleport_confirm" if p.get("pos").is_some() => serde_json::json!([
+                "teleport_confirm",
+                p["teleport_id"],
+                b(v3(&p["pos"])),
+                f32v(&p["yaw"]).to_bits(),
+                f32v(&p["pitch"]).to_bits()
+            ]),
             "teleport_confirm" => serde_json::json!(["teleport_confirm", p["teleport_id"]]),
             "position_look" => serde_json::json!([
                 "position_look",
