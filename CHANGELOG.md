@@ -6,6 +6,17 @@ Versioning: until 1.0, a **patch** release (0.y.Z) adds features and fixes witho
 public API; a **minor** release (0.Y.0) may break it and says how to migrate. 1.0 comes only when
 the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are met.
 
+## 0.5.1 — 2026-11-27
+
+Documentation only, no code change.
+
+### Fixed
+
+- The crate descriptions and summaries now list Minecraft 26.3: `ghast` and `ghast-client`
+  stopped at 26.2, `ghast-world` at 1.16.5, and the `ghast` README and crate docs still named
+  1.8.9 – 1.16.5 only. Notes that called the `v26_3` feature non-default are corrected (it is on
+  by default in every crate).
+
 ## 0.5.0 — 2026-11-27
 
 No breaking change: 0.5.0 marks Minecraft 26.3 joining the supported versions. Code written
