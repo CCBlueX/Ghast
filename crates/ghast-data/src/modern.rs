@@ -1,6 +1,6 @@
-//! Types shared by the modern versions (26.1, 26.2): block kinds and flags, collision voxel
-//! shapes and the packed per-state movement record. `v26_1` and `v26_2` re-export them, so
-//! code written for one works with the other.
+//! Types shared by the modern versions (26.1, 26.2, 26.3): block kinds and flags, collision
+//! voxel shapes and the packed per-state movement record. `v26_1`, `v26_2` and `v26_3`
+//! re-export them, so code written for one works with the others.
 
 use crate::common::{Aabb, EntityDimensions, VanillaEntitySize};
 
@@ -130,6 +130,8 @@ pub mod state_flags {
     pub const OFFSET: u16 = 1 << 11;
     /// `moving_piston`.
     pub const MOVING_PISTON: u16 = 1 << 12;
+    /// `isFaceSturdy(DOWN)` (oracle `side_solid_down`).
+    pub const STURDY_DOWN: u16 = 1 << 13;
 }
 
 impl StatePhys {

@@ -280,11 +280,12 @@ impl Pools {
     /// `generated/modern.rs`: the pools of every modern version generated into `self`.
     pub fn emit(&self) -> String {
         let mut out = header(
-            "Shape pools shared by the modern versions (26.1, 26.2): collision voxel shapes and crosshair shapes. Later versions append, so indices of earlier versions never move.",
+            "Shape pools shared by the modern versions (26.1, 26.2, 26.3): collision voxel shapes and crosshair shapes. Later versions append, so indices of earlier versions never move.",
             &[
                 ORACLE_VOXELS.to_owned(),
                 ORACLE_SELECTION.to_owned(),
                 "tests/golden/26.2/*".to_owned(),
+                "tests/golden/26.3/*".to_owned(),
             ],
         );
         out.push_str(
@@ -481,6 +482,7 @@ pub fn generate(
                 {
                     f |= 1 << 12;
                 }
+                f |= bit("side_solid_down", 1 << 13)?;
                 state_flags[id] = f;
                 state_fluid[id] = match &v["fluid"] {
                     Value::Null => 0,

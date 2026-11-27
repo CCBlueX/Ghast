@@ -21,6 +21,10 @@ use core::fmt;
 pub use g::blocks::Property;
 
 pub mod dig;
+
+/// Whether mining fatigue is `0.3^(amplifier + 1)` (26.3 and later) rather than the old
+/// four-entry table (read by `dig`).
+const FATIGUE_POWER: bool = false;
 pub mod entities;
 pub mod items;
 

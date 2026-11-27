@@ -31,6 +31,11 @@ pub use g::blocks::Property;
 #[allow(clippy::duplicate_mod)]
 #[path = "../v26_1/dig.rs"]
 pub mod dig;
+
+/// Whether mining fatigue is `0.3^(amplifier + 1)` (26.3 and later) rather than the old
+/// four-entry table (read by `dig`).
+const FATIGUE_POWER: bool = false;
+
 // The 26.1 source, compiled over the 26.2 tables.
 #[allow(clippy::duplicate_mod)]
 #[path = "../v26_1/entities.rs"]

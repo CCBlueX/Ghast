@@ -10,6 +10,23 @@
 
 use super::{BlockState, Item};
 
+/// Mining fatigue multiplier for amplifier `amp`: the version's rule ([`super::FATIGUE_POWER`]).
+/// Up to 26.2 a table (`0.3, 0.09, 0.0027, 8.1e-4`, the third entry being 0.3³/10); from 26.3
+/// `(float) Math.pow(0.3, amp + 1)`.
+#[inline]
+fn fatigue(amp: i32) -> f32 {
+    if super::FATIGUE_POWER {
+        0.3f64.powf(f64::from(amp.wrapping_add(1))) as f32
+    } else {
+        match amp {
+            0 => 0.3,
+            1 => 0.09,
+            2 => 0.0027,
+            _ => 8.1e-4,
+        }
+    }
+}
+
 /// The player's mining conditions (attribute values as the server sent them, effect amplifiers).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DigConditions {
@@ -59,12 +76,7 @@ pub fn destroy_speed(tool_speed: f32, c: &DigConditions) -> f32 {
         speed *= 1.0 + amp.wrapping_add(1) as f32 * 0.2;
     }
     if let Some(amp) = c.mining_fatigue {
-        speed *= match amp {
-            0 => 0.3,
-            1 => 0.09,
-            2 => 0.0027,
-            _ => 8.1e-4,
-        };
+        speed *= fatigue(amp);
     }
     speed *= c.block_break_speed as f32;
     if c.eye_in_water {

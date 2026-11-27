@@ -11,6 +11,7 @@ and tool speed multipliers.
 | `v1_16_5` | `v1_16_5` | 1.16.5 (protocol 754) | global palette id with properties |
 | `v26_1` | `v26_1` | 26.1 (protocol 775) | global palette with properties; movement facts from the jar |
 | `v26_2` | `v26_2` | 26.2 (protocol 776) | global palette with properties; movement facts from the jar |
+| `v26_3` | `v26_3` | 26.3 (protocol 777) | global palette with properties; movement facts from the jar |
 
 All version features (and `display-names`) are on by default; disable the ones you do not need.
 
@@ -130,3 +131,10 @@ spawns it, plus the metadata-dependent variants (`baby`, `wither`, `elder`, `siz
 (`V1_8_ENTITY_SIZE_FIXES`, `V1_16_5_ENTITY_SIZE_FIXES`) and checked against the dumps by codegen.
 Notable 1.8.9 client behaviour: baby zombies keep the adult box (`baby_server` is the server's size),
 a plain skeleton is 0.6 x 1.8, and the wither skeleton size arrives on the next client tick.
+
+## 26.3 (2026-11-27)
+
+`v26_3`: 1,286 blocks, 35,723 block states, 1,658 items, 161 entities. Shapes, physics
+properties and entity sizes come from the vanilla 26.3 jar through the oracle; all 35,723 state
+ids match Mojang's block report. 26.3 is the first version whose global block palette needs
+16 bits.

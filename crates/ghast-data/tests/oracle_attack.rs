@@ -1,6 +1,8 @@
 //! Attack attributes of held items against the jar (`tests/golden/<v>/item_attacks.jsonl.gz`):
 //! for every item of every legacy version, the player's attack damage / attack speed with the
 //! item in the main hand, bit for bit.
+// The legacy versions only (`ItemAttack`); empty with just modern versions on.
+#![cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
 #![allow(dead_code)] // helpers unused with some version features off
 
 use std::io::{BufRead, BufReader};

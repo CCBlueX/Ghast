@@ -16,6 +16,9 @@
 //! [`synthesise`] run on the 26.1 dumps reproduces minecraft-data's 26.1 block, item and entity
 //! layout exactly (`tests::synthesis_reproduces_26_1`), which is the check that the derivation
 //! from the dumps is right.
+//!
+//! The machinery is shared by every later version without minecraft-data (26.3:
+//! [`crate::v26_3`]): a [`Spec`] names the version, its dumps and its `NEW_*` tables.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -30,13 +33,54 @@ type R<T> = Result<T, String>;
 /// Oracle dumps of the 26.2 jar.
 pub const ORACLE_VOXELS: &str = "tests/golden/26.2/voxel_shapes.jsonl.gz";
 
+/// A version synthesised from its oracle dumps and minecraft-data `pc/26.1`.
+pub struct Spec {
+    /// Version label in headers and messages (`26.2`).
+    pub label: &'static str,
+    /// Generated module (`v26_2`).
+    pub module: &'static str,
+    /// Repo-relative voxel dump; the other dumps sit next to it.
+    pub voxels: &'static str,
+    /// The file holding the `NEW_*` tables, named in the generated headers.
+    pub source: &'static str,
+    /// Blocks not in `pc/26.1`, in groups (a later version lists the earlier ones' groups too).
+    pub new_blocks: &'static [&'static [NewBlock]],
+    /// Display names of non-block items not in `pc/26.1`.
+    pub new_items: &'static [&'static [(&'static str, &'static str)]],
+    /// Entities not in `pc/26.1`.
+    pub new_entities:
+        &'static [&'static [(&'static str, &'static str, &'static str, &'static str)]],
+}
+
+impl Spec {
+    fn new_block(&self, name: &str) -> Option<&'static NewBlock> {
+        self.new_blocks
+            .iter()
+            .flat_map(|g| g.iter())
+            .find(|n| n.name == name)
+    }
+}
+
+/// 26.2.
+pub const SPEC: Spec = Spec {
+    label: "26.2",
+    module: "v26_2",
+    voxels: ORACLE_VOXELS,
+    source: "codegen/data/src/v26_2.rs",
+    new_blocks: &[NEW_BLOCKS],
+    new_items: &[NEW_ITEMS],
+    new_entities: &[NEW_ENTITIES],
+};
+
 /// A block new in 26.2: its display name (`block.minecraft.<name>` of the 26.2 `en_us`) and
 /// the 26.1 block whose minecraft-data display fields (resistance, light, transparency,
-/// diggable) it shares, because its `Blocks` registration has the same properties.
+/// diggable) it shares, because its `Blocks` registration has the same properties; `strength`
+/// overrides the analogue's `(hardness, resistance)` where only the strength differs.
 pub struct NewBlock {
     pub name: &'static str,
     pub display_name: &'static str,
     pub like: &'static str,
+    pub strength: Option<(f64, f64)>,
 }
 
 /// Blocks new in 26.2. Cinnabar and sulfur, their polished / brick / chiseled forms and
@@ -96,11 +140,26 @@ pub const NEW_BLOCKS: &[NewBlock] = &[
     nb("sulfur_spike", "Sulfur Spike", "pointed_dripstone"),
 ];
 
-const fn nb(name: &'static str, display_name: &'static str, like: &'static str) -> NewBlock {
+pub const fn nb(name: &'static str, display_name: &'static str, like: &'static str) -> NewBlock {
     NewBlock {
         name,
         display_name,
         like,
+        strength: None,
+    }
+}
+
+/// A [`NewBlock`] whose `(hardness, resistance)` differ from its analogue's.
+pub const fn nbs(
+    name: &'static str,
+    display_name: &'static str,
+    like: &'static str,
+    hardness: f64,
+    resistance: f64,
+) -> NewBlock {
+    NewBlock {
+        strength: Some((hardness, resistance)),
+        ..nb(name, display_name, like)
     }
 }
 
@@ -119,7 +178,8 @@ pub const NEW_ENTITIES: &[(&str, &str, &str, &str)] =
 
 /// minecraft-data-shaped `blocks`, `items` and `entities` for the version whose oracle dumps sit
 /// next to `voxels`, display data from `md` (minecraft-data `pc/26.1`) and the `NEW_*` tables.
-pub fn synthesise(md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
+pub fn synthesise(spec: &Spec, md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
+    let label = spec.label;
     let md_blocks = by_name(&md.json("blocks")?)?;
     let md_items = by_name(&md.json("items")?)?;
     let md_entities = by_name(&md.json("entities")?)?;
@@ -135,7 +195,7 @@ pub fn synthesise(md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
                 let name = short(v["name"].as_str().ok_or("block name")?);
                 let first = v["first_state"].as_u64().ok_or("first_state")?;
                 let count = v["states"].as_u64().ok_or("states")?;
-                let mut b = display_of_block(&md_blocks, &name)?;
+                let mut b = display_of_block(spec, &md_blocks, &name)?;
                 b.insert("id".into(), json!(blocks.len()));
                 b.insert("name".into(), json!(name));
                 b.insert("minStateId".into(), json!(first));
@@ -170,6 +230,23 @@ pub fn synthesise(md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
             )
         })
         .collect();
+    // The jar's destroy time of every block (item dump) must equal the synthesised hardness:
+    // catches a wrong `NEW_BLOCKS` analogue or strength, and minecraft-data drift.
+    for v in item_lines
+        .iter()
+        .filter(|v| v["type"].as_str() == Some("block"))
+    {
+        let id = v["id"].as_u64().ok_or("block id")? as usize;
+        let jar = v["destroy_time"][0].as_f64().ok_or("destroy_time")?;
+        let b = blocks.get(id).ok_or("item dump block id out of range")?;
+        let ours = b.get("hardness").and_then(Value::as_f64).unwrap_or(-1.0);
+        if (ours as f32) != (jar as f32) {
+            return Err(format!(
+                "{label} block {}: hardness {ours}, jar destroy time {jar}",
+                b["name"]
+            ));
+        }
+    }
     let mut items = Vec::new();
     for v in item_lines
         .iter()
@@ -178,11 +255,16 @@ pub fn synthesise(md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
         let name = v["name"].as_str().ok_or("item name")?.to_owned();
         let display = match md_items.get(&name) {
             Some(m) => m["displayName"].clone(),
-            None => match NEW_ITEMS.iter().find(|(n, _)| *n == name) {
+            None => match spec
+                .new_items
+                .iter()
+                .flat_map(|g| g.iter())
+                .find(|(n, _)| *n == name)
+            {
                 Some((_, d)) => json!(d),
                 None => match v["block"].as_str().and_then(|b| block_names.get(b)) {
                     Some(d) => json!(d),
-                    None => return Err(format!("26.2 item {name}: no display name")),
+                    None => return Err(format!("{label} item {name}: no display name")),
                 },
             },
         };
@@ -217,10 +299,12 @@ pub fn synthesise(md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
                 }
             }
             None => {
-                let (_, d, t, c) = NEW_ENTITIES
+                let (_, d, t, c) = spec
+                    .new_entities
                     .iter()
+                    .flat_map(|g| g.iter())
                     .find(|x| x.0 == name)
-                    .ok_or_else(|| format!("26.2 entity {name}: no display data"))?;
+                    .ok_or_else(|| format!("{label} entity {name}: no display data"))?;
                 e.insert("displayName".into(), json!(d));
                 e.insert("type".into(), json!(t));
                 e.insert("category".into(), json!(c));
@@ -232,7 +316,7 @@ pub fn synthesise(md: &Paths, voxels: &Path) -> R<BTreeMap<String, Value>> {
     // --- collision shapes (cross-check only): pc/26.1's, new blocks with their analogue's ---
     let mut shapes = md.json("blockCollisionShapes")?;
     if let Some(m) = shapes["blocks"].as_object_mut() {
-        for n in NEW_BLOCKS {
+        for n in spec.new_blocks.iter().flat_map(|g| g.iter()) {
             if let Some(x) = m.get(n.like).cloned() {
                 m.insert(n.name.to_owned(), x);
             }
@@ -270,20 +354,23 @@ fn by_name(v: &Value) -> R<BTreeMap<String, Map<String, Value>>> {
 /// analogue's with the new name. Ids that point into other registries (drops, harvest tools)
 /// are left out: they are not used by the modern tables and would be 26.1 ids.
 fn display_of_block(
+    spec: &Spec,
     md: &BTreeMap<String, Map<String, Value>>,
     name: &str,
 ) -> R<Map<String, Value>> {
-    let (src, display) = match md.get(name) {
+    let (src, new) = match md.get(name) {
         Some(m) => (m, None),
         None => {
-            let n = NEW_BLOCKS
-                .iter()
-                .find(|n| n.name == name)
-                .ok_or_else(|| format!("26.2 block {name}: neither in pc/26.1 nor NEW_BLOCKS"))?;
+            let n = spec.new_block(name).ok_or_else(|| {
+                format!(
+                    "{} block {name}: neither in pc/26.1 nor NEW_BLOCKS",
+                    spec.label
+                )
+            })?;
             let like = md
                 .get(n.like)
                 .ok_or_else(|| format!("{name}: analogue {} not in pc/26.1", n.like))?;
-            (like, Some(n.display_name))
+            (like, Some(n))
         }
     };
     let mut out = Map::new();
@@ -303,8 +390,12 @@ fn display_of_block(
             out.insert(k.into(), x.clone());
         }
     }
-    if let Some(d) = display {
-        out.insert("displayName".into(), json!(d));
+    if let Some(n) = new {
+        out.insert("displayName".into(), json!(n.display_name));
+        if let Some((h, r)) = n.strength {
+            out.insert("hardness".into(), json!(h));
+            out.insert("resistance".into(), json!(r));
+        }
     }
     Ok(out)
 }
@@ -368,16 +459,17 @@ fn layout(states: &[String]) -> R<Vec<Value>> {
         .collect())
 }
 
-/// Generates `generated/v26_2/` with the 26.1 generator from the synthesised inputs: the
-/// tables have the 26.1 layout, the emitted paths and headers name 26.2.
+/// Generates `generated/<spec.module>/` with the 26.1 generator from the synthesised inputs:
+/// the tables have the 26.1 layout, the emitted paths and headers name `spec`'s version.
 pub fn generate(
+    spec: &Spec,
     md: Paths,
     root: &Path,
     notes: &mut Vec<String>,
     pools: &mut crate::v26_1::Pools,
 ) -> R<Vec<(String, String)>> {
-    let voxels = root.join(ORACLE_VOXELS);
-    let synth = synthesise(&md, &voxels)?;
+    let voxels = root.join(spec.voxels);
+    let synth = synthesise(spec, &md, &voxels)?;
     let names = |kind: &str| -> Vec<(String, String)> {
         synth[kind]
             .as_array()
@@ -398,16 +490,22 @@ pub fn generate(
     let p = md.with_overrides(synth);
     let mut own = Vec::new();
     let files = crate::v26_1::generate(&p, &voxels, &mut own, pools)?;
-    notes.extend(own.into_iter().map(|n| format!("[26.2] {n}")));
+    notes.extend(own.into_iter().map(|n| format!("[{}] {n}", spec.label)));
+    let (blocks_rs, items_rs) = (
+        format!("{}/blocks.rs", spec.module),
+        format!("{}/items.rs", spec.module),
+    );
     files
         .into_iter()
         .map(|(path, text)| {
-            let path = path.replacen("v26_1/", "v26_2/", 1);
-            let text = retarget(&text);
-            let text = match path.as_str() {
-                "v26_2/blocks.rs" => pointer_free(&text, "BlockData", "BLOCK", &block_names)?,
-                "v26_2/items.rs" => pointer_free(&text, "ItemData", "ITEM", &item_names)?,
-                _ => text,
+            let path = path.replacen("v26_1/", &format!("{}/", spec.module), 1);
+            let text = retarget(spec, &text);
+            let text = if path == blocks_rs {
+                pointer_free(&text, "BlockData", "BLOCK", &block_names)?
+            } else if path == items_rs {
+                pointer_free(&text, "ItemData", "ITEM", &item_names)?
+            } else {
+                text
             };
             Ok((path, text))
         })
@@ -481,32 +579,35 @@ fn pointer_free(text: &str, row: &str, prefix: &str, names: &[(String, String)])
     Ok(out)
 }
 
-/// Rewrites a 26.1 generated file for 26.2: module paths, version labels in the header, and
-/// the provenance of the synthesised minecraft-data files.
-fn retarget(text: &str) -> String {
+/// Rewrites a 26.1 generated file for `spec`'s version: module paths, version labels in the
+/// header, and the provenance of the synthesised minecraft-data files.
+fn retarget(spec: &Spec, text: &str) -> String {
+    let (v, src, module) = (spec.label, spec.source, spec.module);
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         if line.starts_with("//") {
             let l = line
                 .replace(
                     "pc/26.1/blocks.json",
-                    "tests/golden/26.2 dumps + pc/26.1/blocks.json display fields (codegen/data/src/v26_2.rs)",
+                    &format!("tests/golden/{v} dumps + pc/26.1/blocks.json display fields ({src})"),
                 )
                 .replace(
                     "pc/26.1/entities.json",
-                    "tests/golden/26.2 dumps + pc/26.1/entities.json display fields (codegen/data/src/v26_2.rs)",
+                    &format!(
+                        "tests/golden/{v} dumps + pc/26.1/entities.json display fields ({src})"
+                    ),
                 )
                 .replace(
                     "26.1/items.json",
-                    "26.1/items.json display names (codegen/data/src/v26_2.rs)",
+                    &format!("26.1/items.json display names ({src})"),
                 )
-                .replace("tests/golden/26.1/", "tests/golden/26.2/")
-                .replace("Minecraft 26.1 ", "Minecraft 26.2 ")
-                .replace("Generated 26.1 ", "Generated 26.2 ")
-                .replace("//! 26.1 ", "//! 26.2 ");
+                .replace("tests/golden/26.1/", &format!("tests/golden/{v}/"))
+                .replace("Minecraft 26.1 ", &format!("Minecraft {v} "))
+                .replace("Generated 26.1 ", &format!("Generated {v} "))
+                .replace("//! 26.1 ", &format!("//! {v} "));
             out.push_str(&l);
         } else {
-            out.push_str(&line.replace("crate::v26_1::", "crate::v26_2::"));
+            out.push_str(&line.replace("crate::v26_1::", &format!("crate::{module}::")));
         }
     }
     out
@@ -526,7 +627,7 @@ mod tests {
             eprintln!("skipped: no minecraft-data cache");
             return;
         };
-        let synth = synthesise(&md, &root.join(crate::v26_1::ORACLE_VOXELS)).unwrap();
+        let synth = synthesise(&SPEC, &md, &root.join(crate::v26_1::ORACLE_VOXELS)).unwrap();
         let blocks = crate::model::blocks(&synth["blocks"]).unwrap();
         let want = crate::model::blocks(&md.json("blocks").unwrap()).unwrap();
         assert_eq!(blocks.len(), want.len());
