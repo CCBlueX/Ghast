@@ -12,11 +12,12 @@ vanilla's constant 65536-entry sine table, built once).
 | `v1_16_5` | 1.16.5 (protocol 754; also 1.16.2 – 1.16.4) | bit-exact against the vanilla oracle (see below; 1.16.2 – 1.16.4: the same records on their jars) |
 | `modern` with `V26_1` (feature `v26_1`, default) | 26.1 (protocol 775) | bit-exact against the vanilla oracle (see "Modern core") |
 | `modern` with `V26_2` (feature `v26_2`, default) | 26.2 (protocol 776) | bit-exact against the vanilla oracle (see "26.2") |
+| `modern` with `V26_3` (feature `v26_3`, default) | 26.3 (protocol 777) | bit-exact against the vanilla oracle (see "26.3") |
 
-Each version module has a cargo feature of the same name (`v1_8`, `v1_12`, `v1_16_5`, `v26_1`, `v26_2`;
-all on by default) that also selects its `ghast-data` tables; any subset builds, so a client for
+Each version module has a cargo feature of the same name (`v1_8`, `v1_12`, `v1_16_5`, `v26_1`, `v26_2`,
+`v26_3`; all on by default) that also selects its `ghast-data` tables; any subset builds, so a client for
 one version can turn the others off (`default-features = false, features = ["v26_1"]`). `pick`
-needs `v1_16_5`, `v26_1` or `v26_2`.
+needs `v1_16_5`, `v26_1`, `v26_2` or `v26_3`.
 
 ## Use
 
@@ -168,13 +169,15 @@ World border: `BorderState` (the client's lerping border, ticked after the entit
 
 Boats: `Boat` + `tick_boat` (module docs of `modern::Boat` give the tick order and what the client
 feeds and sends: `set_passengers` -> `Boat::board`, `move_vehicle` -> `Boat::server_move`, the boat's
-entity colliders). Not modelled there: bubble columns under a boat (server-driven), boats the player
-does not control, two passengers.
+entity colliders). Bubble columns: a boat in a column is pushed client-side (modelled); on top of
+one the server drives it (26.1 / 26.2: it moves the boat; 26.3: entity events 71 / 72 ->
+`Boat::bubble_column_event`). Both are covered only by the cached `boats-bubble` oracle fuzz (no
+golden file). Not modelled there: boats the player does not control, two passengers.
 
 Minecarts (vehicles the server moves): `Seat` + `tick_passenger` (the vehicle's position after its
 own client tick comes from the entity tracker).
 
-Pistons (`modern::piston::{v26_1, v26_2}`): `Pistons::block_event` runs the client's piston on a
+Pistons (`modern::piston::{v26_1, v26_2, v26_3}`): `Pistons::block_event` runs the client's piston on a
 block-event packet (`PistonBaseBlock.triggerEvent`: `PistonStructureResolver`, moving-piston blocks
 in the level's ticker order, a block entity replacing a live one at the same position taking over
 its slot, the client's shape updates of the writes); `tick_player_among_pistons` is the player's
@@ -227,7 +230,21 @@ the 26.1 tables by state name, the measurement that put 26.2 into the 26.1 famil
 Instructions per plain tick (hardware counter, 40,000 ticks, memory world; walk / busy / swim):
 26.1 41,751 / 45,590 / 30,287; 26.2 41,824 / 45,639 / 30,289.
 
-## Crosshair pick (`pick`: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2)
+## 26.3 (`V26_3`)
+
+`V26_3` is the 26.2 row over the 26.3 tables plus the rule items marked 26.3 on `Rules`: the
+teleport confirm carries the pose and no position packet follows; the movement packet is sent
+after the other entities and moving blocks ticked; the liquid scan uses a closed interval; a
+landing bounces only above gravity; eyes-in-fluid uses the camera height; signs block fluid
+flow and no longer block motion; bounce is a block property (the shelf mushroom bounces, the
+straw bed does not); no glide start in lava.
+
+Verification (2026-11-27): `tests/golden_26_3.rs` replays every committed 26.3 movement golden
+at 0 diffs, and the large-fuzz test over `oracle/cache/26.3/` is 0 diffs over 17.2 M ticks
+(182,000 cases: plain + item use, edges, extras, restitution, teleports, elytra incl. lava,
+riptide, entities, nether, world border, boats incl. bubble columns, minecarts, pistons).
+
+## Crosshair pick (`pick`: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2, 26.3)
 
 1.8.9 / 1.12.2 (`pick::v1_8`, `pick::v1_12`, shared `pick::legacy`): `eye_position`, `look_vector`
 (1.8: pass the **head** yaw; 1.12: the body yaw), `pick(world, eye, look, reach)` (block or the

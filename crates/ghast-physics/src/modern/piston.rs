@@ -1,4 +1,4 @@
-//! Pistons on the modern client (26.1, 26.2): the blocks a piston moves, their collision shapes
+//! Pistons on the modern client (26.1 – 26.3): the blocks a piston moves, their collision shapes
 //! while they travel, and how they move the player.
 //!
 //! The client runs the piston itself on a block-event packet (`PistonBaseBlock.triggerEvent` of
@@ -19,7 +19,7 @@
 //! neighbour updater) are run for the blocks whose `updateShape` leaves the state as it is;
 //! blocks the model does not cover are reported by `Pistons::take_unmodelled`.
 //!
-//! One module per rule set ([`v26_1`], [`v26_2`]); world changes are returned as `Edits` (apply
+//! One module per rule set ([`v26_1`], [`v26_2`], `v26_3`); world changes are returned as `Edits` (apply
 //! them in order).
 
 /// A direction id (`Direction.get3DDataValue`): 0 down, 1 up, 2 north, 3 south, 4 west, 5 east.
@@ -204,6 +204,10 @@ pub mod v26_1 {
     static UPDATE: &[u8] = &super::super::piston_facts::UPDATE_26_1;
     static TAGS: &[u8] = &super::super::piston_facts::TAGS_26_1;
     static ENTITIES: &[(&str, f32, u8)] = &super::super::piston_facts::ENTITIES_26_1;
+    #[cfg(test)]
+    const GOLDEN: &str = "26.1";
+    #[cfg(test)]
+    const PISTON_CODES: [u8; 5] = [0, 1, 2, 3, 4];
     include!("piston_body.rs");
 }
 
@@ -216,6 +220,27 @@ pub mod v26_2 {
     static UPDATE: &[u8] = &super::super::piston_facts::UPDATE_26_2;
     static TAGS: &[u8] = &super::super::piston_facts::TAGS_26_2;
     static ENTITIES: &[(&str, f32, u8)] = &super::super::piston_facts::ENTITIES_26_2;
+    #[cfg(test)]
+    const GOLDEN: &str = "26.2";
+    #[cfg(test)]
+    const PISTON_CODES: [u8; 5] = [0, 1, 2, 3, 4];
+    include!("piston_body.rs");
+}
+
+/// 26.3 (the 26.1 piston rules over the 26.3 tables; see [`super::V26_3`]).
+#[cfg(feature = "v26_3")]
+pub mod v26_3 {
+    use super::super::V26_3 as R;
+    use ghast_data::v26_3 as ver;
+    static FACTS: &[u8] = &super::super::piston_facts::FACTS_26_3;
+    static UPDATE: &[u8] = &super::super::piston_facts::UPDATE_26_3;
+    static TAGS: &[u8] = &super::super::piston_facts::TAGS_26_3;
+    static ENTITIES: &[(&str, f32, u8)] = &super::super::piston_facts::ENTITIES_26_3;
+    #[cfg(test)]
+    const GOLDEN: &str = "26.3";
+    /// The dump's push reaction (26.3 enum order) in the tables' order.
+    #[cfg(test)]
+    const PISTON_CODES: [u8; 5] = [0, 4, 1, 2, 3];
     include!("piston_body.rs");
 }
 

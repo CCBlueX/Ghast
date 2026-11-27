@@ -141,8 +141,21 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
                     } else {
                         &mut out.lava
                     };
-                    if x == block_xz[0] && z == block_xz[1] && eye_y >= bottom && eye_y <= top {
-                        t.eyes_inside = true;
+                    if x == block_xz[0] && z == block_xz[1] && eye_y >= bottom {
+                        // 26.3 `FluidState.getHeightForCamera`: a source under a block whose
+                        // bottom face is sturdy is full height for the eyes.
+                        let eye_top = if R::EYE_CAMERA_HEIGHT
+                            && amount(f) == 8
+                            && f & 16 == 0
+                            && R::sturdy_down(self.state(x, y + 1, z))
+                        {
+                            bottom + 1.0
+                        } else {
+                            top
+                        };
+                        if eye_y <= eye_top {
+                            t.eyes_inside = true;
+                        }
                     }
                     t.height = super::math::java_max(top - entity_y, t.height);
                     if !ignore_current {
@@ -191,7 +204,11 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
             let mut nh = if kind(n) == 0 { 0.0 } else { own_height(n) };
             let mut dist = 0.0f32;
             if nh == 0.0 {
-                if np.flags() & sf::BLOCKS_MOTION == 0 {
+                // 26.3: the `blocks_fluid_flow` tag (`blocks_motion` + `all_signs`).
+                let blocks = np.flags() & sf::BLOCKS_MOTION != 0
+                    || R::FLOW_BLOCKED_BY_SIGNS
+                        && R::block_name(self.state(nx, y, nz)).ends_with("_sign");
+                if !blocks {
                     let below = self.fluid(nx, y - 1, nz);
                     if affects(below) {
                         nh = if kind(below) == 0 {
@@ -239,11 +256,19 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> World<'_, R, W, E> {
         p.flags() & (sf::STURDY_NORTH << side) != 0
     }
 
-    /// `containsAnyLiquid(box)`.
+    /// `containsAnyLiquid(box)`: the cells `floor(min)..ceil(max)`, or from 26.3 on
+    /// ([`Rules::LIQUID_SCAN_CLOSED`]) the closed range `floor(min)..=floor(max)`.
     pub(crate) fn contains_any_liquid(&self, b: &Aabb) -> bool {
-        let (x0, x1) = (floor(b.min_x), ceil(b.max_x));
-        let (y0, y1) = (floor(b.min_y), ceil(b.max_y));
-        let (z0, z1) = (floor(b.min_z), ceil(b.max_z));
+        let hi = |v: f64| {
+            if R::LIQUID_SCAN_CLOSED {
+                floor(v) + 1
+            } else {
+                ceil(v)
+            }
+        };
+        let (x0, x1) = (floor(b.min_x), hi(b.max_x));
+        let (y0, y1) = (floor(b.min_y), hi(b.max_y));
+        let (z0, z1) = (floor(b.min_z), hi(b.max_z));
         for x in x0..x1 {
             for y in y0..y1 {
                 for z in z0..z1 {

@@ -1203,7 +1203,12 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
             self.p.set_pos(x, y, z);
         }
         self.update_pose();
-        // LocalPlayer.tick: player input, then position.
+        if R::SEND_AFTER_ENTITIES && E::MOVING {
+            // 26.3 among moving blocks: `sendChanges` runs after the pistons moved the player
+            // (`send_changes`, called by the piston module).
+            return;
+        }
+        // LocalPlayer.tick (26.3: sendChanges): player input, then position.
         if self.p.input.keys != self.p.sent.input {
             out.push(Packet::PlayerInput(self.p.input.keys));
             self.p.sent.input = self.p.input.keys;
@@ -1361,7 +1366,9 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
             was_auto_jump = true;
             p.input.keys.jump = true;
         }
-        if !p.no_physics {
+        // 26.3: no push-out for a passenger (`!isPassenger()`).
+        if !p.no_physics && !(R::SEND_AFTER_ENTITIES && self.riding()) {
+            let p = &mut *self.p;
             let r = f64::from(p.dims.width) * 0.35;
             let (x, z) = (p.pos[0], p.pos[2]);
             // The four probes mostly test the same few columns and the box does not move in
@@ -1460,7 +1467,8 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
     }
 
     /// The condition of `Player.tryToStartFallFlying`: not gliding, `canGlide` (not flying, not on
-    /// the ground, not riding, no levitation, a usable glider) and not in water.
+    /// the ground, not riding, no levitation, a usable glider) and not in water (26.3: in no
+    /// liquid).
     fn can_start_fall_flying(&self) -> bool {
         let p = &self.p;
         (E::ON && self.x.glider)
@@ -1469,6 +1477,7 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
             && !p.on_ground
             && p.effects.levitation.is_none()
             && !p.touching_water
+            && !(R::GLIDE_START_NOT_IN_LAVA && p.in_lava())
             && !self.riding()
     }
 
@@ -2203,10 +2212,13 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
             // getEffectiveGravity: a boat's default gravity, the player's with slow falling.
             let g = if E::VEHICLE { 0.04 } else { self.gravity() };
             if self.p.vertical_collision_below {
-                r = if -c.y >= g
-                    && !suppress
-                    && R::phys(effect).kind() != BlockKind::HoneyBlock as u8
-                {
+                // 26.3 bounces only above the gravity (`-y > g`), 26.2 from it on.
+                let fast = if R::BOUNCE_ABOVE_GRAVITY {
+                    -c.y > g
+                } else {
+                    -c.y >= g
+                };
+                r = if fast && !suppress && R::phys(effect).kind() != BlockKind::HoneyBlock as u8 {
                     java_max(r, f64::from(self.block_bounciness(effect)))
                 } else {
                     0.0
@@ -2229,13 +2241,7 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
     /// 26.2 `Entity.getBlockBounciness`: the block's bounce restitution (slime blocks 1, beds
     /// 0.75), times 0.8 for an entity that is not living (a boat).
     fn block_bounciness(&self, s: R::State) -> f32 {
-        let b = if R::phys(s).kind() == BlockKind::SlimeBlock as u8 {
-            1.0f32
-        } else if R::block_flags(s) & bf::BED != 0 {
-            0.75f32
-        } else {
-            0.0
-        };
+        let b = R::bounce_restitution(s);
         if E::VEHICLE { b * 0.8f32 } else { b }
     }
 
@@ -3007,46 +3013,62 @@ impl<R: Rules, W: BlockView<State = R::State>, E: Extra> Ctx<'_, '_, R, W, E> {
 
     /// `LocalPlayer.sendPosition` (with `sendIsSprintingIfNeeded`).
     fn send_position(&mut self, out: &mut Packets) {
-        let p = &mut *self.p;
-        if p.sprinting != p.sent.sprinting {
-            out.push(if p.sprinting {
-                Packet::StartSprinting
-            } else {
-                Packet::StopSprinting
-            });
-            p.sent.sprinting = p.sprinting;
-        }
-        let [x, y, z] = p.pos;
-        let dx = x - p.sent.pos[0];
-        let dy = y - p.sent.pos[1];
-        let dz = z - p.sent.pos[2];
-        let dyaw = f64::from(p.yaw) - f64::from(p.sent.yaw);
-        let dpitch = f64::from(p.pitch) - f64::from(p.sent.pitch);
-        p.sent.position_reminder += 1;
-        let moved = dx * dx + dy * dy + dz * dz > R::POSITION_THRESHOLD_SQ
-            || p.sent.position_reminder >= R::POSITION_REMINDER;
-        let rot = dyaw != 0.0 || dpitch != 0.0;
-        let (og, hc) = (p.on_ground, p.horizontal_collision);
-        if moved || rot || p.sent.on_ground != og || p.sent.horizontal_collision != hc {
-            out.push(Packet::Move {
-                pos: moved.then_some(p.pos),
-                look: rot.then_some((p.yaw, p.pitch)),
-                on_ground: og,
-                horizontal_collision: hc,
-            });
-        }
-        if moved {
-            p.sent.pos = p.pos;
-            p.sent.position_reminder = 0;
-        }
-        if rot {
-            p.sent.yaw = p.yaw;
-            p.sent.pitch = p.pitch;
-        }
-        p.sent.on_ground = og;
-        p.sent.horizontal_collision = hc;
-        p.auto_jump_enabled = p.options.auto_jump;
+        send_position::<R>(self.p, out);
     }
+}
+
+/// 26.3 `LocalPlayer.sendChanges` of a player that is no passenger: the input packet when the
+/// keys changed, then `sendPosition`. The piston module calls it after the moving blocks ticked
+/// ([`Rules::SEND_AFTER_ENTITIES`]).
+pub(crate) fn send_changes<R: Rules>(p: &mut PlayerState, out: &mut Packets) {
+    if p.input.keys != p.sent.input {
+        out.push(Packet::PlayerInput(p.input.keys));
+        p.sent.input = p.input.keys;
+    }
+    send_position::<R>(p, out);
+}
+
+/// `LocalPlayer.sendPosition` (with `sendIsSprintingIfNeeded`).
+#[inline(always)]
+fn send_position<R: Rules>(p: &mut PlayerState, out: &mut Packets) {
+    if p.sprinting != p.sent.sprinting {
+        out.push(if p.sprinting {
+            Packet::StartSprinting
+        } else {
+            Packet::StopSprinting
+        });
+        p.sent.sprinting = p.sprinting;
+    }
+    let [x, y, z] = p.pos;
+    let dx = x - p.sent.pos[0];
+    let dy = y - p.sent.pos[1];
+    let dz = z - p.sent.pos[2];
+    let dyaw = f64::from(p.yaw) - f64::from(p.sent.yaw);
+    let dpitch = f64::from(p.pitch) - f64::from(p.sent.pitch);
+    p.sent.position_reminder += 1;
+    let moved = dx * dx + dy * dy + dz * dz > R::POSITION_THRESHOLD_SQ
+        || p.sent.position_reminder >= R::POSITION_REMINDER;
+    let rot = dyaw != 0.0 || dpitch != 0.0;
+    let (og, hc) = (p.on_ground, p.horizontal_collision);
+    if moved || rot || p.sent.on_ground != og || p.sent.horizontal_collision != hc {
+        out.push(Packet::Move {
+            pos: moved.then_some(p.pos),
+            look: rot.then_some((p.yaw, p.pitch)),
+            on_ground: og,
+            horizontal_collision: hc,
+        });
+    }
+    if moved {
+        p.sent.pos = p.pos;
+        p.sent.position_reminder = 0;
+    }
+    if rot {
+        p.sent.yaw = p.yaw;
+        p.sent.pitch = p.pitch;
+    }
+    p.sent.on_ground = og;
+    p.sent.horizontal_collision = hc;
+    p.auto_jump_enabled = p.options.auto_jump;
 }
 
 /// Answers of the push-out column test within one tick.

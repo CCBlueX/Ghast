@@ -1,5 +1,5 @@
 //! Large-fuzz replay: every `*.jsonl.gz` in `oracle/cache/1.8.9/fuzz/`, `oracle/cache/1.8.9/fuzz-edges/`, `oracle/cache/1.8.9/fuzz-void/`, `oracle/cache/1.8.9/fuzz-boats/`, `oracle/cache/1.8.9/fuzz-minecarts/`, `oracle/cache/1.8.9/fuzz-pistons/`,
-//! `oracle/cache/1.16.5/fuzz{,-edges,-extras,-entities,-nether,-riptide,-elytra,-boats,-minecarts,-pistons}/`, `oracle/cache/1.12.2/fuzz{,-edges,-extras,-entities,-elytra,-boats,-minecarts,-pistons}/`, the 26.1 and 26.2 directories (or the file / directory in `GHAST_FUZZ`) produced by
+//! `oracle/cache/1.16.5/fuzz{,-edges,-extras,-entities,-nether,-riptide,-elytra,-boats,-minecarts,-pistons}/`, `oracle/cache/1.12.2/fuzz{,-edges,-extras,-entities,-elytra,-boats,-minecarts,-pistons}/`, the 26.1, 26.2 and 26.3 directories (or the file / directory in `GHAST_FUZZ`) produced by
 //! `oracle/run.sh fuzz`, compared bit for bit. The version is taken from the path.
 //!
 //! Needs the git-ignored oracle cache, so it is behind the `oracle-cache` feature:
@@ -74,6 +74,19 @@ fn inputs() -> Vec<PathBuf> {
             repo_root().join("oracle/cache/26.2/fuzz-boats"),
             repo_root().join("oracle/cache/26.2/fuzz-minecarts"),
             repo_root().join("oracle/cache/26.2/fuzz-pistons"),
+            repo_root().join("oracle/cache/26.3/fuzz"),
+            repo_root().join("oracle/cache/26.3/fuzz-edges"),
+            repo_root().join("oracle/cache/26.3/fuzz-extras"),
+            repo_root().join("oracle/cache/26.3/fuzz-restitution"),
+            repo_root().join("oracle/cache/26.3/fuzz-teleports"),
+            repo_root().join("oracle/cache/26.3/fuzz-elytra"),
+            repo_root().join("oracle/cache/26.3/fuzz-riptide"),
+            repo_root().join("oracle/cache/26.3/fuzz-entities"),
+            repo_root().join("oracle/cache/26.3/fuzz-nether"),
+            repo_root().join("oracle/cache/26.3/fuzz-border"),
+            repo_root().join("oracle/cache/26.3/fuzz-boats"),
+            repo_root().join("oracle/cache/26.3/fuzz-minecarts"),
+            repo_root().join("oracle/cache/26.3/fuzz-pistons"),
         ],
     };
     let mut files = Vec::new();
@@ -112,6 +125,25 @@ fn row_path(path: &std::path::Path) -> String {
 
 fn replay_any(path: &std::path::Path) -> Summary {
     let name = row_path(path);
+    #[cfg(all(feature = "v26_1", feature = "v26_3"))]
+    if name.contains("fuzz-pistons") && name.contains("26.3") {
+        let p = common::pistons26::replay_file_26_3(path);
+        eprintln!(
+            "{}: {} cut at another entity, {} with a push",
+            path.file_name().unwrap().to_string_lossy(),
+            p.cut,
+            p.pushed
+        );
+        return Summary {
+            cases: p.cases,
+            ticks: p.ticks,
+            failures: p.failures,
+        };
+    }
+    #[cfg(all(feature = "v26_1", feature = "v26_3"))]
+    if name.contains("26.3") {
+        return common::v261::replay_file_with::<ghast_physics::modern::V26_3>(path);
+    }
     #[cfg(feature = "v26_1")]
     if name.contains("fuzz-pistons") && (name.contains("26.1") || name.contains("26.2")) {
         #[cfg(feature = "v26_2")]
@@ -151,7 +183,7 @@ fn replay_any(path: &std::path::Path) -> Summary {
         return common::v112::replay_file(path);
     }
     #[cfg(feature = "v1_8")]
-    if !["26.1", "26.2", "1.16.5", "1.12.2"]
+    if !["26.1", "26.2", "26.3", "1.16.5", "1.12.2"]
         .iter()
         .any(|v| name.contains(v))
     {

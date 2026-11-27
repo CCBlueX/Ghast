@@ -27,7 +27,12 @@
 //! boxes are a full cube here; moving pistons have no outline here).
 
 #![cfg_attr(
-    not(any(feature = "v1_16_5", feature = "v26_1", feature = "v26_2")),
+    not(any(
+        feature = "v1_16_5",
+        feature = "v26_1",
+        feature = "v26_2",
+        feature = "v26_3"
+    )),
     allow(dead_code, unused_imports)
 )]
 
@@ -65,6 +70,19 @@ pub mod v26_2 {
     //! `tests/golden/26.2/raytrace.jsonl.gz`.
 
     use ghast_data::v26_2 as ver;
+    include!("modern_body.rs");
+}
+#[cfg(feature = "v26_3")]
+pub mod v26_3 {
+    //! The 26.3 crosshair block pick (vanilla `LocalPlayer.raycastHitResult`, which `Minecraft.pick`
+    //! stores as the crosshair target), without entities.
+    //!
+    //! The block ray runs to `max(block_range, entity_range)` (the `block_interaction_range` and
+    //! `entity_interaction_range` attribute values); a block hit farther than `block_range` (or the
+    //! miss at the ray's end beyond it) becomes a miss at that point. Verified against the oracle:
+    //! `tests/golden/26.3/raytrace.jsonl.gz`.
+
+    use ghast_data::v26_3 as ver;
     include!("modern_body.rs");
 }
 

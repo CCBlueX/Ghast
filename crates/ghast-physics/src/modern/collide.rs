@@ -1255,8 +1255,13 @@ fn collide_among_entities<R: Rules, W: BlockView<State = R::State>, E: Extra>(
     ctx: &ShapeCtx,
 ) -> V3 {
     let area = expand_towards(bb, movement);
+    let query = if R::ENTITY_QUERY_UP_STEP {
+        expand_towards(&area, V3::new(0.0, f64::from(step), 0.0))
+    } else {
+        area
+    };
     let ents: Vec<Aabb> = world
-        .entity_colliders(&area)
+        .entity_colliders(&query)
         .filter(|e| !entity_shape_empty(e))
         .collect();
     let mut colliders = Colliders::new();

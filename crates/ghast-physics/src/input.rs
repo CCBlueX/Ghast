@@ -234,6 +234,12 @@ impl Packets {
         &self.buf[..self.len]
     }
 
+    /// The packets in send order, mutable (a later step of the same tick amends one).
+    #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+    pub(crate) fn as_mut_slice(&mut self) -> &mut [Packet] {
+        &mut self.buf[..self.len]
+    }
+
     /// Number of packets.
     #[must_use]
     pub fn len(&self) -> usize {

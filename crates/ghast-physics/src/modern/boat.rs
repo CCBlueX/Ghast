@@ -176,6 +176,20 @@ impl Boat {
         self.e.pitch
     }
 
+    /// 26.3's bubble column entity event for the boat the player controls (event 71: a
+    /// downward column, 72: an upward one; `AbstractBoat.handleBubbleColumnEffect`, run where
+    /// the client simulates the boat): 0.7 blocks per tick down added, or the vertical motion set
+    /// to 0.6. Earlier versions have no such event (the server moved the boat). Covered by the
+    /// cached `boats-bubble` oracle fuzz only (no golden file).
+    pub fn bubble_column_event(&mut self, drag_down: bool) {
+        let [x, y, z] = self.e.vel;
+        self.e.vel = if drag_down {
+            [x + 0.0, y + -0.7, z + 0.0]
+        } else {
+            [x, 0.6, z]
+        };
+    }
+
     /// Motion.
     #[must_use]
     pub fn vel(&self) -> [f64; 3] {
@@ -368,6 +382,11 @@ pub fn tick_boat<R: Rules, W: BlockView<State = R::State>>(
     x.fall_flying = g.fall_flying;
     x.auto_spin_ticks = g.auto_spin_ticks;
     position_rider(boat, p);
+    if R::SEND_AFTER_ENTITIES {
+        // 26.3 sendChanges runs after the entities ticked: the rotation it sends is the one
+        // positionRider left.
+        retarget_look(out, (p.yaw, p.pitch));
+    }
     // LivingEntity.rideTick
     p.fall_distance = 0.0;
     // LocalPlayer.rideTick: the boat paddles with these keys in its next tick.
@@ -461,6 +480,27 @@ pub fn tick_passenger<R: Rules, W: BlockView<State = R::State>>(
     let y = seat.pos[1] + seat.height;
     p.set_pos(seat.pos[0], y - attach, seat.pos[2]);
     p.fall_distance = 0.0;
+}
+
+/// The passenger's rotation packet of this tick (the last rotation-only move) with `look`.
+#[cold]
+fn retarget_look(out: &mut Packets, look: (f32, f32)) {
+    if let Some(Packet::Move {
+        pos: None,
+        look: l @ Some(_),
+        ..
+    }) = out.as_mut_slice().iter_mut().rev().find(|p| {
+        matches!(
+            p,
+            Packet::Move {
+                pos: None,
+                look: Some(_),
+                ..
+            }
+        )
+    }) {
+        *l = Some(look);
+    }
 }
 
 /// `Mth.wrapDegrees(float)`.

@@ -44,6 +44,9 @@ impl common::v261::Row for V26_2On261 {
     fn empty_world() -> ghast_physics::modern::ModernMemoryWorld<Self::State> {
         ghast_physics::modern::memory_world_26_1()
     }
+    fn state_name(raw: u16) -> Option<String> {
+        ghast_data::v26_1::BlockState::from_id(raw).map(|s| s.to_string())
+    }
 }
 
 /// A 26.1 stand-in for a block 26.2 added: the 26.1 block whose every state has the same collision

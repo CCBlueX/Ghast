@@ -13,11 +13,16 @@ use super::{Case, Mismatch, b, diff, f3, f32_of, f64_of, i, jf32, jf64, keys_of}
 pub trait Row: Rules {
     /// An empty world of this row's block states.
     fn empty_world() -> ModernMemoryWorld<Self::State>;
+    /// The state string of a raw id (`minecraft:name[props]`), `None` for an unknown id.
+    fn state_name(raw: u16) -> Option<String>;
 }
 
 impl Row for V26_1 {
     fn empty_world() -> ModernMemoryWorld<Self::State> {
         modern::memory_world_26_1()
+    }
+    fn state_name(raw: u16) -> Option<String> {
+        ghast_data::v26_1::BlockState::from_id(raw).map(|s| s.to_string())
     }
 }
 
@@ -26,11 +31,31 @@ impl Row for modern::V26_2 {
     fn empty_world() -> ModernMemoryWorld<Self::State> {
         modern::memory_world_26_2()
     }
+    fn state_name(raw: u16) -> Option<String> {
+        ghast_data::v26_2::BlockState::from_id(raw).map(|s| s.to_string())
+    }
+}
+
+#[cfg(feature = "v26_3")]
+impl Row for modern::V26_3 {
+    fn empty_world() -> ModernMemoryWorld<Self::State> {
+        modern::memory_world_26_3()
+    }
+    fn state_name(raw: u16) -> Option<String> {
+        ghast_data::v26_3::BlockState::from_id(raw).map(|s| s.to_string())
+    }
 }
 
 /// The case's world: fills of the row's global state ids inside the loaded chunk rectangles.
 pub fn world_of<R: Row>(header: &Value) -> ModernMemoryWorld<R::State> {
     let mut w = R::empty_world();
+    // The fill ids are the version's global palette: check them against the recorded names.
+    if let Some(states) = header.get("states").and_then(Value::as_object) {
+        for (id, name) in states {
+            let got = R::state_name(id.parse().unwrap());
+            assert_eq!(got.as_deref(), name.as_str(), "state id {id}");
+        }
+    }
     for r in header["loaded_chunks"].as_array().unwrap() {
         let r: Vec<i32> = r.as_array().unwrap().iter().map(i).collect();
         w.load_chunks(r[0], r[1], r[2], r[3]);
@@ -748,6 +773,7 @@ pub fn replay_with<R: Row>(case: &Case) -> Result<usize, Mismatch> {
     let mut riding: Option<(i64, String, modern::Boat)> = None;
     // A vehicle the server moves (a minecart): its id; its position comes from the record.
     let mut seat: Option<i64> = None;
+    let mut teleport_id = 0i64;
     for rec in &case.ticks[1..] {
         let t = rec["t"].as_i64().unwrap();
         let input = &rec["input"];
@@ -774,7 +800,20 @@ pub fn replay_with<R: Row>(case: &Case) -> Result<usize, Mismatch> {
                             f32_of(&e["pitch"]),
                             flags,
                         );
-                        sent.push(packet_json(&reply));
+                        if R::TELEPORT_CONFIRM_POSE {
+                            // 26.3: one confirm carrying the pose the player took.
+                            teleport_id += 1;
+                            let mut c = packet_json(&reply);
+                            c["name"] = json!("teleport_confirm");
+                            c["teleport_id"] = json!(teleport_id);
+                            if let Some(o) = c.as_object_mut() {
+                                o.remove("on_ground");
+                                o.remove("horizontal_collision");
+                            }
+                            sent.push(c);
+                        } else {
+                            sent.push(packet_json(&reply));
+                        }
                     }
                     "abilities" => p.apply_abilities(Abilities {
                         invulnerable: b(&e["invulnerable"]),
@@ -893,6 +932,16 @@ pub fn replay_with<R: Row>(case: &Case) -> Result<usize, Mismatch> {
                                 f32_of(&e["pitch"]),
                             );
                             sent.push(packet_json(&reply));
+                        }
+                    }
+                    // 26.3: the server's bubble column event for the boat the player controls.
+                    "entity_event" => {
+                        let ev = e["event"].as_i64().unwrap();
+                        if let Some((_, _, bt)) =
+                            riding.as_mut().filter(|r| Some(r.0) == e["id"].as_i64())
+                            && (ev == 71 || ev == 72)
+                        {
+                            bt.bubble_column_event(ev == 71);
                         }
                     }
                     "border_center" => border.set_center(f64_of(&e["x"]), f64_of(&e["z"])),
@@ -1065,7 +1114,10 @@ pub fn replay_with<R: Row>(case: &Case) -> Result<usize, Mismatch> {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|p| PACKETS_26.contains(&p["name"].as_str().unwrap_or("")))
+            .filter(|p| {
+                let n = p["name"].as_str().unwrap_or("");
+                PACKETS_26.contains(&n) || (R::TELEPORT_CONFIRM_POSE && n == "teleport_confirm")
+            })
             .cloned()
             .collect();
         if let Some(d) = diff("packets", &Value::Array(expected), &Value::Array(sent)) {

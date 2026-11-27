@@ -8,6 +8,8 @@
 pub(crate) use ghast_data::v26_1 as shared;
 #[cfg(all(feature = "v26_2", not(feature = "v26_1")))]
 pub(crate) use ghast_data::v26_2 as shared;
+#[cfg(all(feature = "v26_3", not(any(feature = "v26_1", feature = "v26_2"))))]
+pub(crate) use ghast_data::v26_3 as shared;
 
 use shared::{StatePhys, VoxelShapeRef};
 
@@ -122,6 +124,67 @@ pub trait Rules: 'static {
     /// (`-v * 0`). The movement attributes `friction_modifier`, `air_drag_modifier` and
     /// `bounciness` ([`MovementAttributes`](super::MovementAttributes)) exist from 26.2 on.
     const RESTITUTION: bool = false;
+
+    /// `Block.getBounceRestitution` (read with [`Rules::RESTITUTION`]): slime blocks 1, beds
+    /// 0.75, everything else 0.
+    #[inline]
+    fn bounce_restitution(s: Self::State) -> f32 {
+        if Self::phys(s).kind() == shared::BlockKind::SlimeBlock as u8 {
+            1.0
+        } else if Self::block_flags(s) & shared::block_flags::BED != 0 {
+            0.75
+        } else {
+            0.0
+        }
+    }
+
+    /// 26.3's teleport answer (`ClientPacketListener.handleMovePlayer`): one accept-teleportation
+    /// packet that carries the position and rotation the player took, instead of the bare
+    /// accept-teleportation followed by a position-rotation packet (26.1, 26.2). Read by the
+    /// client, not by the tick: [`PlayerState::apply_teleport`](super::PlayerState::apply_teleport)
+    /// returns the pose either way (the packet to send after the confirm, or the confirm's fields).
+    const TELEPORT_CONFIRM_POSE: bool = false;
+
+    /// 26.3's `LevelReader.containsAnyLiquid` (a `findBlocksIn(box)` scan): the cells
+    /// `floor(min)..=floor(max)` on each axis instead of `floor(min)..ceil(max)`, so a box whose
+    /// maximum lies exactly on a block boundary also sees the block beyond it.
+    const LIQUID_SCAN_CLOSED: bool = false;
+
+    /// 26.3's landing bounce test in [`Rules::RESTITUTION`]: a landing bounces only when the
+    /// downward speed exceeds the effective gravity (`-y > g`; 26.2: `-y >= g`).
+    const BOUNCE_ABOVE_GRAVITY: bool = false;
+
+    /// 26.3's eyes-in-fluid test (`EntityFluidInteraction` with `FluidState.getHeightForCamera`):
+    /// a source fluid under a block whose bottom face is sturdy ([`Rules::sturdy_down`]) reaches
+    /// the top of its cell.
+    const EYE_CAMERA_HEIGHT: bool = false;
+
+    /// `isFaceSturdy(DOWN)` of a state; read only with [`Rules::EYE_CAMERA_HEIGHT`].
+    #[inline]
+    fn sturdy_down(s: Self::State) -> bool {
+        let _ = s;
+        false
+    }
+
+    /// 26.3's `FlowingFluid.getFlow`: a neighbour without fluid lets the flow look below it
+    /// unless it is in `#blocks_fluid_flow` (`#blocks_motion` and `#all_signs`); 26.2 tested
+    /// `blocksMotion()`, which signs had.
+    const FLOW_BLOCKED_BY_SIGNS: bool = false;
+
+    /// 26.3's tick order: `LocalPlayer.tick` sends nothing; `Minecraft.tick` calls
+    /// `LocalPlayer.sendChanges` (input, passenger rotation + vehicle move, or `sendPosition`)
+    /// after the level's entities and block entities ticked. For a passenger the rotation packet
+    /// carries the yaw after its vehicle turned it (`positionRider`). Also: a passenger does not
+    /// run the push-out (`moveTowardsClosestSpace`).
+    const SEND_AFTER_ENTITIES: bool = false;
+
+    /// 26.3's `Player.tryToStartFallFlying`: no glide start in lava either (`isInLiquid`, 26.2:
+    /// `isInWater`).
+    const GLIDE_START_NOT_IN_LAVA: bool = false;
+
+    /// 26.3's `Entity.collide`: the entity colliders are queried in the box expanded towards
+    /// the movement and then upward by `maxUpStep` (26.2: towards the movement only).
+    const ENTITY_QUERY_UP_STEP: bool = false;
 }
 
 /// Minecraft 26.1 (protocol 775).
@@ -232,4 +295,106 @@ impl Rules for V26_2 {
     const POSITION_REMINDER: i32 = 20;
     const HORIZONTAL_CUTOFF_SQ: f64 = 9.0e-6;
     const RESTITUTION: bool = true;
+}
+
+/// Minecraft 26.3 (protocol 777): the 26.2 rules over the 26.3 tables.
+#[cfg(feature = "v26_3")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct V26_3;
+
+#[cfg(feature = "v26_3")]
+impl Rules for V26_3 {
+    type State = ghast_data::v26_3::BlockState;
+
+    const PROTOCOL: i32 = 777;
+    const AIR: Self::State = ghast_data::v26_3::BlockState::AIR;
+
+    #[inline]
+    fn phys(s: Self::State) -> StatePhys {
+        s.phys()
+    }
+
+    /// The record of the 26.1 block with the same name, stone for a block 26.1 does not have.
+    /// The core does not read it: the per-block facts below come from the 26.3 tables.
+    #[cfg(feature = "v26_1")]
+    fn block(s: Self::State) -> &'static ghast_data::v26_1::BlockData {
+        let stone = ghast_data::v26_1::BlockState::from_id(1).map(|s| s.block());
+        match ghast_data::v26_1::Block::from_name(s.block().name()).or(stone) {
+            Some(b) => b.data(),
+            None => ghast_data::v26_1::BlockState::AIR.block().data(),
+        }
+    }
+
+    #[inline]
+    fn friction(s: Self::State) -> f32 {
+        s.block().data().friction
+    }
+
+    #[inline]
+    fn speed_factor(s: Self::State) -> f32 {
+        s.block().data().speed_factor
+    }
+
+    #[inline]
+    fn jump_factor(s: Self::State) -> f32 {
+        s.block().data().jump_factor
+    }
+
+    #[inline]
+    fn block_flags(s: Self::State) -> u32 {
+        s.block().data().flags
+    }
+
+    #[inline]
+    fn offset(s: Self::State) -> Option<(f32, f32, bool)> {
+        s.block().data().offset
+    }
+
+    #[inline]
+    fn block_name(s: Self::State) -> &'static str {
+        s.block().name()
+    }
+
+    #[inline]
+    fn voxel(i: u16) -> &'static VoxelShapeRef {
+        &ghast_data::v26_3::voxel_shapes()[usize::from(i)]
+    }
+
+    const FULL_CUBE_VOXEL: u16 = ghast_data::v26_3::FULL_CUBE_VOXEL;
+    const SCAFFOLDING_BOTTOM_VOXEL: u16 = ghast_data::v26_3::SCAFFOLDING_BOTTOM_VOXEL;
+    const POWDER_SNOW_FALLING_VOXEL: u16 = ghast_data::v26_3::POWDER_SNOW_FALLING_VOXEL;
+
+    const POSITION_THRESHOLD_SQ: f64 = 2.0e-4 * 2.0e-4;
+    const POSITION_REMINDER: i32 = 20;
+    const HORIZONTAL_CUTOFF_SQ: f64 = 9.0e-6;
+    const RESTITUTION: bool = true;
+    const TELEPORT_CONFIRM_POSE: bool = true;
+    const LIQUID_SCAN_CLOSED: bool = true;
+    const BOUNCE_ABOVE_GRAVITY: bool = true;
+    const EYE_CAMERA_HEIGHT: bool = true;
+    const FLOW_BLOCKED_BY_SIGNS: bool = true;
+    const SEND_AFTER_ENTITIES: bool = true;
+    const GLIDE_START_NOT_IN_LAVA: bool = true;
+    const ENTITY_QUERY_UP_STEP: bool = true;
+
+    /// 26.3: the shelf mushroom bounces like a bed (0.75); the straw bed is no `BedBlock` and
+    /// does not bounce.
+    #[inline]
+    fn bounce_restitution(s: Self::State) -> f32 {
+        if s.phys().kind() == shared::BlockKind::SlimeBlock as u8 {
+            1.0
+        } else if s.block().data().flags & shared::block_flags::BED != 0
+            || s.block() == ghast_data::v26_3::Block::SHELF_MUSHROOM
+        {
+            0.75
+        } else {
+            0.0
+        }
+    }
+
+    /// The state flag from the oracle's `side_solid_down`.
+    #[inline]
+    fn sturdy_down(s: Self::State) -> bool {
+        s.phys().flags() & shared::state_flags::STURDY_DOWN != 0
+    }
 }

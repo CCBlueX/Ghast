@@ -24,7 +24,7 @@ pub struct PistonSummary {
 }
 
 macro_rules! piston_replay {
-    ($replay:ident, $file:ident, $row:ty, $pm:path, $data:path) => {
+    ($replay:ident, $file:ident, $row:ty, $pm:path, $data:path, $codes:expr) => {
         /// Replays one piston case: `Ok((ticks compared, cut, pushed))`.
         pub fn $replay(case: &Case) -> Result<(usize, bool, bool), Mismatch> {
             use $data as ver;
@@ -200,7 +200,8 @@ macro_rules! piston_replay {
                     let dims = ghast_data::v26_1::vanilla_entity_size(ty)
                         .and_then(|v| v.default_dimensions())
                         .map_or((0.6, 1.8), |d| (d.width, d.height));
-                    let reaction = i(&m["piston"]);
+                    // The dump's push reaction in 26.1's order (normal, destroy, block, ignore, push only).
+                    let reaction = $codes[i(&m["piston"]) as usize];
                     let vehicle = ty.ends_with("_boat") || ty.ends_with("_raft") || ty.ends_with("minecart");
                     let w = f64::from(dims.0 / 2.0);
                     list.push(pm::PistonEntity {
@@ -221,6 +222,7 @@ macro_rules! piston_replay {
                     });
                     ids.push(*id);
                 }
+                let deferred = !pistons.is_empty();
                 let before = p.pos;
                 let vel = p.vel;
                 let none = modern::Surroundings::new();
@@ -236,6 +238,9 @@ macro_rules! piston_replay {
                 );
                 if p.pos != before || p.vel != vel {
                     pushed = true;
+                }
+                if deferred {
+                    pm::send_after_pistons(&mut p, &mut out);
                 }
                 for (id, o) in ids.iter().zip(&list) {
                     carries.insert(*id, o.carry);
@@ -343,7 +348,8 @@ piston_replay!(
     replay_file_26_1,
     modern::V26_1,
     ghast_physics::modern::piston::v26_1,
-    ghast_data::v26_1
+    ghast_data::v26_1,
+    [0, 1, 2, 3, 4]
 );
 #[cfg(feature = "v26_2")]
 piston_replay!(
@@ -351,5 +357,15 @@ piston_replay!(
     replay_file_26_2,
     modern::V26_2,
     ghast_physics::modern::piston::v26_2,
-    ghast_data::v26_2
+    ghast_data::v26_2,
+    [0, 1, 2, 3, 4]
+);
+#[cfg(feature = "v26_3")]
+piston_replay!(
+    replay_26_3,
+    replay_file_26_3,
+    modern::V26_3,
+    ghast_physics::modern::piston::v26_3,
+    ghast_data::v26_3,
+    [0, 4, 1, 2, 3]
 );

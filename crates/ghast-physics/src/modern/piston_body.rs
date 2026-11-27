@@ -157,6 +157,7 @@ fn kind(b: Block) -> Kind {
         | "CreakingHeartBlock"
         | "DecoratedPotBlock"
         | "DirtPathBlock"
+        | "PathBlock"
         | "DoublePlantBlock"
         | "DriedGhastBlock"
         | "EnderChestBlock"
@@ -185,6 +186,7 @@ fn kind(b: Block) -> Kind {
         | "SeaPickleBlock"
         | "SeagrassBlock"
         | "ShelfBlock"
+        | "ShelfMushroomBlock"
         | "SlabBlock"
         | "SmallDripleafBlock"
         | "SnowLayerBlock"
@@ -1445,11 +1447,24 @@ pub fn tick_with_pistons<W: BlockView<State = BlockState>>(
 ) {
     tick_player_among_pistons(p, x, around, input, world, pistons, out);
     pistons.tick_after_entities(p, x, around, world, time, edits);
+    send_after_pistons(p, out);
+}
+
+/// The movement packets of a tick run with [`tick_player_among_pistons`], where the rule set sends
+/// them after the level's entities and block entities ticked (26.3:
+/// `Minecraft.tick` -> `LocalPlayer.sendChanges`): call it after
+/// [`Pistons::tick_after_entities`] (or `tick_after_entities_among`). Earlier rule sets sent them
+/// in the player's tick: then it does nothing.
+pub fn send_after_pistons(p: &mut PlayerState, out: &mut Packets) {
+    if R::SEND_AFTER_ENTITIES {
+        super::super::player::send_changes::<R>(p, out);
+    }
 }
 
 /// The player's half of [`tick_with_pistons`]: its tick with the moving blocks' shapes. Vanilla
 /// ticks every other entity after it and the moving blocks last: run those, then
-/// [`Pistons::tick_after_entities`].
+/// [`Pistons::tick_after_entities`], then [`send_after_pistons`] (the packets, for a rule set
+/// that sends them after the level ticked).
 pub fn tick_player_among_pistons<W: BlockView<State = BlockState>>(
     p: &mut PlayerState,
     x: &mut PlayerExt,
@@ -2011,11 +2026,7 @@ mod tests {
     fn golden(file: &str) -> Vec<serde_json::Value> {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tests/golden")
-            .join(if ver::BLOCK_COUNT == 1168 {
-                "26.1"
-            } else {
-                "26.2"
-            })
+            .join(GOLDEN)
             .join(file);
         let mut text = String::new();
         flate2::read::GzDecoder::new(std::fs::File::open(path).expect("golden"))
@@ -2124,7 +2135,7 @@ mod tests {
         for v in facts {
             let b = Block::from_id(v["block"].as_u64().unwrap() as u16).unwrap();
             assert_eq!(b.name(), v["name"].as_str().unwrap());
-            let r = v["piston"].as_u64().unwrap() as u8;
+            let r = PISTON_CODES[v["piston"].as_u64().unwrap() as usize];
             assert_eq!(FACTS[usize::from(b.id())] & 7, r, "{}", b.name());
             assert_eq!(
                 unbreakable(b),
