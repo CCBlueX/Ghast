@@ -3,7 +3,7 @@
 A headless Minecraft: Java Edition client / bot library in Rust.
 
 - **Old and popular versions first, current ones too:** 1.8.9 (protocol 47), 1.12.2 (protocol
-  340), 1.16.5 (protocol 754), 26.1 – 26.1.2 (protocol 775) and 26.2 (protocol 776), in one
+  340), 1.16.5 (protocol 754), 26.1 – 26.1.2 (protocol 775), 26.2 (protocol 776) and 26.3 (protocol 777), in one
   workspace with a version-agnostic bot API on top. A bot written once runs on all of them.
 - **Vanilla-exact physics, proven:** player movement is compared bit for bit with the real
   vanilla client code, run headless as an *oracle*. Not "close enough".
@@ -19,9 +19,10 @@ Status: early (0.4, on crates.io). APIs will still change; see CONTRIBUTING.md f
 | Player physics vs the vanilla oracle (randomized fuzz, 1.8.9, 1.12.2 and 1.16.5) | **0 diffs** over 17.72 million ticks | positions, velocities, flags and packets compared by their bits |
 | Player physics vs the vanilla 26.1 client (randomized fuzz incl. edges, attributes, item use, teleports, elytra, riptide, entity pushes, nether, world border, boats, minecarts) | **0 diffs** over 12.20 million ticks | 26.1.1 and 26.1.2 give identical records |
 | Player physics vs the vanilla 26.2 client (the same mechanics plus collision restitution: slime, beds, `bounciness`, friction and air-drag attributes) | **0 diffs** over 16.20 million ticks | |
-| Window clicks vs vanilla's client-side prediction | **0 diffs** over ~154,000 random clicks per version (1.8.9 – 1.16.5) and 237,292 each on 26.1 and 26.2 (every menu, byte-identical packets) | incl. crafting results |
+| Player physics vs the vanilla 26.3 client (the 26.2 mechanics with the 26.3 rule changes, plus pistons) | **0 diffs** over 17.2 million ticks | 182,000 randomized cases |
+| Window clicks vs vanilla's client-side prediction | **0 diffs** over ~154,000 random clicks per version (1.8.9 – 1.16.5) and 237,292 each on 26.1 and 26.2, 493,900 on 26.3 (every menu, byte-identical packets) | incl. crafting results |
 | Protocol codecs | byte-exact against node-minecraft-protocol | both directions, every packet of every version round-trips |
-| Lab sessions against Paper + [Grim](https://github.com/GrimAnticheat/Grim) anticheat (30 min mixed walk / sprint / jump / dig / place / clicks, per version) | **0 Grim flags** | see `crates/ghast-client/README.md` for the three documented Grim-vs-vanilla corner cases (the third: a 26.2 idle fall onto slime whose landing moves less than the position threshold, Simulation ≈ 0.0417; the real client sends the same packets) |
+| Lab sessions against Paper + [Grim](https://github.com/GrimAnticheat/Grim) anticheat (30 min mixed walk / sprint / jump / dig / place / clicks, per version) | **0 Grim flags** | see `crates/ghast-client/README.md` for the three documented Grim-vs-vanilla corner cases (the third: a 26.2 idle fall onto slime whose landing moves less than the position threshold, Simulation ≈ 0.0417; the real client sends the same packets; it reproduces on 26.3 as on 26.2) |
 
 All measurements are dated and described with their method in the crate READMEs and
 `lab/README.md`.
@@ -136,7 +137,7 @@ once for all of them. Reads cost what they cost without it (no lock on the read 
 change moves only that bot to the section with the new content, which bots that receive the same
 update then share again; memory is freed with the last bot that holds a section. A block change
 costs more with a store than without (a store lookup instead of a write in place), which only
-matters where blocks change constantly. 26.1 and 26.2 only (the older versions ignore the
+matters where blocks change constantly. 26.x only (the older versions ignore the
 option).
 
 ## Versions
@@ -152,6 +153,7 @@ option).
 | 1.16.4 – 1.16.5 | 754 | oracle-verified (1.16.4: the 1.16.5 row), lab-tested (Paper 1.16.4 build 416, Paper 1.16.5 + Grim) |
 | 26.1, 26.1.1, 26.1.2 | 775 | oracle-verified (physics, crosshair, block breaking), lab-tested (Paper 26.1.2 + Grim 2.3.74) |
 | 26.2 | 776 | oracle-verified (physics incl. collision restitution, crosshair, block breaking, clicks), lab-tested (Paper 26.2 + Grim 2.3.74) |
+| 26.3 | 777 | oracle-verified (physics, crosshair, block breaking, clicks), lab-tested (Paper 26.3 + Grim 2.3.74) |
 
 *Oracle-verified*: the behaviour is replayed against the real client code of that version
 (26.1, 26.1.1 and 26.1.2 share one protocol number and give identical oracle records, so they
@@ -163,12 +165,12 @@ their own protocol number (the "1.12.2" and "1.16.5" columns below apply to them
 
 ## Features per version
 
-| | 1.8.9 | 1.12.2 | 1.16.5 | 26.1 and 26.2 |
+| | 1.8.9 | 1.12.2 | 1.16.5 | 26.1, 26.2 and 26.3 |
 |---|---|---|---|---|
 | login: offline, online (Microsoft, feature `microsoft`), compression, encryption, SOCKS5 | yes | yes | yes | offline and compression lab-tested; online mode lab-tested against a local stand-in of the account services (not with a real account) |
 | configuration state (known packs, registries, resource packs, cookies, reconfiguration) | – | – | – | yes (reconfiguration lab-tested through a Velocity proxy) |
 | server resource pack prompt (answered accepted + loaded or declined; never downloaded) | yes | yes | yes | yes |
-| keep-alive, teleports, respawn, chat, vanilla join packets | yes | yes | yes | yes (signed chat and commands oracle-verified; server transfers) |
+| keep-alive, teleports, respawn, chat, vanilla join packets | yes | yes | yes | yes (signed chat and commands oracle-verified, server transfers lab-tested) |
 | chunks and block changes | yes | yes | yes | yes |
 | player physics (walk, sprint, sneak, jump, fly, water / lava, ladders, cobwebs, soul sand, ice, slime, step-up, effects) | oracle-verified | oracle-verified (+ levitation, bed bounce, sneaking size) | oracle-verified (+ the nether's stronger lava push, riptide) | oracle-verified (+ attributes, powder snow, supporting block, elytra and rockets, riptide, entity pushes, boats, minecarts; living mounts not yet) |
 | crosshair raytrace, dig / place / use items | oracle-verified rays | oracle-verified rays | oracle-verified rays | oracle-verified rays |
@@ -192,7 +194,7 @@ each one builds alone, so a bot that only ever joins one server version can drop
 
 | feature | |
 |---|---|
-| `v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2` | the game versions (default: all) |
+| `v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2`, `v26_3` | the game versions (default: all) |
 | `libdeflate` | packet compression with libdeflate (C, faster; default). Without it: pure Rust (flate2 + zlib-rs) |
 | `display-names` | English display names of blocks, items, entities, … in `ghast::data` (default). Registry names are always there; off saves ~120–200 KB |
 | `microsoft` | online-mode servers (Microsoft accounts) |

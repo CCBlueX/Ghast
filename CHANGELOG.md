@@ -6,6 +6,101 @@ Versioning: until 1.0, a **patch** release (0.y.Z) adds features and fixes witho
 public API; a **minor** release (0.Y.0) may break it and says how to migrate. 1.0 comes only when
 the API has been stable for a while and the 1.0 criteria in CONTRIBUTING.md are met.
 
+## 0.5.0 — unreleased
+
+No breaking change: 0.5.0 marks Minecraft 26.3 joining the supported versions. Code written
+for 0.4.x compiles unchanged.
+
+### Added
+
+- **Minecraft 26.3 (protocol 777)**: `GameVersion::V26_3` (`"26.3".parse()`), feature `v26_3` in
+  every crate, on by default like the other versions. A bot written for 26.2 runs unchanged.
+  - **Protocol** (`ghast-protocol` `v26_3`): the 776 → 777 changes as a reviewed delta
+    (new `add_transient_block`, `post_effects`, `swing_animation` and serverbound `punch`; entity
+    moves with stepped paths, `types::EntityMoveDelta`; the teleport confirm with position and
+    rotation; re-laid particles, explosion, signs, spawn info, advancements; byte-array light
+    masks; 122 item component types). The packet table matches the 26.3 server's own packet
+    report, and a capture of a vanilla 26.3 server decodes strictly and re-encodes
+    byte-identically (`ItemStack::read_777`, `ComponentPatch::{read_777, decode_777}`).
+  - **Data and world** (`ghast_data::v26_3`, `ghast_world::v26_3`): 1,286 blocks, 35,723 block
+    states, 1,658 items, 161 entities from the vanilla jar and Mojang's reports. 26.3 is the
+    first version whose global block palette is 16 bits wide. 9,227 positions probed on a live
+    vanilla server, all confirmed. New state flag `modern::state_flags::STURDY_DOWN`.
+  - **Physics** (`ghast-physics` rule row `V26_3`, `pick::v26_3`, `modern::piston::v26_3`): every
+    committed 26.3 golden replays at 0 differences and so do 17.2 million cached fuzz ticks
+    (182,000 cases incl. boats in bubble columns and glide starts in lava). Differences from
+    26.2: the teleport confirm carries the pose and no position packet follows; the movement
+    packet is built after the other entities and the moving blocks ticked; a closed liquid scan;
+    a landing bounces only above gravity; the eyes-in-fluid test uses the camera height; signs
+    stop fluid flow and no longer block motion; bounce is a block property (shelf mushrooms
+    bounce, straw beds do not); no glide start in lava; `Boat::bubble_column_event`.
+  - **Entities** (`ghast-entity`): stepped move paths and the stepped interpolation of living
+    entities, position syncs without velocity, the `dye_color` serializer; a sleeping entity is
+    put on a bed only where a bed is (`apply_body_in`, `tick_in`). The 26.3 tracking vectors
+    (2,880 ticks, 11,954 packets) replay at 0 differences.
+  - **Inventory** (`ghast-inventory` `Version::V26_3`): 25,853 random clicks byte-identical with
+    the vanilla client, 1,000 creative-screen cases, 4,000 hashed stacks. Fuel is the
+    `cooking_fuel` / `brewing_fuel` component and brewing slots read the synced recipe property
+    sets, so data packs and component patches change the slot rules as on the real client.
+  - **Client** (`ghast-client`): capabilities `sends_swing`, `sends_punch`,
+    `teleport_confirm_pose`, `dig_change_direction`, `creative_attack_dig_delay`;
+    `Outbound::{Punch, TeleportConfirmPose}`, `DigStatus::ChangeDirection`. 26.3 sends no swing
+    packet: attacks and digs send `punch`. A server teleport aborts a dig in progress.
+  - **Pathfinder, ext, viewer**: 26.3 worlds, items and entities; the jump table and move costs
+    equal 26.2's; new doors, gates, trapdoors, slabs and stairs are classed like their oak
+    counterparts; the viewer draws 26.3 sessions (new blocks with look-alikes).
+  - **Checked live**: a vanilla 26.3 server (idle, a movement course ending at the server's
+    position bit for bit, teleports, respawns, digs and places, a menu session of 80 clicks
+    with the furnace and brewing stand rules, the nether, the end and a data-pack dimension
+    with its own height: 12,079 block probes and a tour through them) and Paper 26.3 with
+    Grim 2.3.74: 0 flags in every lab session that runs on 26.2, a 31-minute mixed soak,
+    online-mode login against the local stand-in, proxy reconfiguration (Velocity 4.3.1) and
+    server transfers. Note for Paper 26.3 servers: some first joins far from the world origin
+    make the server log "moved too quickly" for a second; the server measures the first
+    teleport confirm before the player's first tick (a vanilla 26.3 server does not, and the
+    real client's join sequence draws the same lines), and the session goes on normally.
+  - Not shown on 26.3: `Client::force_step_position` making a difference (the landing it
+    exists for did not occur in 80 attempts; the code is the 26.1 / 26.2 one).
+  - **26.3 merchants**: nothing can be taken from the trade result slot unless an offer is
+    active and still paid for (a new rule of the 26.3 client); found by a 30,000-case click
+    run and now part of the committed vectors (25,853 clicks; two 30,000-case runs with
+    237,292 and 256,608 clicks byte-identical).
+- **A held-dig oracle for 26.1, 26.2 and 26.3** (`tests/golden/<version>/held_dig.jsonl.gz`,
+  about 265 cases, 14,900 ticks and 39,000 packets per version, replayed through the engine at
+  0 differences): the block-breaking packet rules of the modern versions are now proven against
+  the real client (held buttons, turning to another face, tool switches, drops, server slot
+  changes and teleports during a dig, creative mode).
+
+### Fixed
+
+- **Dropping or swapping hands after the server changed the selected slot** (every version): the
+  client's answer to the slot change goes out before the drop or swap, as the real client's key
+  handling orders it.
+- **26.x: a dig goes on after dropping part of the held stack** (no abort and new start), and
+  **creative mode breaks blocks** on 26.x (it was switched off): start, break, then the
+  five-tick delay; swords, tridents and maces keep the block.
+- **26.x: a passenger keeps its pose on a server teleport** and only confirms it.
+- **1.8.9 pistons**: `piston_uncertain` is no longer raised for minecarts, or for boats the
+  player never boarded (they do not move on the client); it is raised while entity tracking
+  that started after the join cannot know earlier entities. **26.x**: also raised when a piston
+  touches the boat the player left while entity tracking is off.
+- **26.2**: the biome climate table lacked `sulfur_caves`.
+- **26.1 / 26.2**: the path debug packet wrote its targets in the wrong place (debug packets
+  only).
+- **Viewer**: boats of the other wood types were drawn as paper on 26.1 and 26.2.
+
+### Notes
+
+- Tracker tick-order misses against the oracle (the known passenger position gap) dropped from
+  94 to 58 on 26.1 and from 150 to 68 on 26.2 with two ordering fixes.
+- Lab: a 26.3 lab (`lab/`), `spots-26.3.sh`, `TP_EVERY=` for `dig-place.sh`; the piston `mobs`
+  layout found no entity on 26.x before (a name format) and now compares them; the online-mode
+  stand-in serves the discovery document the 26.3 account library reads; new examples
+  `dimension_tour` and `step_edge`, and `soak` compares its final position with the server's.
+- The plain engine tick of every earlier version costs no more instructions than in 0.4.11:
+  the per-tick hand state reads version flags through the capability row instead of copying
+  them. The engine bench now also runs 26.3.
+
 ## 0.4.11 — 2026-11-26
 
 ### Fixed
