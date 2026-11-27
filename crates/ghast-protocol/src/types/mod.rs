@@ -3,12 +3,14 @@
 pub mod chunk;
 pub mod holder;
 pub mod lpvec3;
+pub mod move_delta;
 pub mod position;
 pub mod slot;
 
 pub use bytestring::ByteString;
 pub use holder::{Holder, HolderSet};
 pub use lpvec3::LpVec3;
+pub use move_delta::{EntityMoveDelta, MovePath, MoveStep};
 pub use position::{BlockPos, PositionLayout};
 pub use uuid::Uuid;
 

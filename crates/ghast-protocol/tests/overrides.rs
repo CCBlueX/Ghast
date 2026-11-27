@@ -134,3 +134,63 @@ fn v1_16_5_spawn_entity_velocity_always_present() {
         assert_eq!(decode_exact::<SpawnEntity>(&w.freeze()).unwrap(), p);
     }
 }
+
+/// 26.1 / 26.2 path debug data: vanilla writes the targets before the open and closed sets
+/// (minecraft-data lists them last); 26.3 moved them last.
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[test]
+fn path_debug_data_target_order() {
+    // One node: x, y, z i32, walked distance and cost malus f32, closed, type VarInt, f f32.
+    let node_bytes: &[u8] = &[
+        0, 0, 0, 1, 0xff, 0xff, 0xff, 0xc4, 0, 0, 0, 2, 0x3f, 0x80, 0, 0, 0, 0, 0, 0, 1, 2, 0x40,
+        0, 0, 0,
+    ];
+    #[cfg(any(feature = "v26_1", feature = "v26_2"))]
+    {
+        use ghast_protocol::defs::p775::types::{Node, NodeType, PathDebugData, Vec3i32};
+        let node = Node {
+            position: Vec3i32 { x: 1, y: -60, z: 2 },
+            walked_distance: 1.0,
+            cost_malus: 0.0,
+            closed: true,
+            r#type: NodeType::WALKABLE,
+            f: 2.0,
+        };
+        let d = PathDebugData {
+            open_set: vec![],
+            closed_set: vec![],
+            target_nodes: vec![node],
+        };
+        let mut w = BytesMut::new();
+        d.encode(&mut w).unwrap();
+        let mut want = vec![1u8];
+        want.extend_from_slice(node_bytes);
+        want.extend_from_slice(&[0, 0]);
+        assert_eq!(&w[..], &want[..]);
+        assert_eq!(decode_exact::<PathDebugData>(&Bytes::from(want)), Ok(d));
+    }
+    #[cfg(feature = "v26_3")]
+    {
+        use ghast_protocol::defs::p775::types::{Node, NodeType, Vec3i32};
+        use ghast_protocol::defs::p777::types::PathDebugData;
+        let node = Node {
+            position: Vec3i32 { x: 1, y: -60, z: 2 },
+            walked_distance: 1.0,
+            cost_malus: 0.0,
+            closed: true,
+            r#type: NodeType::WALKABLE,
+            f: 2.0,
+        };
+        let d = PathDebugData {
+            open_set: vec![],
+            closed_set: vec![],
+            target_nodes: vec![node],
+        };
+        let mut w = BytesMut::new();
+        d.encode(&mut w).unwrap();
+        let mut want = vec![0u8, 0, 1];
+        want.extend_from_slice(node_bytes);
+        assert_eq!(&w[..], &want[..]);
+        assert_eq!(decode_exact::<PathDebugData>(&Bytes::from(want)), Ok(d));
+    }
+}

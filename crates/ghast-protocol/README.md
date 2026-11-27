@@ -10,6 +10,8 @@ types per protocol version, framing, compression, encryption, NBT. No game logic
 | `v1_12_2` (feature `v1_12_2`) | Protocol 340 (1.12.2) |
 | `v1_16_5` (feature `v1_16_5`) | Protocol 754 (1.16.4 – 1.16.5); also the layout of 751 (1.16.2) and 753 (1.16.3), which have table rows but no module of their own: write the handshake with their number |
 | `v26_1` (feature `v26_1`) | Protocol 775 (26.1 – 26.1.2), with the configuration state |
+| `v26_2` (feature `v26_2`) | Protocol 776 (26.2) |
+| `v26_3` (feature `v26_3`) | Protocol 777 (26.3) |
 | `defs` | every generated definition once, shared by the versions whose code for it is identical (see below) |
 | `versions` | the protocol table: number → module, feature, game versions, layout, configuration state |
 | `codec` | `Reader` (bounds-checked, zero-copy over `Bytes`), `McWrite`, VarInt/VarLong, `Decode`/`Encode` |
@@ -158,7 +160,7 @@ changed upstream), so a stale one cannot survive:
   (vanilla `ClientboundSectionBlocksUpdatePacket`; minecraft-data has had `varint` since
   1.20.2).
 
-Packet ids of 26.1 are cross-checked against the vanilla server's own report:
+Packet ids of 26.1, 26.2 and 26.3 are cross-checked against the vanilla server's own report:
 `java -DbundlerMainClass=net.minecraft.data.Main -jar server.jar --reports` writes
 `packets.json` (never committed); `cargo run -p ghast-codegen-protocol -- packets-report
 26.1 <packets.json> tests/data/packets_775.tsv` pairs it by id with the minecraft-data names
@@ -186,7 +188,13 @@ cargo bench -p ghast-protocol
   configuration, 40 s of play with items, block changes, chat, scoreboard, …; recorded by
   `examples/login_26_1.rs`): every packet decodes strictly and re-encodes to identical
   bytes, chunk sections parse completely.
-- `tests/packets_report.rs`: 26.1 packet ids/names against the vanilla report table.
+- `tests/capture_26_2.rs`, `tests/capture_26_3.rs`: the same for real bytes from a vanilla 26.2
+  / 26.3 server (`examples/login_26_2.rs`, `examples/login_26_3.rs`). 26.3 (2026-11-27): 82 of
+  the 261 packet types are seen in the capture, all decode strictly and re-encode
+  byte-identically; the test also checks each item of the 776 → 777 delta
+  (`codegen/protocol/delta/777.json`) against the real bytes.
+- `tests/packets_report.rs`: 26.1, 26.2 and 26.3 packet ids/names against the vanilla report
+  tables (`tests/data/packets_775.tsv`, `_776`, `_777`; 26.3: 0 mismatches).
 - `examples/login_26_1.rs`: handshake → status → login → configuration → play against a
   live 26.1.x server, answering keep-alives, pings, teleports and chunk batches, using only
   this crate.

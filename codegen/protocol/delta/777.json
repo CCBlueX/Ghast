@@ -1,0 +1,3466 @@
+{
+ "protocol": 777,
+ "base": "776",
+ "doc": "Protocol 777 (Minecraft 26.3) as reviewed ops over protocol 776 (delta 776.json applied first). Each op names the vanilla 26.3 code it follows; packet ids come from the 26.3 server's --reports packets.json, registry mappers from its registries.json.",
+ "ops": [
+  {
+   "op": "replace",
+   "path": "/configuration/toClient/types/packet/1/0/type/1/mappings",
+   "expect": {
+    "0x00": "cookie_request",
+    "0x01": "custom_payload",
+    "0x02": "disconnect",
+    "0x03": "finish_configuration",
+    "0x04": "keep_alive",
+    "0x05": "ping",
+    "0x06": "reset_chat",
+    "0x07": "registry_data",
+    "0x08": "remove_resource_pack",
+    "0x09": "add_resource_pack",
+    "0x0a": "store_cookie",
+    "0x0b": "transfer",
+    "0x0c": "feature_flags",
+    "0x0d": "tags",
+    "0x0e": "select_known_packs",
+    "0x0f": "custom_report_details",
+    "0x10": "server_links",
+    "0x11": "clear_dialog",
+    "0x12": "show_dialog",
+    "0x13": "code_of_conduct"
+   },
+   "value": {
+    "0x00": "cookie_request",
+    "0x01": "custom_payload",
+    "0x02": "disconnect",
+    "0x03": "finish_configuration",
+    "0x04": "keep_alive",
+    "0x05": "ping",
+    "0x06": "reset_chat",
+    "0x07": "registry_data",
+    "0x08": "remove_resource_pack",
+    "0x09": "add_resource_pack",
+    "0x0a": "post_effects",
+    "0x0b": "store_cookie",
+    "0x0c": "transfer",
+    "0x0d": "feature_flags",
+    "0x0e": "tags",
+    "0x0f": "select_known_packs",
+    "0x10": "custom_report_details",
+    "0x11": "server_links",
+    "0x12": "clear_dialog",
+    "0x13": "show_dialog",
+    "0x14": "code_of_conduct"
+   },
+   "why": "ConfigurationProtocols: CLIENTBOUND_POST_EFFECTS added at id 0x0a; the ids after it shift by one (packets.json)"
+  },
+  {
+   "op": "replace",
+   "path": "/configuration/toClient/types/packet/1/1/type/1/fields",
+   "expect": {
+    "cookie_request": "packet_common_cookie_request",
+    "custom_payload": "packet_custom_payload",
+    "disconnect": "packet_disconnect",
+    "finish_configuration": "packet_finish_configuration",
+    "keep_alive": "packet_keep_alive",
+    "ping": "packet_ping",
+    "reset_chat": "packet_reset_chat",
+    "registry_data": "packet_registry_data",
+    "remove_resource_pack": "packet_common_remove_resource_pack",
+    "add_resource_pack": "packet_common_add_resource_pack",
+    "store_cookie": "packet_common_store_cookie",
+    "transfer": "packet_common_transfer",
+    "feature_flags": "packet_feature_flags",
+    "tags": "packet_tags",
+    "select_known_packs": "packet_common_select_known_packs",
+    "custom_report_details": "packet_common_custom_report_details",
+    "server_links": "packet_common_server_links",
+    "clear_dialog": "packet_common_clear_dialog",
+    "show_dialog": "packet_show_dialog",
+    "code_of_conduct": "packet_code_of_conduct"
+   },
+   "value": {
+    "cookie_request": "packet_common_cookie_request",
+    "custom_payload": "packet_custom_payload",
+    "disconnect": "packet_disconnect",
+    "finish_configuration": "packet_finish_configuration",
+    "keep_alive": "packet_keep_alive",
+    "ping": "packet_ping",
+    "reset_chat": "packet_reset_chat",
+    "registry_data": "packet_registry_data",
+    "remove_resource_pack": "packet_common_remove_resource_pack",
+    "add_resource_pack": "packet_common_add_resource_pack",
+    "post_effects": "packet_common_post_effects",
+    "store_cookie": "packet_common_store_cookie",
+    "transfer": "packet_common_transfer",
+    "feature_flags": "packet_feature_flags",
+    "tags": "packet_tags",
+    "select_known_packs": "packet_common_select_known_packs",
+    "custom_report_details": "packet_common_custom_report_details",
+    "server_links": "packet_common_server_links",
+    "clear_dialog": "packet_common_clear_dialog",
+    "show_dialog": "packet_show_dialog",
+    "code_of_conduct": "packet_code_of_conduct"
+   },
+   "why": "packet switch follows the new id table"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet/1/0/type/1/mappings",
+   "expect": {
+    "0x00": "bundle_delimiter",
+    "0x01": "spawn_entity",
+    "0x02": "animation",
+    "0x03": "statistics",
+    "0x04": "acknowledge_player_digging",
+    "0x05": "block_break_animation",
+    "0x06": "tile_entity_data",
+    "0x07": "block_action",
+    "0x08": "block_change",
+    "0x09": "boss_bar",
+    "0x0a": "difficulty",
+    "0x0b": "chunk_batch_finished",
+    "0x0c": "chunk_batch_start",
+    "0x0d": "chunk_biomes",
+    "0x0e": "clear_titles",
+    "0x0f": "tab_complete",
+    "0x10": "declare_commands",
+    "0x11": "close_window",
+    "0x12": "window_items",
+    "0x13": "craft_progress_bar",
+    "0x14": "set_slot",
+    "0x15": "cookie_request",
+    "0x16": "set_cooldown",
+    "0x17": "chat_suggestions",
+    "0x18": "custom_payload",
+    "0x19": "damage_event",
+    "0x1a": "debug_block_value",
+    "0x1b": "debug_chunk_value",
+    "0x1c": "debug_entity_value",
+    "0x1d": "debug_event",
+    "0x1e": "debug_sample",
+    "0x1f": "hide_message",
+    "0x20": "kick_disconnect",
+    "0x21": "profileless_chat",
+    "0x22": "entity_status",
+    "0x23": "sync_entity_position",
+    "0x24": "explosion",
+    "0x25": "unload_chunk",
+    "0x26": "game_state_change",
+    "0x27": "game_rule_values",
+    "0x28": "game_test_highlight_pos",
+    "0x29": "open_horse_window",
+    "0x2a": "hurt_animation",
+    "0x2b": "initialize_world_border",
+    "0x2c": "keep_alive",
+    "0x2d": "map_chunk",
+    "0x2e": "world_event",
+    "0x2f": "world_particles",
+    "0x30": "update_light",
+    "0x31": "login",
+    "0x32": "low_disk_space_warning",
+    "0x33": "map",
+    "0x34": "trade_list",
+    "0x35": "rel_entity_move",
+    "0x36": "entity_move_look",
+    "0x37": "move_minecart",
+    "0x38": "entity_look",
+    "0x39": "vehicle_move",
+    "0x3a": "open_book",
+    "0x3b": "open_window",
+    "0x3c": "open_sign_entity",
+    "0x3d": "ping",
+    "0x3e": "ping_response",
+    "0x3f": "craft_recipe_response",
+    "0x40": "abilities",
+    "0x41": "player_chat",
+    "0x42": "end_combat_event",
+    "0x43": "enter_combat_event",
+    "0x44": "death_combat_event",
+    "0x45": "player_remove",
+    "0x46": "player_info",
+    "0x47": "face_player",
+    "0x48": "position",
+    "0x49": "player_rotation",
+    "0x4a": "recipe_book_add",
+    "0x4b": "recipe_book_remove",
+    "0x4c": "recipe_book_settings",
+    "0x4d": "entity_destroy",
+    "0x4e": "remove_entity_effect",
+    "0x4f": "reset_score",
+    "0x50": "remove_resource_pack",
+    "0x51": "add_resource_pack",
+    "0x52": "respawn",
+    "0x53": "entity_head_rotation",
+    "0x54": "multi_block_change",
+    "0x55": "select_advancement_tab",
+    "0x56": "server_data",
+    "0x57": "action_bar",
+    "0x58": "world_border_center",
+    "0x59": "world_border_lerp_size",
+    "0x5a": "world_border_size",
+    "0x5b": "world_border_warning_delay",
+    "0x5c": "world_border_warning_reach",
+    "0x5d": "camera",
+    "0x5e": "update_view_position",
+    "0x5f": "update_view_distance",
+    "0x60": "set_cursor_item",
+    "0x61": "spawn_position",
+    "0x62": "scoreboard_display_objective",
+    "0x63": "entity_metadata",
+    "0x64": "attach_entity",
+    "0x65": "entity_velocity",
+    "0x66": "entity_equipment",
+    "0x67": "experience",
+    "0x68": "update_health",
+    "0x69": "held_item_slot",
+    "0x6a": "scoreboard_objective",
+    "0x6b": "set_passengers",
+    "0x6c": "set_player_inventory",
+    "0x6d": "teams",
+    "0x6e": "scoreboard_score",
+    "0x6f": "simulation_distance",
+    "0x70": "set_title_subtitle",
+    "0x71": "update_time",
+    "0x72": "set_title_text",
+    "0x73": "set_title_time",
+    "0x74": "entity_sound_effect",
+    "0x75": "sound_effect",
+    "0x76": "start_configuration",
+    "0x77": "stop_sound",
+    "0x78": "store_cookie",
+    "0x79": "system_chat",
+    "0x7a": "playerlist_header",
+    "0x7b": "nbt_query_response",
+    "0x7c": "collect",
+    "0x7d": "entity_teleport",
+    "0x7e": "test_instance_block_status",
+    "0x7f": "set_ticking_state",
+    "0x80": "step_tick",
+    "0x81": "transfer",
+    "0x82": "advancements",
+    "0x83": "entity_update_attributes",
+    "0x84": "entity_effect",
+    "0x85": "declare_recipes",
+    "0x86": "tags",
+    "0x87": "set_projectile_power",
+    "0x88": "custom_report_details",
+    "0x89": "server_links",
+    "0x8a": "tracked_waypoint",
+    "0x8b": "clear_dialog",
+    "0x8c": "show_dialog"
+   },
+   "value": {
+    "0x00": "bundle_delimiter",
+    "0x01": "spawn_entity",
+    "0x02": "animation",
+    "0x03": "statistics",
+    "0x04": "acknowledge_player_digging",
+    "0x05": "block_break_animation",
+    "0x06": "tile_entity_data",
+    "0x07": "block_action",
+    "0x08": "block_change",
+    "0x09": "boss_bar",
+    "0x0a": "difficulty",
+    "0x0b": "chunk_batch_finished",
+    "0x0c": "chunk_batch_start",
+    "0x0d": "chunk_biomes",
+    "0x0e": "clear_titles",
+    "0x0f": "tab_complete",
+    "0x10": "declare_commands",
+    "0x11": "close_window",
+    "0x12": "window_items",
+    "0x13": "craft_progress_bar",
+    "0x14": "set_slot",
+    "0x15": "cookie_request",
+    "0x16": "set_cooldown",
+    "0x17": "chat_suggestions",
+    "0x18": "custom_payload",
+    "0x19": "damage_event",
+    "0x1a": "debug_block_value",
+    "0x1b": "debug_chunk_value",
+    "0x1c": "debug_entity_value",
+    "0x1d": "debug_event",
+    "0x1e": "debug_sample",
+    "0x1f": "hide_message",
+    "0x20": "kick_disconnect",
+    "0x21": "profileless_chat",
+    "0x22": "entity_status",
+    "0x23": "sync_entity_position",
+    "0x24": "explosion",
+    "0x25": "add_transient_block",
+    "0x26": "unload_chunk",
+    "0x27": "game_state_change",
+    "0x28": "game_rule_values",
+    "0x29": "game_test_highlight_pos",
+    "0x2a": "open_horse_window",
+    "0x2b": "hurt_animation",
+    "0x2c": "initialize_world_border",
+    "0x2d": "keep_alive",
+    "0x2e": "map_chunk",
+    "0x2f": "world_event",
+    "0x30": "world_particles",
+    "0x31": "update_light",
+    "0x32": "login",
+    "0x33": "low_disk_space_warning",
+    "0x34": "map",
+    "0x35": "trade_list",
+    "0x36": "rel_entity_move",
+    "0x37": "entity_move_look",
+    "0x38": "move_minecart",
+    "0x39": "entity_look",
+    "0x3a": "vehicle_move",
+    "0x3b": "open_book",
+    "0x3c": "open_window",
+    "0x3d": "open_sign_entity",
+    "0x3e": "ping",
+    "0x3f": "ping_response",
+    "0x40": "craft_recipe_response",
+    "0x41": "abilities",
+    "0x42": "player_chat",
+    "0x43": "end_combat_event",
+    "0x44": "enter_combat_event",
+    "0x45": "death_combat_event",
+    "0x46": "player_remove",
+    "0x47": "player_info",
+    "0x48": "face_player",
+    "0x49": "position",
+    "0x4a": "player_rotation",
+    "0x4b": "recipe_book_add",
+    "0x4c": "recipe_book_remove",
+    "0x4d": "recipe_book_settings",
+    "0x4e": "entity_destroy",
+    "0x4f": "remove_entity_effect",
+    "0x50": "reset_score",
+    "0x51": "remove_resource_pack",
+    "0x52": "add_resource_pack",
+    "0x53": "post_effects",
+    "0x54": "respawn",
+    "0x55": "entity_head_rotation",
+    "0x56": "multi_block_change",
+    "0x57": "select_advancement_tab",
+    "0x58": "server_data",
+    "0x59": "action_bar",
+    "0x5a": "world_border_center",
+    "0x5b": "world_border_lerp_size",
+    "0x5c": "world_border_size",
+    "0x5d": "world_border_warning_delay",
+    "0x5e": "world_border_warning_reach",
+    "0x5f": "camera",
+    "0x60": "update_view_position",
+    "0x61": "update_view_distance",
+    "0x62": "set_cursor_item",
+    "0x63": "spawn_position",
+    "0x64": "scoreboard_display_objective",
+    "0x65": "entity_metadata",
+    "0x66": "attach_entity",
+    "0x67": "entity_velocity",
+    "0x68": "entity_equipment",
+    "0x69": "experience",
+    "0x6a": "update_health",
+    "0x6b": "held_item_slot",
+    "0x6c": "scoreboard_objective",
+    "0x6d": "set_passengers",
+    "0x6e": "set_player_inventory",
+    "0x6f": "teams",
+    "0x70": "scoreboard_score",
+    "0x71": "simulation_distance",
+    "0x72": "set_title_subtitle",
+    "0x73": "update_time",
+    "0x74": "set_title_text",
+    "0x75": "set_title_time",
+    "0x76": "entity_sound_effect",
+    "0x77": "sound_effect",
+    "0x78": "start_configuration",
+    "0x79": "stop_sound",
+    "0x7a": "store_cookie",
+    "0x7b": "swing_animation",
+    "0x7c": "system_chat",
+    "0x7d": "playerlist_header",
+    "0x7e": "nbt_query_response",
+    "0x7f": "collect",
+    "0x80": "entity_teleport",
+    "0x81": "test_instance_block_status",
+    "0x82": "set_ticking_state",
+    "0x83": "step_tick",
+    "0x84": "transfer",
+    "0x85": "advancements",
+    "0x86": "entity_update_attributes",
+    "0x87": "entity_effect",
+    "0x88": "declare_recipes",
+    "0x89": "tags",
+    "0x8a": "set_projectile_power",
+    "0x8b": "custom_report_details",
+    "0x8c": "server_links",
+    "0x8d": "tracked_waypoint",
+    "0x8e": "clear_dialog",
+    "0x8f": "show_dialog"
+   },
+   "why": "GameProtocols: CLIENTBOUND_ADD_TRANSIENT_BLOCK (0x25), CLIENTBOUND_POST_EFFECTS (0x53) and CLIENTBOUND_SWING_ANIMATION (0x7b) added; later ids shift (packets.json)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet/1/1/type/1/fields",
+   "expect": {
+    "bundle_delimiter": "void",
+    "spawn_entity": "packet_spawn_entity",
+    "animation": "packet_animation",
+    "statistics": "packet_statistics",
+    "acknowledge_player_digging": "packet_acknowledge_player_digging",
+    "block_break_animation": "packet_block_break_animation",
+    "tile_entity_data": "packet_tile_entity_data",
+    "block_action": "packet_block_action",
+    "block_change": "packet_block_change",
+    "boss_bar": "packet_boss_bar",
+    "difficulty": "packet_difficulty",
+    "chunk_batch_finished": "packet_chunk_batch_finished",
+    "chunk_batch_start": "packet_chunk_batch_start",
+    "chunk_biomes": "packet_chunk_biomes",
+    "clear_titles": "packet_clear_titles",
+    "tab_complete": "packet_tab_complete",
+    "declare_commands": "packet_declare_commands",
+    "close_window": "packet_close_window",
+    "window_items": "packet_window_items",
+    "craft_progress_bar": "packet_craft_progress_bar",
+    "set_slot": "packet_set_slot",
+    "cookie_request": "packet_common_cookie_request",
+    "set_cooldown": "packet_set_cooldown",
+    "chat_suggestions": "packet_chat_suggestions",
+    "custom_payload": "packet_custom_payload",
+    "damage_event": "packet_damage_event",
+    "debug_block_value": "packet_debug_block_value",
+    "debug_chunk_value": "packet_debug_chunk_value",
+    "debug_entity_value": "packet_debug_entity_value",
+    "debug_event": "packet_debug_event",
+    "debug_sample": "packet_debug_sample",
+    "hide_message": "packet_hide_message",
+    "kick_disconnect": "packet_kick_disconnect",
+    "profileless_chat": "packet_profileless_chat",
+    "entity_status": "packet_entity_status",
+    "sync_entity_position": "packet_sync_entity_position",
+    "explosion": "packet_explosion",
+    "unload_chunk": "packet_unload_chunk",
+    "game_state_change": "packet_game_state_change",
+    "game_rule_values": "packet_game_rule_values",
+    "game_test_highlight_pos": "packet_game_test_highlight_pos",
+    "open_horse_window": "packet_open_horse_window",
+    "hurt_animation": "packet_hurt_animation",
+    "initialize_world_border": "packet_initialize_world_border",
+    "keep_alive": "packet_keep_alive",
+    "map_chunk": "packet_map_chunk",
+    "world_event": "packet_world_event",
+    "world_particles": "packet_world_particles",
+    "update_light": "packet_update_light",
+    "login": "packet_login",
+    "low_disk_space_warning": "packet_low_disk_space_warning",
+    "map": "packet_map",
+    "trade_list": "packet_trade_list",
+    "rel_entity_move": "packet_rel_entity_move",
+    "entity_move_look": "packet_entity_move_look",
+    "move_minecart": "packet_move_minecart",
+    "entity_look": "packet_entity_look",
+    "vehicle_move": "packet_vehicle_move",
+    "open_book": "packet_open_book",
+    "open_window": "packet_open_window",
+    "open_sign_entity": "packet_open_sign_entity",
+    "ping": "packet_ping",
+    "ping_response": "packet_ping_response",
+    "craft_recipe_response": "packet_craft_recipe_response",
+    "abilities": "packet_abilities",
+    "player_chat": "packet_player_chat",
+    "end_combat_event": "packet_end_combat_event",
+    "enter_combat_event": "packet_enter_combat_event",
+    "death_combat_event": "packet_death_combat_event",
+    "player_remove": "packet_player_remove",
+    "player_info": "packet_player_info",
+    "face_player": "packet_face_player",
+    "position": "packet_position",
+    "player_rotation": "packet_player_rotation",
+    "recipe_book_add": "packet_recipe_book_add",
+    "recipe_book_remove": "packet_recipe_book_remove",
+    "recipe_book_settings": "packet_recipe_book_settings",
+    "entity_destroy": "packet_entity_destroy",
+    "remove_entity_effect": "packet_remove_entity_effect",
+    "reset_score": "packet_reset_score",
+    "remove_resource_pack": "packet_common_remove_resource_pack",
+    "add_resource_pack": "packet_common_add_resource_pack",
+    "respawn": "packet_respawn",
+    "entity_head_rotation": "packet_entity_head_rotation",
+    "multi_block_change": "packet_multi_block_change",
+    "select_advancement_tab": "packet_select_advancement_tab",
+    "server_data": "packet_server_data",
+    "action_bar": "packet_action_bar",
+    "world_border_center": "packet_world_border_center",
+    "world_border_lerp_size": "packet_world_border_lerp_size",
+    "world_border_size": "packet_world_border_size",
+    "world_border_warning_delay": "packet_world_border_warning_delay",
+    "world_border_warning_reach": "packet_world_border_warning_reach",
+    "camera": "packet_camera",
+    "update_view_position": "packet_update_view_position",
+    "update_view_distance": "packet_update_view_distance",
+    "set_cursor_item": "packet_set_cursor_item",
+    "held_item_slot": "packet_held_item_slot",
+    "spawn_position": "packet_spawn_position",
+    "scoreboard_display_objective": "packet_scoreboard_display_objective",
+    "entity_metadata": "packet_entity_metadata",
+    "attach_entity": "packet_attach_entity",
+    "entity_velocity": "packet_entity_velocity",
+    "entity_equipment": "packet_entity_equipment",
+    "experience": "packet_experience",
+    "update_health": "packet_update_health",
+    "scoreboard_objective": "packet_scoreboard_objective",
+    "set_passengers": "packet_set_passengers",
+    "set_player_inventory": "packet_set_player_inventory",
+    "teams": "packet_teams",
+    "scoreboard_score": "packet_scoreboard_score",
+    "simulation_distance": "packet_simulation_distance",
+    "set_title_subtitle": "packet_set_title_subtitle",
+    "update_time": "packet_update_time",
+    "set_title_text": "packet_set_title_text",
+    "set_title_time": "packet_set_title_time",
+    "entity_sound_effect": "packet_entity_sound_effect",
+    "sound_effect": "packet_sound_effect",
+    "start_configuration": "packet_start_configuration",
+    "stop_sound": "packet_stop_sound",
+    "store_cookie": "packet_common_store_cookie",
+    "system_chat": "packet_system_chat",
+    "playerlist_header": "packet_playerlist_header",
+    "nbt_query_response": "packet_nbt_query_response",
+    "collect": "packet_collect",
+    "entity_teleport": "packet_entity_teleport",
+    "test_instance_block_status": "packet_test_instance_block_status",
+    "set_ticking_state": "packet_set_ticking_state",
+    "step_tick": "packet_step_tick",
+    "transfer": "packet_common_transfer",
+    "advancements": "packet_advancements",
+    "entity_update_attributes": "packet_entity_update_attributes",
+    "entity_effect": "packet_entity_effect",
+    "declare_recipes": "packet_declare_recipes",
+    "tags": "packet_tags",
+    "set_projectile_power": "packet_set_projectile_power",
+    "custom_report_details": "packet_common_custom_report_details",
+    "server_links": "packet_common_server_links",
+    "tracked_waypoint": "packet_tracked_waypoint",
+    "clear_dialog": "packet_common_clear_dialog",
+    "show_dialog": "packet_show_dialog"
+   },
+   "value": {
+    "bundle_delimiter": "void",
+    "spawn_entity": "packet_spawn_entity",
+    "animation": "packet_animation",
+    "statistics": "packet_statistics",
+    "acknowledge_player_digging": "packet_acknowledge_player_digging",
+    "block_break_animation": "packet_block_break_animation",
+    "tile_entity_data": "packet_tile_entity_data",
+    "block_action": "packet_block_action",
+    "block_change": "packet_block_change",
+    "boss_bar": "packet_boss_bar",
+    "difficulty": "packet_difficulty",
+    "chunk_batch_finished": "packet_chunk_batch_finished",
+    "chunk_batch_start": "packet_chunk_batch_start",
+    "chunk_biomes": "packet_chunk_biomes",
+    "clear_titles": "packet_clear_titles",
+    "tab_complete": "packet_tab_complete",
+    "declare_commands": "packet_declare_commands",
+    "close_window": "packet_close_window",
+    "window_items": "packet_window_items",
+    "craft_progress_bar": "packet_craft_progress_bar",
+    "set_slot": "packet_set_slot",
+    "cookie_request": "packet_common_cookie_request",
+    "set_cooldown": "packet_set_cooldown",
+    "chat_suggestions": "packet_chat_suggestions",
+    "custom_payload": "packet_custom_payload",
+    "damage_event": "packet_damage_event",
+    "debug_block_value": "packet_debug_block_value",
+    "debug_chunk_value": "packet_debug_chunk_value",
+    "debug_entity_value": "packet_debug_entity_value",
+    "debug_event": "packet_debug_event",
+    "debug_sample": "packet_debug_sample",
+    "hide_message": "packet_hide_message",
+    "kick_disconnect": "packet_kick_disconnect",
+    "profileless_chat": "packet_profileless_chat",
+    "entity_status": "packet_entity_status",
+    "sync_entity_position": "packet_sync_entity_position",
+    "explosion": "packet_explosion",
+    "add_transient_block": "packet_add_transient_block",
+    "unload_chunk": "packet_unload_chunk",
+    "game_state_change": "packet_game_state_change",
+    "game_rule_values": "packet_game_rule_values",
+    "game_test_highlight_pos": "packet_game_test_highlight_pos",
+    "open_horse_window": "packet_open_horse_window",
+    "hurt_animation": "packet_hurt_animation",
+    "initialize_world_border": "packet_initialize_world_border",
+    "keep_alive": "packet_keep_alive",
+    "map_chunk": "packet_map_chunk",
+    "world_event": "packet_world_event",
+    "world_particles": "packet_world_particles",
+    "update_light": "packet_update_light",
+    "login": "packet_login",
+    "low_disk_space_warning": "packet_low_disk_space_warning",
+    "map": "packet_map",
+    "trade_list": "packet_trade_list",
+    "rel_entity_move": "packet_rel_entity_move",
+    "entity_move_look": "packet_entity_move_look",
+    "move_minecart": "packet_move_minecart",
+    "entity_look": "packet_entity_look",
+    "vehicle_move": "packet_vehicle_move",
+    "open_book": "packet_open_book",
+    "open_window": "packet_open_window",
+    "open_sign_entity": "packet_open_sign_entity",
+    "ping": "packet_ping",
+    "ping_response": "packet_ping_response",
+    "craft_recipe_response": "packet_craft_recipe_response",
+    "abilities": "packet_abilities",
+    "player_chat": "packet_player_chat",
+    "end_combat_event": "packet_end_combat_event",
+    "enter_combat_event": "packet_enter_combat_event",
+    "death_combat_event": "packet_death_combat_event",
+    "player_remove": "packet_player_remove",
+    "player_info": "packet_player_info",
+    "face_player": "packet_face_player",
+    "position": "packet_position",
+    "player_rotation": "packet_player_rotation",
+    "recipe_book_add": "packet_recipe_book_add",
+    "recipe_book_remove": "packet_recipe_book_remove",
+    "recipe_book_settings": "packet_recipe_book_settings",
+    "entity_destroy": "packet_entity_destroy",
+    "remove_entity_effect": "packet_remove_entity_effect",
+    "reset_score": "packet_reset_score",
+    "remove_resource_pack": "packet_common_remove_resource_pack",
+    "add_resource_pack": "packet_common_add_resource_pack",
+    "post_effects": "packet_common_post_effects",
+    "respawn": "packet_respawn",
+    "entity_head_rotation": "packet_entity_head_rotation",
+    "multi_block_change": "packet_multi_block_change",
+    "select_advancement_tab": "packet_select_advancement_tab",
+    "server_data": "packet_server_data",
+    "action_bar": "packet_action_bar",
+    "world_border_center": "packet_world_border_center",
+    "world_border_lerp_size": "packet_world_border_lerp_size",
+    "world_border_size": "packet_world_border_size",
+    "world_border_warning_delay": "packet_world_border_warning_delay",
+    "world_border_warning_reach": "packet_world_border_warning_reach",
+    "camera": "packet_camera",
+    "update_view_position": "packet_update_view_position",
+    "update_view_distance": "packet_update_view_distance",
+    "set_cursor_item": "packet_set_cursor_item",
+    "spawn_position": "packet_spawn_position",
+    "scoreboard_display_objective": "packet_scoreboard_display_objective",
+    "entity_metadata": "packet_entity_metadata",
+    "attach_entity": "packet_attach_entity",
+    "entity_velocity": "packet_entity_velocity",
+    "entity_equipment": "packet_entity_equipment",
+    "experience": "packet_experience",
+    "update_health": "packet_update_health",
+    "held_item_slot": "packet_held_item_slot",
+    "scoreboard_objective": "packet_scoreboard_objective",
+    "set_passengers": "packet_set_passengers",
+    "set_player_inventory": "packet_set_player_inventory",
+    "teams": "packet_teams",
+    "scoreboard_score": "packet_scoreboard_score",
+    "simulation_distance": "packet_simulation_distance",
+    "set_title_subtitle": "packet_set_title_subtitle",
+    "update_time": "packet_update_time",
+    "set_title_text": "packet_set_title_text",
+    "set_title_time": "packet_set_title_time",
+    "entity_sound_effect": "packet_entity_sound_effect",
+    "sound_effect": "packet_sound_effect",
+    "start_configuration": "packet_start_configuration",
+    "stop_sound": "packet_stop_sound",
+    "store_cookie": "packet_common_store_cookie",
+    "swing_animation": "packet_swing_animation",
+    "system_chat": "packet_system_chat",
+    "playerlist_header": "packet_playerlist_header",
+    "nbt_query_response": "packet_nbt_query_response",
+    "collect": "packet_collect",
+    "entity_teleport": "packet_entity_teleport",
+    "test_instance_block_status": "packet_test_instance_block_status",
+    "set_ticking_state": "packet_set_ticking_state",
+    "step_tick": "packet_step_tick",
+    "transfer": "packet_common_transfer",
+    "advancements": "packet_advancements",
+    "entity_update_attributes": "packet_entity_update_attributes",
+    "entity_effect": "packet_entity_effect",
+    "declare_recipes": "packet_declare_recipes",
+    "tags": "packet_tags",
+    "set_projectile_power": "packet_set_projectile_power",
+    "custom_report_details": "packet_common_custom_report_details",
+    "server_links": "packet_common_server_links",
+    "tracked_waypoint": "packet_tracked_waypoint",
+    "clear_dialog": "packet_common_clear_dialog",
+    "show_dialog": "packet_show_dialog"
+   },
+   "why": "packet switch follows the new id table"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toServer/types/packet/1/0/type/1/mappings",
+   "expect": {
+    "0x00": "teleport_confirm",
+    "0x01": "attack",
+    "0x02": "query_block_nbt",
+    "0x03": "select_bundle_item",
+    "0x04": "set_difficulty",
+    "0x05": "change_gamemode",
+    "0x06": "message_acknowledgement",
+    "0x07": "chat_command",
+    "0x08": "chat_command_signed",
+    "0x09": "chat_message",
+    "0x0a": "chat_session_update",
+    "0x0b": "chunk_batch_received",
+    "0x0c": "client_command",
+    "0x0d": "tick_end",
+    "0x0e": "settings",
+    "0x0f": "tab_complete",
+    "0x10": "configuration_acknowledged",
+    "0x11": "enchant_item",
+    "0x12": "window_click",
+    "0x13": "close_window",
+    "0x14": "set_slot_state",
+    "0x15": "cookie_response",
+    "0x16": "custom_payload",
+    "0x17": "debug_subscription_request",
+    "0x18": "edit_book",
+    "0x19": "query_entity_nbt",
+    "0x1a": "use_entity",
+    "0x1b": "generate_structure",
+    "0x1c": "keep_alive",
+    "0x1d": "lock_difficulty",
+    "0x1e": "position",
+    "0x1f": "position_look",
+    "0x20": "look",
+    "0x21": "flying",
+    "0x22": "vehicle_move",
+    "0x23": "steer_boat",
+    "0x24": "pick_item_from_block",
+    "0x25": "pick_item_from_entity",
+    "0x26": "ping_request",
+    "0x27": "craft_recipe_request",
+    "0x28": "abilities",
+    "0x29": "block_dig",
+    "0x2a": "entity_action",
+    "0x2b": "player_input",
+    "0x2c": "player_loaded",
+    "0x2d": "pong",
+    "0x2e": "recipe_book",
+    "0x2f": "displayed_recipe",
+    "0x30": "name_item",
+    "0x31": "resource_pack_receive",
+    "0x32": "advancement_tab",
+    "0x33": "select_trade",
+    "0x34": "set_beacon_effect",
+    "0x35": "held_item_slot",
+    "0x36": "update_command_block",
+    "0x37": "update_command_block_minecart",
+    "0x38": "set_creative_slot",
+    "0x39": "set_game_rule",
+    "0x3a": "update_jigsaw_block",
+    "0x3b": "update_structure_block",
+    "0x3c": "set_test_block",
+    "0x3d": "update_sign",
+    "0x3e": "spectator_action",
+    "0x3f": "arm_animation",
+    "0x40": "spectate",
+    "0x41": "test_instance_block_action",
+    "0x42": "block_place",
+    "0x43": "use_item",
+    "0x44": "custom_click_action"
+   },
+   "value": {
+    "0x00": "teleport_confirm",
+    "0x01": "attack",
+    "0x02": "query_block_nbt",
+    "0x03": "select_bundle_item",
+    "0x04": "set_difficulty",
+    "0x05": "change_gamemode",
+    "0x06": "message_acknowledgement",
+    "0x07": "chat_command",
+    "0x08": "chat_command_signed",
+    "0x09": "chat_message",
+    "0x0a": "chat_session_update",
+    "0x0b": "chunk_batch_received",
+    "0x0c": "client_command",
+    "0x0d": "tick_end",
+    "0x0e": "settings",
+    "0x0f": "tab_complete",
+    "0x10": "configuration_acknowledged",
+    "0x11": "enchant_item",
+    "0x12": "window_click",
+    "0x13": "close_window",
+    "0x14": "set_slot_state",
+    "0x15": "cookie_response",
+    "0x16": "custom_payload",
+    "0x17": "debug_subscription_request",
+    "0x18": "edit_book",
+    "0x19": "query_entity_nbt",
+    "0x1a": "use_entity",
+    "0x1b": "generate_structure",
+    "0x1c": "keep_alive",
+    "0x1d": "lock_difficulty",
+    "0x1e": "position",
+    "0x1f": "position_look",
+    "0x20": "look",
+    "0x21": "flying",
+    "0x22": "vehicle_move",
+    "0x23": "steer_boat",
+    "0x24": "pick_item_from_block",
+    "0x25": "pick_item_from_entity",
+    "0x26": "ping_request",
+    "0x27": "craft_recipe_request",
+    "0x28": "abilities",
+    "0x29": "block_dig",
+    "0x2a": "entity_action",
+    "0x2b": "player_input",
+    "0x2c": "player_loaded",
+    "0x2d": "pong",
+    "0x2e": "punch",
+    "0x2f": "recipe_book",
+    "0x30": "displayed_recipe",
+    "0x31": "name_item",
+    "0x32": "resource_pack_receive",
+    "0x33": "advancement_tab",
+    "0x34": "select_trade",
+    "0x35": "set_beacon_effect",
+    "0x36": "held_item_slot",
+    "0x37": "update_command_block",
+    "0x38": "update_command_block_minecart",
+    "0x39": "set_creative_slot",
+    "0x3a": "set_game_rule",
+    "0x3b": "update_jigsaw_block",
+    "0x3c": "update_structure_block",
+    "0x3d": "set_test_block",
+    "0x3e": "update_sign",
+    "0x3f": "spectator_action",
+    "0x40": "spectate",
+    "0x41": "test_instance_block_action",
+    "0x42": "block_place",
+    "0x43": "use_item",
+    "0x44": "custom_click_action"
+   },
+   "why": "GameProtocols: SERVERBOUND_SWING removed, SERVERBOUND_PUNCH added at 0x2e; ids between shift by one (packets.json)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toServer/types/packet/1/1/type/1/fields",
+   "expect": {
+    "teleport_confirm": "packet_teleport_confirm",
+    "attack": "packet_attack",
+    "query_block_nbt": "packet_query_block_nbt",
+    "select_bundle_item": "packet_select_bundle_item",
+    "set_difficulty": "packet_set_difficulty",
+    "change_gamemode": "packet_change_gamemode",
+    "message_acknowledgement": "packet_message_acknowledgement",
+    "chat_command": "packet_chat_command",
+    "chat_command_signed": "packet_chat_command_signed",
+    "chat_message": "packet_chat_message",
+    "chat_session_update": "packet_chat_session_update",
+    "chunk_batch_received": "packet_chunk_batch_received",
+    "client_command": "packet_client_command",
+    "tick_end": "packet_tick_end",
+    "settings": "packet_common_settings",
+    "tab_complete": "packet_tab_complete",
+    "configuration_acknowledged": "packet_configuration_acknowledged",
+    "enchant_item": "packet_enchant_item",
+    "window_click": "packet_window_click",
+    "close_window": "packet_close_window",
+    "set_slot_state": "packet_set_slot_state",
+    "cookie_response": "packet_common_cookie_response",
+    "custom_payload": "packet_custom_payload",
+    "debug_subscription_request": "packet_debug_subscription_request",
+    "edit_book": "packet_edit_book",
+    "query_entity_nbt": "packet_query_entity_nbt",
+    "use_entity": "packet_use_entity",
+    "generate_structure": "packet_generate_structure",
+    "keep_alive": "packet_keep_alive",
+    "lock_difficulty": "packet_lock_difficulty",
+    "position": "packet_position",
+    "position_look": "packet_position_look",
+    "look": "packet_look",
+    "flying": "packet_flying",
+    "vehicle_move": "packet_vehicle_move",
+    "steer_boat": "packet_steer_boat",
+    "pick_item_from_block": "packet_pick_item_from_block",
+    "pick_item_from_entity": "packet_pick_item_from_entity",
+    "ping_request": "packet_ping_request",
+    "craft_recipe_request": "packet_craft_recipe_request",
+    "abilities": "packet_abilities",
+    "block_dig": "packet_block_dig",
+    "entity_action": "packet_entity_action",
+    "player_input": "packet_player_input",
+    "player_loaded": "packet_player_loaded",
+    "pong": "packet_pong",
+    "recipe_book": "packet_recipe_book",
+    "displayed_recipe": "packet_displayed_recipe",
+    "name_item": "packet_name_item",
+    "resource_pack_receive": "packet_resource_pack_receive",
+    "advancement_tab": "packet_advancement_tab",
+    "select_trade": "packet_select_trade",
+    "set_beacon_effect": "packet_set_beacon_effect",
+    "held_item_slot": "packet_held_item_slot",
+    "update_command_block": "packet_update_command_block",
+    "update_command_block_minecart": "packet_update_command_block_minecart",
+    "set_creative_slot": "packet_set_creative_slot",
+    "set_game_rule": "packet_set_game_rule",
+    "update_jigsaw_block": "packet_update_jigsaw_block",
+    "update_structure_block": "packet_update_structure_block",
+    "set_test_block": "packet_set_test_block",
+    "update_sign": "packet_update_sign",
+    "spectator_action": "packet_spectator_action",
+    "arm_animation": "packet_arm_animation",
+    "spectate": "packet_spectate",
+    "test_instance_block_action": "packet_test_instance_block_action",
+    "block_place": "packet_block_place",
+    "use_item": "packet_use_item",
+    "custom_click_action": "packet_common_custom_click_action"
+   },
+   "value": {
+    "teleport_confirm": "packet_teleport_confirm",
+    "attack": "packet_attack",
+    "query_block_nbt": "packet_query_block_nbt",
+    "select_bundle_item": "packet_select_bundle_item",
+    "set_difficulty": "packet_set_difficulty",
+    "change_gamemode": "packet_change_gamemode",
+    "message_acknowledgement": "packet_message_acknowledgement",
+    "chat_command": "packet_chat_command",
+    "chat_command_signed": "packet_chat_command_signed",
+    "chat_message": "packet_chat_message",
+    "chat_session_update": "packet_chat_session_update",
+    "chunk_batch_received": "packet_chunk_batch_received",
+    "client_command": "packet_client_command",
+    "tick_end": "packet_tick_end",
+    "settings": "packet_common_settings",
+    "tab_complete": "packet_tab_complete",
+    "configuration_acknowledged": "packet_configuration_acknowledged",
+    "enchant_item": "packet_enchant_item",
+    "window_click": "packet_window_click",
+    "close_window": "packet_close_window",
+    "set_slot_state": "packet_set_slot_state",
+    "cookie_response": "packet_common_cookie_response",
+    "custom_payload": "packet_custom_payload",
+    "debug_subscription_request": "packet_debug_subscription_request",
+    "edit_book": "packet_edit_book",
+    "query_entity_nbt": "packet_query_entity_nbt",
+    "use_entity": "packet_use_entity",
+    "generate_structure": "packet_generate_structure",
+    "keep_alive": "packet_keep_alive",
+    "lock_difficulty": "packet_lock_difficulty",
+    "position": "packet_position",
+    "position_look": "packet_position_look",
+    "look": "packet_look",
+    "flying": "packet_flying",
+    "vehicle_move": "packet_vehicle_move",
+    "steer_boat": "packet_steer_boat",
+    "pick_item_from_block": "packet_pick_item_from_block",
+    "pick_item_from_entity": "packet_pick_item_from_entity",
+    "ping_request": "packet_ping_request",
+    "craft_recipe_request": "packet_craft_recipe_request",
+    "abilities": "packet_abilities",
+    "block_dig": "packet_block_dig",
+    "entity_action": "packet_entity_action",
+    "player_input": "packet_player_input",
+    "player_loaded": "packet_player_loaded",
+    "pong": "packet_pong",
+    "punch": "packet_punch",
+    "recipe_book": "packet_recipe_book",
+    "displayed_recipe": "packet_displayed_recipe",
+    "name_item": "packet_name_item",
+    "resource_pack_receive": "packet_resource_pack_receive",
+    "advancement_tab": "packet_advancement_tab",
+    "select_trade": "packet_select_trade",
+    "set_beacon_effect": "packet_set_beacon_effect",
+    "held_item_slot": "packet_held_item_slot",
+    "update_command_block": "packet_update_command_block",
+    "update_command_block_minecart": "packet_update_command_block_minecart",
+    "set_creative_slot": "packet_set_creative_slot",
+    "set_game_rule": "packet_set_game_rule",
+    "update_jigsaw_block": "packet_update_jigsaw_block",
+    "update_structure_block": "packet_update_structure_block",
+    "set_test_block": "packet_set_test_block",
+    "update_sign": "packet_update_sign",
+    "spectator_action": "packet_spectator_action",
+    "spectate": "packet_spectate",
+    "test_instance_block_action": "packet_test_instance_block_action",
+    "block_place": "packet_block_place",
+    "use_item": "packet_use_item",
+    "custom_click_action": "packet_common_custom_click_action"
+   },
+   "why": "packet switch follows the new id table"
+  },
+  {
+   "op": "add",
+   "path": "/types/packet_common_post_effects",
+   "value": [
+    "container",
+    [
+     {
+      "name": "effects",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "string"
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ClientboundPostEffectsPacket.STREAM_CODEC = Identifier list (ByteBufCodecs.list()); a common packet, registered in the configuration and the play protocol"
+  },
+  {
+   "op": "add",
+   "path": "/play/toClient/types/packet_add_transient_block",
+   "value": [
+    "container",
+    [
+     {
+      "name": "location",
+      "type": "position"
+     },
+     {
+      "name": "blockState",
+      "type": "varint"
+     }
+    ]
+   ],
+   "why": "ClientboundAddTransientBlockPacket: writeBlockPos, then the block state id (idMapper(Block.BLOCK_STATE_REGISTRY))"
+  },
+  {
+   "op": "add",
+   "path": "/play/toClient/types/packet_swing_animation",
+   "value": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "hand",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "main_hand",
+         "1": "off_hand"
+        }
+       }
+      ]
+     },
+     {
+      "name": "animation",
+      "type": [
+       "container",
+       [
+        {
+         "name": "type",
+         "type": [
+          "mapper",
+          {
+           "type": "varint",
+           "mappings": {
+            "0": "none",
+            "1": "whack",
+            "2": "stab"
+           }
+          }
+         ]
+        },
+        {
+         "name": "duration",
+         "type": "varint"
+        }
+       ]
+      ]
+     }
+    ]
+   ],
+   "why": "ClientboundSwingAnimationPacket = composite(VAR_INT entity id, InteractionHand.STREAM_CODEC (id 0 main, 1 off), SwingAnimation.STREAM_CODEC = composite(SwingAnimationType id (0 none, 1 whack, 2 stab), VAR_INT duration))"
+  },
+  {
+   "op": "add",
+   "path": "/play/toServer/types/packet_punch",
+   "value": [
+    "container",
+    []
+   ],
+   "why": "ServerboundPunchPacket.STREAM_CODEC = StreamCodec.unit(INSTANCE): no payload"
+  },
+  {
+   "op": "remove",
+   "path": "/play/toServer/types/packet_arm_animation",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "hand",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "main_hand",
+         "1": "off_hand"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ServerboundSwingPacket is gone (packets.json: no minecraft:swing)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toServer/types/packet_teleport_confirm",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "teleportId",
+      "type": "varint"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "teleportId",
+      "type": "varint"
+     },
+     {
+      "name": "x",
+      "type": "f64"
+     },
+     {
+      "name": "y",
+      "type": "f64"
+     },
+     {
+      "name": "z",
+      "type": "f64"
+     },
+     {
+      "name": "yaw",
+      "type": "f32"
+     },
+     {
+      "name": "pitch",
+      "type": "f32"
+     }
+    ]
+   ],
+   "why": "ServerboundAcceptTeleportationPacket = composite(VAR_INT id, DOUBLE x, DOUBLE y, DOUBLE z, FLOAT yRot, FLOAT xRot)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_sync_entity_position",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "x",
+      "type": "f64"
+     },
+     {
+      "name": "y",
+      "type": "f64"
+     },
+     {
+      "name": "z",
+      "type": "f64"
+     },
+     {
+      "name": "dx",
+      "type": "f64"
+     },
+     {
+      "name": "dy",
+      "type": "f64"
+     },
+     {
+      "name": "dz",
+      "type": "f64"
+     },
+     {
+      "name": "yaw",
+      "type": "f32"
+     },
+     {
+      "name": "pitch",
+      "type": "f32"
+     },
+     {
+      "name": "onGround",
+      "type": "bool"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "path",
+      "type": [
+       "container",
+       [
+        {
+         "name": "type",
+         "type": [
+          "mapper",
+          {
+           "type": "varint",
+           "mappings": {
+            "0": "linear",
+            "1": "stepped"
+           }
+          }
+         ]
+        },
+        {
+         "name": "data",
+         "type": [
+          "switch",
+          {
+           "compareTo": "type",
+           "fields": {
+            "linear": "vec3f64",
+            "stepped": [
+             "array",
+             {
+              "countType": "varint",
+              "type": [
+               "container",
+               [
+                {
+                 "name": "position",
+                 "type": "vec3f64"
+                },
+                {
+                 "name": "tickOffset",
+                 "type": "varint"
+                }
+               ]
+              ]
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
+      ]
+     },
+     {
+      "name": "yaw",
+      "type": "f32"
+     },
+     {
+      "name": "pitch",
+      "type": "f32"
+     },
+     {
+      "name": "onGround",
+      "type": "bool"
+     }
+    ]
+   ],
+   "why": "ClientboundEntityPositionSyncPacket = composite(VAR_INT id, PositionPath.STREAM_CODEC, FLOAT yRot, FLOAT xRot, BOOL onGround); PositionPath dispatches on a Type ordinal VarInt: 0 Linear = Vec3 end position, 1 Stepped = list of PositionStep(Vec3 position, VAR_INT tickOffset). The velocity of PositionMoveRotation is no longer sent"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_rel_entity_move",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "dX",
+      "type": "i16"
+     },
+     {
+      "name": "dY",
+      "type": "i16"
+     },
+     {
+      "name": "dZ",
+      "type": "i16"
+     },
+     {
+      "name": "onGround",
+      "type": "bool"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "delta",
+      "type": "entityMoveDelta"
+     }
+    ]
+   ],
+   "why": "ClientboundMoveEntityPacket.Pos: VarInt id, VarInt properties (bit 0 onGround, >>> 1 step count), then VecDelta.read: 3 shorts if the step count is 0, else per step VarInt ticks + 3 shorts (native entityMoveDelta)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_entity_move_look",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "dX",
+      "type": "i16"
+     },
+     {
+      "name": "dY",
+      "type": "i16"
+     },
+     {
+      "name": "dZ",
+      "type": "i16"
+     },
+     {
+      "name": "yaw",
+      "type": "i8"
+     },
+     {
+      "name": "pitch",
+      "type": "i8"
+     },
+     {
+      "name": "onGround",
+      "type": "bool"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "delta",
+      "type": "entityMoveDelta"
+     },
+     {
+      "name": "yaw",
+      "type": "i8"
+     },
+     {
+      "name": "pitch",
+      "type": "i8"
+     }
+    ]
+   ],
+   "why": "ClientboundMoveEntityPacket.PosRot: VarInt id, properties + VecDelta (as Pos), then byte yRot, byte xRot; onGround moved into the properties"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_entity_look",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "yaw",
+      "type": "i8"
+     },
+     {
+      "name": "pitch",
+      "type": "i8"
+     },
+     {
+      "name": "onGround",
+      "type": "bool"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "entityId",
+      "type": "varint"
+     },
+     {
+      "name": "onGround",
+      "type": "bool"
+     },
+     {
+      "name": "yaw",
+      "type": "i8"
+     },
+     {
+      "name": "pitch",
+      "type": "i8"
+     }
+    ]
+   ],
+   "why": "ClientboundMoveEntityPacket.Rot.write: writeVarInt(id), writeBoolean(onGround), writeByte(yRot), writeByte(xRot)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_world_particles",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "longDistance",
+      "type": "bool"
+     },
+     {
+      "name": "alwaysShow",
+      "type": "bool"
+     },
+     {
+      "name": "x",
+      "type": "f64"
+     },
+     {
+      "name": "y",
+      "type": "f64"
+     },
+     {
+      "name": "z",
+      "type": "f64"
+     },
+     {
+      "name": "offsetX",
+      "type": "f32"
+     },
+     {
+      "name": "offsetY",
+      "type": "f32"
+     },
+     {
+      "name": "offsetZ",
+      "type": "f32"
+     },
+     {
+      "name": "velocityOffset",
+      "type": "f32"
+     },
+     {
+      "name": "amount",
+      "type": "i32"
+     },
+     {
+      "name": "particle",
+      "type": "Particle"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "particle",
+      "type": "Particle"
+     },
+     {
+      "name": "longDistance",
+      "type": "bool"
+     },
+     {
+      "name": "alwaysShow",
+      "type": "bool"
+     },
+     {
+      "name": "x",
+      "type": "f64"
+     },
+     {
+      "name": "y",
+      "type": "f64"
+     },
+     {
+      "name": "z",
+      "type": "f64"
+     },
+     {
+      "name": "offsetX",
+      "type": "f32"
+     },
+     {
+      "name": "offsetY",
+      "type": "f32"
+     },
+     {
+      "name": "offsetZ",
+      "type": "f32"
+     },
+     {
+      "name": "velocityOffsetX",
+      "type": "f32"
+     },
+     {
+      "name": "velocityOffsetY",
+      "type": "f32"
+     },
+     {
+      "name": "velocityOffsetZ",
+      "type": "f32"
+     },
+     {
+      "name": "amount",
+      "type": "varint"
+     },
+     {
+      "name": "randomization",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "default",
+         "1": "alternative",
+         "2": "alternative_with_speed"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ClientboundLevelParticlesPacket = composite(ParticleTypes.STREAM_CODEC first, BOOL overrideLimiter, BOOL alwaysShow, DOUBLE x/y/z, FLOAT x/y/zDist, FLOAT x/y/zMaxSpeed, VAR_INT count (was INT), RandomizationType id (0 default, 1 alternative, 2 alternative_with_speed))"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_explosion",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "center",
+      "type": "vec3f64"
+     },
+     {
+      "name": "radius",
+      "type": "f32"
+     },
+     {
+      "name": "blockCount",
+      "type": "i32"
+     },
+     {
+      "name": "playerKnockback",
+      "type": [
+       "option",
+       "vec3f64"
+      ]
+     },
+     {
+      "name": "explosionParticle",
+      "type": "Particle"
+     },
+     {
+      "name": "sound",
+      "type": "ItemSoundHolder"
+     },
+     {
+      "name": "blockParticles",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "ExplosionParticleEntry"
+       }
+      ]
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "center",
+      "type": "vec3f64"
+     },
+     {
+      "name": "radius",
+      "type": "f32"
+     },
+     {
+      "name": "blockCount",
+      "type": "i32"
+     },
+     {
+      "name": "playerKnockback",
+      "type": [
+       "option",
+       "vec3f64"
+      ]
+     },
+     {
+      "name": "explosionParticle",
+      "type": "Particle"
+     },
+     {
+      "name": "sound",
+      "type": "ItemSoundHolder"
+     },
+     {
+      "name": "blockParticles",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "ExplosionParticleEntry"
+       }
+      ]
+     },
+     {
+      "name": "playSound",
+      "type": "bool"
+     }
+    ]
+   ],
+   "why": "ClientboundExplodePacket.STREAM_CODEC: BOOL playSound after the block particle list"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toServer/types/packet_update_sign",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "location",
+      "type": "position"
+     },
+     {
+      "name": "isFrontText",
+      "type": "bool"
+     },
+     {
+      "name": "text1",
+      "type": "string"
+     },
+     {
+      "name": "text2",
+      "type": "string"
+     },
+     {
+      "name": "text3",
+      "type": "string"
+     },
+     {
+      "name": "text4",
+      "type": "string"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "location",
+      "type": "position"
+     },
+     {
+      "name": "text1",
+      "type": "string"
+     },
+     {
+      "name": "text2",
+      "type": "string"
+     },
+     {
+      "name": "text3",
+      "type": "string"
+     },
+     {
+      "name": "text4",
+      "type": "string"
+     },
+     {
+      "name": "side",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "back",
+         "1": "front"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ServerboundSignUpdatePacket = composite(BlockPos, stringUtf8(384) fixedSizeList(4), SignTextSlot id (0 back, 1 front)): the side moved behind the lines and is a VarInt"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_open_sign_entity",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "location",
+      "type": "position"
+     },
+     {
+      "name": "isFrontText",
+      "type": "bool"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "location",
+      "type": "position"
+     },
+     {
+      "name": "side",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "back",
+         "1": "front"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ClientboundOpenSignEditorPacket = composite(BlockPos, SignTextSlot id (0 back, 1 front)); was a boolean isFrontText (same bytes for 0 / 1)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/SpawnInfo/1/3/type/1/type",
+   "expect": "i8",
+   "value": "varint",
+   "why": "CommonPlayerSpawnInfo: GameType.STREAM_CODEC = idMapper (VarInt) instead of writeByte"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/SpawnInfo/1/4/type",
+   "expect": "u8",
+   "value": "optvarint",
+   "why": "CommonPlayerSpawnInfo: GameType.OPTIONAL_STREAM_CODEC = OPTIONAL_VAR_INT (0 = none, else id + 1) instead of a byte with -1 = none"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_map_chunk/1/5/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_map_chunk/1/6/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_map_chunk/1/7/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_map_chunk/1/8/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_update_light/1/2/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_update_light/1/3/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_update_light/1/4/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_update_light/1/5/type",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "ClientboundLightUpdatePacketData: ByteBufCodecs.BIT_SET = byte array (BitSet.toByteArray), was writeBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_player_chat/1/10/type/1/fields/2",
+   "expect": [
+    "array",
+    {
+     "countType": "varint",
+     "type": "i64"
+    }
+   ],
+   "value": "ByteArray",
+   "why": "FilterMask.Type.PARTIALLY_FILTERED: ByteBufCodecs.BIT_SET (byte array), was readBitSet (long array)"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_advancements/1/1",
+   "expect": {
+    "name": "advancementMapping",
+    "type": [
+     "array",
+     {
+      "countType": "varint",
+      "type": [
+       "container",
+       [
+        {
+         "name": "key",
+         "type": "string"
+        },
+        {
+         "name": "value",
+         "type": [
+          "container",
+          [
+           {
+            "name": "parentId",
+            "type": [
+             "option",
+             "string"
+            ]
+           },
+           {
+            "name": "displayData",
+            "type": [
+             "option",
+             [
+              "container",
+              [
+               {
+                "name": "title",
+                "type": "anonymousNbt"
+               },
+               {
+                "name": "description",
+                "type": "anonymousNbt"
+               },
+               {
+                "name": "icon",
+                "type": "ItemStackTemplate"
+               },
+               {
+                "name": "frameType",
+                "type": "varint"
+               },
+               {
+                "name": "flags",
+                "type": [
+                 "bitfield",
+                 [
+                  {
+                   "name": "unused",
+                   "size": 29,
+                   "signed": false
+                  },
+                  {
+                   "name": "hidden",
+                   "size": 1,
+                   "signed": false
+                  },
+                  {
+                   "name": "show_toast",
+                   "size": 1,
+                   "signed": false
+                  },
+                  {
+                   "name": "has_background_texture",
+                   "size": 1,
+                   "signed": false
+                  }
+                 ]
+                ]
+               },
+               {
+                "name": "backgroundTexture",
+                "type": [
+                 "switch",
+                 {
+                  "compareTo": "flags/has_background_texture",
+                  "fields": {
+                   "1": "string"
+                  },
+                  "default": "void"
+                 }
+                ]
+               },
+               {
+                "name": "xCord",
+                "type": "f32"
+               },
+               {
+                "name": "yCord",
+                "type": "f32"
+               }
+              ]
+             ]
+            ]
+           },
+           {
+            "name": "requirements",
+            "type": [
+             "array",
+             {
+              "countType": "varint",
+              "type": [
+               "array",
+               {
+                "countType": "varint",
+                "type": "string"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "name": "sendsTelemtryData",
+            "type": "bool"
+           }
+          ]
+         ]
+        }
+       ]
+      ]
+     }
+    ]
+   },
+   "value": {
+    "name": "advancementMapping",
+    "type": [
+     "array",
+     {
+      "countType": "varint",
+      "type": [
+       "container",
+       [
+        {
+         "name": "key",
+         "type": "string"
+        },
+        {
+         "name": "value",
+         "type": [
+          "container",
+          [
+           {
+            "name": "parentId",
+            "type": [
+             "option",
+             "string"
+            ]
+           },
+           {
+            "name": "displayData",
+            "type": [
+             "option",
+             [
+              "container",
+              [
+               {
+                "name": "title",
+                "type": "anonymousNbt"
+               },
+               {
+                "name": "description",
+                "type": "anonymousNbt"
+               },
+               {
+                "name": "icon",
+                "type": "ItemStackTemplate"
+               },
+               {
+                "name": "frameType",
+                "type": "varint"
+               },
+               {
+                "name": "flags",
+                "type": [
+                 "bitfield",
+                 [
+                  {
+                   "name": "unused",
+                   "size": 29,
+                   "signed": false
+                  },
+                  {
+                   "name": "hidden",
+                   "size": 1,
+                   "signed": false
+                  },
+                  {
+                   "name": "show_toast",
+                   "size": 1,
+                   "signed": false
+                  },
+                  {
+                   "name": "has_background_texture",
+                   "size": 1,
+                   "signed": false
+                  }
+                 ]
+                ]
+               },
+               {
+                "name": "backgroundTexture",
+                "type": [
+                 "switch",
+                 {
+                  "compareTo": "flags/has_background_texture",
+                  "fields": {
+                   "1": "string"
+                  },
+                  "default": "void"
+                 }
+                ]
+               }
+              ]
+             ]
+            ]
+           },
+           {
+            "name": "requirements",
+            "type": [
+             "array",
+             {
+              "countType": "varint",
+              "type": [
+               "array",
+               {
+                "countType": "varint",
+                "type": "string"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "name": "sendsTelemtryData",
+            "type": "bool"
+           }
+          ]
+         ]
+        },
+        {
+         "name": "xCord",
+         "type": "f32"
+        },
+        {
+         "name": "yCord",
+         "type": "f32"
+        }
+       ]
+      ]
+     }
+    ]
+   },
+   "why": "ClientboundUpdateAdvancementsPacket.PositionedAdvancement = composite(AdvancementHolder, FLOAT x, FLOAT y); DisplayInfo.serializeToNetwork no longer writes x / y"
+  },
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/SlotDisplay/1/1/type/1/fields/tag",
+   "expect": "string",
+   "value": "IDSet",
+   "why": "SlotDisplay.TagSlotDisplay = ByteBufCodecs.holderSet(Registries.ITEM), was TagKey.streamCodec (identifier)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/Particle/1/0/type/1/mappings",
+   "expect": {
+    "0": "angry_villager",
+    "1": "block",
+    "2": "block_marker",
+    "3": "bubble",
+    "4": "sulfur_bubbles",
+    "5": "noxious_gas",
+    "6": "noxious_gas_cloud",
+    "7": "geyser",
+    "8": "geyser_base",
+    "9": "geyser_poof",
+    "10": "geyser_plume",
+    "11": "cloud",
+    "12": "copper_fire_flame",
+    "13": "crit",
+    "14": "damage_indicator",
+    "15": "dragon_breath",
+    "16": "dripping_lava",
+    "17": "falling_lava",
+    "18": "landing_lava",
+    "19": "dripping_water",
+    "20": "falling_water",
+    "21": "dust",
+    "22": "dust_color_transition",
+    "23": "effect",
+    "24": "elder_guardian",
+    "25": "enchanted_hit",
+    "26": "enchant",
+    "27": "end_rod",
+    "28": "entity_effect",
+    "29": "explosion_emitter",
+    "30": "explosion",
+    "31": "gust",
+    "32": "small_gust",
+    "33": "gust_emitter_large",
+    "34": "gust_emitter_small",
+    "35": "sonic_boom",
+    "36": "falling_dust",
+    "37": "firework",
+    "38": "fishing",
+    "39": "flame",
+    "40": "infested",
+    "41": "cherry_leaves",
+    "42": "pale_oak_leaves",
+    "43": "tinted_leaves",
+    "44": "sculk_soul",
+    "45": "sculk_charge",
+    "46": "sculk_charge_pop",
+    "47": "soul_fire_flame",
+    "48": "soul",
+    "49": "flash",
+    "50": "happy_villager",
+    "51": "composter",
+    "52": "heart",
+    "53": "instant_effect",
+    "54": "item",
+    "55": "vibration",
+    "56": "trail",
+    "57": "pause_mob_growth",
+    "58": "reset_mob_growth",
+    "59": "item_slime",
+    "60": "item_cobweb",
+    "61": "item_snowball",
+    "62": "large_smoke",
+    "63": "lava",
+    "64": "mycelium",
+    "65": "note",
+    "66": "poof",
+    "67": "portal",
+    "68": "rain",
+    "69": "smoke",
+    "70": "white_smoke",
+    "71": "sneeze",
+    "72": "spit",
+    "73": "squid_ink",
+    "74": "sweep_attack",
+    "75": "totem_of_undying",
+    "76": "underwater",
+    "77": "splash",
+    "78": "witch",
+    "79": "bubble_pop",
+    "80": "current_down",
+    "81": "bubble_column_up",
+    "82": "nautilus",
+    "83": "dolphin",
+    "84": "campfire_cosy_smoke",
+    "85": "campfire_signal_smoke",
+    "86": "dripping_honey",
+    "87": "falling_honey",
+    "88": "landing_honey",
+    "89": "falling_nectar",
+    "90": "falling_spore_blossom",
+    "91": "ash",
+    "92": "crimson_spore",
+    "93": "warped_spore",
+    "94": "spore_blossom_air",
+    "95": "dripping_obsidian_tear",
+    "96": "falling_obsidian_tear",
+    "97": "landing_obsidian_tear",
+    "98": "reverse_portal",
+    "99": "white_ash",
+    "100": "small_flame",
+    "101": "snowflake",
+    "102": "dripping_dripstone_lava",
+    "103": "falling_dripstone_lava",
+    "104": "dripping_dripstone_water",
+    "105": "falling_dripstone_water",
+    "106": "glow_squid_ink",
+    "107": "glow",
+    "108": "wax_on",
+    "109": "wax_off",
+    "110": "electric_spark",
+    "111": "scrape",
+    "112": "shriek",
+    "113": "egg_crack",
+    "114": "dust_plume",
+    "115": "trial_spawner_detection",
+    "116": "trial_spawner_detection_ominous",
+    "117": "vault_connection",
+    "118": "dust_pillar",
+    "119": "ominous_spawning",
+    "120": "raid_omen",
+    "121": "trial_omen",
+    "122": "block_crumble",
+    "123": "firefly",
+    "124": "sulfur_cube_goo"
+   },
+   "value": {
+    "0": "angry_villager",
+    "1": "block",
+    "2": "block_marker",
+    "3": "bubble",
+    "4": "sulfur_bubbles",
+    "5": "noxious_gas",
+    "6": "noxious_gas_cloud",
+    "7": "geyser",
+    "8": "geyser_base",
+    "9": "geyser_poof",
+    "10": "geyser_plume",
+    "11": "cloud",
+    "12": "copper_fire_flame",
+    "13": "crit",
+    "14": "damage_indicator",
+    "15": "dragon_breath",
+    "16": "dripping_lava",
+    "17": "falling_lava",
+    "18": "landing_lava",
+    "19": "dripping_water",
+    "20": "falling_water",
+    "21": "dust",
+    "22": "dust_color_transition",
+    "23": "effect",
+    "24": "elder_guardian",
+    "25": "enchanted_hit",
+    "26": "enchant",
+    "27": "end_rod",
+    "28": "entity_effect",
+    "29": "explosion_emitter",
+    "30": "explosion",
+    "31": "gust",
+    "32": "small_gust",
+    "33": "gust_emitter_large",
+    "34": "gust_emitter_small",
+    "35": "sonic_boom",
+    "36": "falling_dust",
+    "37": "firework",
+    "38": "fishing",
+    "39": "flame",
+    "40": "infested",
+    "41": "cherry_leaves",
+    "42": "pale_oak_leaves",
+    "43": "red_poplar_leaves",
+    "44": "orange_poplar_leaves",
+    "45": "yellow_poplar_leaves",
+    "46": "tinted_leaves",
+    "47": "sculk_soul",
+    "48": "sculk_charge",
+    "49": "sculk_charge_pop",
+    "50": "soul_fire_flame",
+    "51": "soul",
+    "52": "flash",
+    "53": "happy_villager",
+    "54": "composter",
+    "55": "heart",
+    "56": "instant_effect",
+    "57": "item",
+    "58": "vibration",
+    "59": "trail",
+    "60": "pause_mob_growth",
+    "61": "reset_mob_growth",
+    "62": "item_slime",
+    "63": "item_cobweb",
+    "64": "item_snowball",
+    "65": "large_smoke",
+    "66": "lava",
+    "67": "mycelium",
+    "68": "note",
+    "69": "poof",
+    "70": "portal",
+    "71": "rain",
+    "72": "smoke",
+    "73": "white_smoke",
+    "74": "sneeze",
+    "75": "spit",
+    "76": "squid_ink",
+    "77": "sweep_attack",
+    "78": "totem_of_undying",
+    "79": "underwater",
+    "80": "splash",
+    "81": "witch",
+    "82": "bubble_pop",
+    "83": "current_down",
+    "84": "bubble_column_up",
+    "85": "nautilus",
+    "86": "dolphin",
+    "87": "campfire_cosy_smoke",
+    "88": "campfire_signal_smoke",
+    "89": "dripping_honey",
+    "90": "falling_honey",
+    "91": "landing_honey",
+    "92": "falling_nectar",
+    "93": "falling_spore_blossom",
+    "94": "ash",
+    "95": "crimson_spore",
+    "96": "warped_spore",
+    "97": "spore_blossom_air",
+    "98": "dripping_obsidian_tear",
+    "99": "falling_obsidian_tear",
+    "100": "landing_obsidian_tear",
+    "101": "reverse_portal",
+    "102": "white_ash",
+    "103": "small_flame",
+    "104": "snowflake",
+    "105": "dripping_dripstone_lava",
+    "106": "falling_dripstone_lava",
+    "107": "dripping_dripstone_water",
+    "108": "falling_dripstone_water",
+    "109": "glow_squid_ink",
+    "110": "glow",
+    "111": "wax_on",
+    "112": "wax_off",
+    "113": "electric_spark",
+    "114": "scrape",
+    "115": "shriek",
+    "116": "egg_crack",
+    "117": "dust_plume",
+    "118": "trial_spawner_detection",
+    "119": "trial_spawner_detection_ominous",
+    "120": "vault_connection",
+    "121": "dust_pillar",
+    "122": "ominous_spawning",
+    "123": "raid_omen",
+    "124": "trial_omen",
+    "125": "block_crumble",
+    "126": "firefly",
+    "127": "sulfur_cube_goo"
+   },
+   "why": "registry minecraft:particle_type (26.3 registries report, 128 entries)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/SlotComponentType/1/mappings",
+   "expect": {
+    "0": "custom_data",
+    "1": "max_stack_size",
+    "2": "max_damage",
+    "3": "damage",
+    "4": "unbreakable",
+    "5": "use_effects",
+    "6": "custom_name",
+    "7": "minimum_attack_charge",
+    "8": "damage_type",
+    "9": "item_name",
+    "10": "item_model",
+    "11": "lore",
+    "12": "rarity",
+    "13": "enchantments",
+    "14": "can_place_on",
+    "15": "can_break",
+    "16": "attribute_modifiers",
+    "17": "custom_model_data",
+    "18": "tooltip_display",
+    "19": "repair_cost",
+    "20": "creative_slot_lock",
+    "21": "enchantment_glint_override",
+    "22": "intangible_projectile",
+    "23": "food",
+    "24": "consumable",
+    "25": "use_remainder",
+    "26": "use_cooldown",
+    "27": "damage_resistant",
+    "28": "tool",
+    "29": "weapon",
+    "30": "attack_range",
+    "31": "enchantable",
+    "32": "equippable",
+    "33": "repairable",
+    "34": "glider",
+    "35": "tooltip_style",
+    "36": "death_protection",
+    "37": "blocks_attacks",
+    "38": "piercing_weapon",
+    "39": "kinetic_weapon",
+    "40": "swing_animation",
+    "41": "additional_trade_cost",
+    "42": "stored_enchantments",
+    "43": "dye",
+    "44": "dyed_color",
+    "45": "map_color",
+    "46": "map_id",
+    "47": "map_decorations",
+    "48": "map_post_processing",
+    "49": "charged_projectiles",
+    "50": "bundle_contents",
+    "51": "potion_contents",
+    "52": "potion_duration_scale",
+    "53": "suspicious_stew_effects",
+    "54": "writable_book_content",
+    "55": "written_book_content",
+    "56": "trim",
+    "57": "debug_stick_state",
+    "58": "entity_data",
+    "59": "bucket_entity_data",
+    "60": "block_entity_data",
+    "61": "instrument",
+    "62": "provides_trim_material",
+    "63": "ominous_bottle_amplifier",
+    "64": "jukebox_playable",
+    "65": "provides_banner_patterns",
+    "66": "recipes",
+    "67": "lodestone_tracker",
+    "68": "firework_explosion",
+    "69": "fireworks",
+    "70": "profile",
+    "71": "note_block_sound",
+    "72": "banner_patterns",
+    "73": "base_color",
+    "74": "pot_decorations",
+    "75": "container",
+    "76": "block_state",
+    "77": "bees",
+    "78": "sulfur_cube_content",
+    "79": "lock",
+    "80": "container_loot",
+    "81": "break_sound",
+    "82": "villager/variant",
+    "83": "wolf/variant",
+    "84": "wolf/sound_variant",
+    "85": "wolf/collar",
+    "86": "fox/variant",
+    "87": "salmon/size",
+    "88": "parrot/variant",
+    "89": "tropical_fish/pattern",
+    "90": "tropical_fish/base_color",
+    "91": "tropical_fish/pattern_color",
+    "92": "mooshroom/variant",
+    "93": "rabbit/variant",
+    "94": "pig/variant",
+    "95": "pig/sound_variant",
+    "96": "cow/variant",
+    "97": "cow/sound_variant",
+    "98": "chicken/variant",
+    "99": "chicken/sound_variant",
+    "100": "zombie_nautilus/variant",
+    "101": "frog/variant",
+    "102": "horse/variant",
+    "103": "painting/variant",
+    "104": "llama/variant",
+    "105": "axolotl/variant",
+    "106": "cat/variant",
+    "107": "cat/sound_variant",
+    "108": "cat/collar",
+    "109": "sheep/color",
+    "110": "shulker/color"
+   },
+   "value": {
+    "0": "custom_data",
+    "1": "max_stack_size",
+    "2": "max_damage",
+    "3": "damage",
+    "4": "unbreakable",
+    "5": "use_effects",
+    "6": "custom_name",
+    "7": "minimum_attack_charge",
+    "8": "damage_type",
+    "9": "item_name",
+    "10": "item_model",
+    "11": "lore",
+    "12": "rarity",
+    "13": "enchantments",
+    "14": "can_place_on",
+    "15": "can_break",
+    "16": "attribute_modifiers",
+    "17": "custom_model_data",
+    "18": "tooltip_display",
+    "19": "repair_cost",
+    "20": "creative_slot_lock",
+    "21": "enchantment_glint_override",
+    "22": "intangible_projectile",
+    "23": "food",
+    "24": "consumable",
+    "25": "use_remainder",
+    "26": "use_cooldown",
+    "27": "damage_resistant",
+    "28": "tool",
+    "29": "weapon",
+    "30": "attack_range",
+    "31": "enchantable",
+    "32": "equippable",
+    "33": "repairable",
+    "34": "glider",
+    "35": "tooltip_style",
+    "36": "death_protection",
+    "37": "blocks_attacks",
+    "38": "piercing_weapon",
+    "39": "kinetic_weapon",
+    "40": "attack_animation",
+    "41": "interact_animation",
+    "42": "additional_trade_cost",
+    "43": "block_transformer",
+    "44": "villager_food",
+    "45": "stored_enchantments",
+    "46": "dye",
+    "47": "dyed_color",
+    "48": "map_id",
+    "49": "map_decorations",
+    "50": "map_post_processing",
+    "51": "charged_projectiles",
+    "52": "bundle_contents",
+    "53": "potion_contents",
+    "54": "potion_duration_scale",
+    "55": "suspicious_stew_effects",
+    "56": "writable_book_content",
+    "57": "written_book_content",
+    "58": "trim",
+    "59": "debug_stick_state",
+    "60": "entity_data",
+    "61": "bucket_entity_data",
+    "62": "block_entity_data",
+    "63": "instrument",
+    "64": "provides_trim_material",
+    "65": "ominous_bottle_amplifier",
+    "66": "jukebox_playable",
+    "67": "provides_banner_patterns",
+    "68": "recipes",
+    "69": "lodestone_tracker",
+    "70": "firework_explosion",
+    "71": "fireworks",
+    "72": "profile",
+    "73": "note_block_sound",
+    "74": "banner_patterns",
+    "75": "base_color",
+    "76": "pot_decorations",
+    "77": "container",
+    "78": "block_state",
+    "79": "bees",
+    "80": "sulfur_cube_content",
+    "81": "lock",
+    "82": "container_loot",
+    "83": "break_sound",
+    "84": "compostable",
+    "85": "cooking_fuel",
+    "86": "brewing_fuel",
+    "87": "mob_visibility",
+    "88": "villager/variant",
+    "89": "wolf/variant",
+    "90": "wolf/sound_variant",
+    "91": "wolf/collar",
+    "92": "fox/variant",
+    "93": "salmon/size",
+    "94": "parrot/variant",
+    "95": "tropical_fish/pattern",
+    "96": "tropical_fish/base_color",
+    "97": "tropical_fish/pattern_color",
+    "98": "mooshroom/variant",
+    "99": "rabbit/variant",
+    "100": "pig/variant",
+    "101": "pig/sound_variant",
+    "102": "cow/variant",
+    "103": "cow/sound_variant",
+    "104": "chicken/variant",
+    "105": "chicken/sound_variant",
+    "106": "zombie_nautilus/variant",
+    "107": "frog/variant",
+    "108": "horse/variant",
+    "109": "painting/variant",
+    "110": "llama/variant",
+    "111": "axolotl/variant",
+    "112": "cat/variant",
+    "113": "cat/sound_variant",
+    "114": "cat/collar",
+    "115": "sheep/color",
+    "116": "shulker/color",
+    "117": "provides_pottery_pattern",
+    "118": "sign_text_front",
+    "119": "sign_text_back",
+    "120": "waxed",
+    "121": "cushion/color"
+   },
+   "why": "registry minecraft:data_component_type (26.3 registries report, 122 entries)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/attack_animation",
+   "value": [
+    "container",
+    [
+     {
+      "name": "type",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "none",
+         "1": "whack",
+         "2": "stab"
+        }
+       }
+      ]
+     },
+     {
+      "name": "duration",
+      "type": "varint"
+     }
+    ]
+   ],
+   "why": "DataComponents.ATTACK_ANIMATION networkSynchronized(SwingAnimation.STREAM_CODEC)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/interact_animation",
+   "value": [
+    "container",
+    [
+     {
+      "name": "type",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "none",
+         "1": "whack",
+         "2": "stab"
+        }
+       }
+      ]
+     },
+     {
+      "name": "duration",
+      "type": "varint"
+     }
+    ]
+   ],
+   "why": "DataComponents.INTERACT_ANIMATION networkSynchronized(SwingAnimation.STREAM_CODEC)"
+  },
+  {
+   "op": "remove",
+   "path": "/types/SlotComponent/1/1/type/1/fields/swing_animation",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "type",
+      "type": [
+       "mapper",
+       {
+        "type": "varint",
+        "mappings": {
+         "0": "none",
+         "1": "whack",
+         "2": "stab"
+        }
+       }
+      ]
+     },
+     {
+      "name": "duration",
+      "type": "varint"
+     }
+    ]
+   ],
+   "why": "DataComponents.SWING_ANIMATION is gone (split into attack / interact animation)"
+  },
+  {
+   "op": "remove",
+   "path": "/types/SlotComponent/1/1/type/1/fields/map_color",
+   "expect": "i32",
+   "why": "DataComponents.MAP_COLOR is gone"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/block_transformer",
+   "value": "varint",
+   "why": "DataComponents.BLOCK_TRANSFORMER networkSynchronized(ByteBufCodecs.holderRegistry(BLOCK_TRANSFORMER)): registry id"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/villager_food",
+   "value": "varint",
+   "why": "VillagerFood.STREAM_CODEC = composite(VAR_INT nutrition)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/compostable",
+   "value": "ResolvableInt",
+   "why": "Compostable.STREAM_CODEC = composite(ResolvableInt layers)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/cooking_fuel",
+   "value": [
+    "container",
+    [
+     {
+      "name": "burnTime",
+      "type": "ResolvableInt"
+     },
+     {
+      "name": "speedMultiplier",
+      "type": "ResolvableFloat"
+     }
+    ]
+   ],
+   "why": "CookingFuel.STREAM_CODEC = composite(ResolvableInt burnTime, ResolvableFloat speedMultiplier)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/brewing_fuel",
+   "value": [
+    "container",
+    [
+     {
+      "name": "uses",
+      "type": "ResolvableInt"
+     },
+     {
+      "name": "speedMultiplier",
+      "type": "ResolvableFloat"
+     }
+    ]
+   ],
+   "why": "BrewingFuel.STREAM_CODEC = composite(ResolvableInt uses, ResolvableFloat speedMultiplier)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/mob_visibility",
+   "value": [
+    "container",
+    [
+     {
+      "name": "targetingEntityTypes",
+      "type": "IDSet"
+     },
+     {
+      "name": "visibility",
+      "type": "f32"
+     }
+    ]
+   ],
+   "why": "MobVisibility.STREAM_CODEC = composite(holderSet(ENTITY_TYPE), FLOAT visibility)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/provides_pottery_pattern",
+   "value": "varint",
+   "why": "DecoratedPotPatterns.STREAM_CODEC = holderRegistry(DECORATED_POT_PATTERN): registry id"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/sign_text_front",
+   "value": "SignText",
+   "why": "DataComponents.SIGN_TEXT_FRONT networkSynchronized(SignText.STREAM_CODEC)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/sign_text_back",
+   "value": "SignText",
+   "why": "DataComponents.SIGN_TEXT_BACK networkSynchronized(SignText.STREAM_CODEC)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/waxed",
+   "value": "void",
+   "why": "DataComponents.WAXED networkSynchronized(Unit.STREAM_CODEC): no payload"
+  },
+  {
+   "op": "add",
+   "path": "/types/SlotComponent/1/1/type/1/fields/cushion~1color",
+   "value": "DyeColor",
+   "why": "DataComponents.CUSHION_COLOR networkSynchronized(DyeColor.STREAM_CODEC)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/SlotComponent/1/1/type/1/fields/pot_decorations",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "decorations",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "varint"
+       }
+      ]
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "back",
+      "type": [
+       "option",
+       "ItemStackTemplate"
+      ]
+     },
+     {
+      "name": "left",
+      "type": [
+       "option",
+       "ItemStackTemplate"
+      ]
+     },
+     {
+      "name": "right",
+      "type": [
+       "option",
+       "ItemStackTemplate"
+      ]
+     },
+     {
+      "name": "front",
+      "type": [
+       "option",
+       "ItemStackTemplate"
+      ]
+     }
+    ]
+   ],
+   "why": "PotDecorations.STREAM_CODEC = composite of 4 optional ItemStackTemplate (back, left, right, front), was a list of up to 4 item ids"
+  },
+  {
+   "op": "add",
+   "path": "/types/ResolvableInt",
+   "value": [
+    "container",
+    [
+     {
+      "name": "isConstant",
+      "type": "bool"
+     },
+     {
+      "name": "value",
+      "type": [
+       "switch",
+       {
+        "compareTo": "isConstant",
+        "fields": {
+         "true": "i32",
+         "false": "string"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ResolvableInt.STREAM_CODEC = ByteBufCodecs.either(INT constant, ResourceKey of CONTEXT_INT_PROVIDER): BOOL left, then the value"
+  },
+  {
+   "op": "add",
+   "path": "/types/ResolvableFloat",
+   "value": [
+    "container",
+    [
+     {
+      "name": "isConstant",
+      "type": "bool"
+     },
+     {
+      "name": "value",
+      "type": [
+       "switch",
+       {
+        "compareTo": "isConstant",
+        "fields": {
+         "true": "f32",
+         "false": "string"
+        }
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "ResolvableFloat.STREAM_CODEC = ByteBufCodecs.either(FLOAT constant, ResourceKey of CONTEXT_FLOAT_PROVIDER)"
+  },
+  {
+   "op": "add",
+   "path": "/types/SignText",
+   "value": [
+    "container",
+    [
+     {
+      "name": "messages",
+      "type": [
+       "container",
+       [
+        {
+         "name": "line1",
+         "type": "anonymousNbt"
+        },
+        {
+         "name": "line2",
+         "type": "anonymousNbt"
+        },
+        {
+         "name": "line3",
+         "type": "anonymousNbt"
+        },
+        {
+         "name": "line4",
+         "type": "anonymousNbt"
+        }
+       ]
+      ]
+     },
+     {
+      "name": "filteredMessages",
+      "type": [
+       "option",
+       [
+        "container",
+        [
+         {
+          "name": "line1",
+          "type": "anonymousNbt"
+         },
+         {
+          "name": "line2",
+          "type": "anonymousNbt"
+         },
+         {
+          "name": "line3",
+          "type": "anonymousNbt"
+         },
+         {
+          "name": "line4",
+          "type": "anonymousNbt"
+         }
+        ]
+       ]
+      ]
+     },
+     {
+      "name": "color",
+      "type": "DyeColor"
+     },
+     {
+      "name": "hasGlowingText",
+      "type": "bool"
+     }
+    ]
+   ],
+   "why": "SignText.STREAM_CODEC = composite(4 components (fixedSizeList, no count), optional 4 filtered components, DyeColor id, BOOL glowing)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/InstrumentData",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "soundEvent",
+      "type": "ItemSoundHolder"
+     },
+     {
+      "name": "useDuration",
+      "type": "f32"
+     },
+     {
+      "name": "range",
+      "type": "f32"
+     },
+     {
+      "name": "description",
+      "type": "anonymousNbt"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "soundEvent",
+      "type": "ItemSoundHolder"
+     },
+     {
+      "name": "useDuration",
+      "type": "f32"
+     },
+     {
+      "name": "range",
+      "type": "f32"
+     },
+     {
+      "name": "durabilityDamage",
+      "type": "varint"
+     },
+     {
+      "name": "description",
+      "type": "anonymousNbt"
+     }
+    ]
+   ],
+   "why": "Instrument.DIRECT_STREAM_CODEC: VAR_INT durabilityDamage between range and description"
+  },
+  {
+   "op": "replace",
+   "path": "/types/ArmorTrimMaterial",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "assetBase",
+      "type": "string"
+     },
+     {
+      "name": "overrideArmorAssets",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": [
+         "container",
+         [
+          {
+           "name": "key",
+           "type": "string"
+          },
+          {
+           "name": "value",
+           "type": "string"
+          }
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "name": "description",
+      "type": "anonymousNbt"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "paletteId",
+      "type": "string"
+     },
+     {
+      "name": "description",
+      "type": "anonymousNbt"
+     }
+    ]
+   ],
+   "why": "TrimMaterial.DIRECT_STREAM_CODEC = composite(Identifier paletteId, component description); MaterialAssetGroup is gone"
+  },
+  {
+   "op": "replace",
+   "path": "/types/ItemConsumeEffect/1/1/type/1/fields/teleport_randomly",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "diameter",
+      "type": "f32"
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "diameter",
+      "type": "f32"
+     },
+     {
+      "name": "directionalParticles",
+      "type": "bool"
+     }
+    ]
+   ],
+   "why": "TeleportRandomlyConsumeEffect.STREAM_CODEC = composite(FLOAT diameter, BOOL directionalParticles)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/command_node/1/3/type/1/fields/2/1/1/type/1/mappings",
+   "expect": {
+    "0": "brigadier:bool",
+    "1": "brigadier:float",
+    "2": "brigadier:double",
+    "3": "brigadier:integer",
+    "4": "brigadier:long",
+    "5": "brigadier:string",
+    "6": "minecraft:entity",
+    "7": "minecraft:game_profile",
+    "8": "minecraft:block_pos",
+    "9": "minecraft:column_pos",
+    "10": "minecraft:vec3",
+    "11": "minecraft:vec2",
+    "12": "minecraft:block_state",
+    "13": "minecraft:block_predicate",
+    "14": "minecraft:item_stack",
+    "15": "minecraft:item_predicate",
+    "16": "minecraft:team_color",
+    "17": "minecraft:hex_color",
+    "18": "minecraft:component",
+    "19": "minecraft:style",
+    "20": "minecraft:message",
+    "21": "minecraft:nbt",
+    "22": "minecraft:nbt_tag",
+    "23": "minecraft:nbt_path",
+    "24": "minecraft:objective",
+    "25": "minecraft:objective_criteria",
+    "26": "minecraft:operation",
+    "27": "minecraft:particle",
+    "28": "minecraft:angle",
+    "29": "minecraft:rotation",
+    "30": "minecraft:scoreboard_slot",
+    "31": "minecraft:score_holder",
+    "32": "minecraft:swizzle",
+    "33": "minecraft:team",
+    "34": "minecraft:item_slot",
+    "35": "minecraft:item_slots",
+    "36": "minecraft:resource_location",
+    "37": "minecraft:function",
+    "38": "minecraft:entity_anchor",
+    "39": "minecraft:int_range",
+    "40": "minecraft:float_range",
+    "41": "minecraft:dimension",
+    "42": "minecraft:gamemode",
+    "43": "minecraft:time",
+    "44": "minecraft:resource_or_tag",
+    "45": "minecraft:resource_or_tag_key",
+    "46": "minecraft:resource",
+    "47": "minecraft:resource_key",
+    "48": "minecraft:resource_selector",
+    "49": "minecraft:template_mirror",
+    "50": "minecraft:template_rotation",
+    "51": "minecraft:heightmap",
+    "52": "minecraft:loot_table",
+    "53": "minecraft:loot_predicate",
+    "54": "minecraft:loot_modifier",
+    "55": "minecraft:dialog",
+    "56": "minecraft:uuid"
+   },
+   "value": {
+    "0": "brigadier:bool",
+    "1": "brigadier:float",
+    "2": "brigadier:double",
+    "3": "brigadier:integer",
+    "4": "brigadier:long",
+    "5": "brigadier:string",
+    "6": "minecraft:entity",
+    "7": "minecraft:game_profile",
+    "8": "minecraft:block_pos",
+    "9": "minecraft:column_pos",
+    "10": "minecraft:vec3",
+    "11": "minecraft:vec2",
+    "12": "minecraft:block_state",
+    "13": "minecraft:block_predicate",
+    "14": "minecraft:item_stack",
+    "15": "minecraft:item_predicate",
+    "16": "minecraft:team_color",
+    "17": "minecraft:hex_color",
+    "18": "minecraft:component",
+    "19": "minecraft:style",
+    "20": "minecraft:message",
+    "21": "minecraft:nbt",
+    "22": "minecraft:nbt_tag",
+    "23": "minecraft:nbt_path",
+    "24": "minecraft:objective",
+    "25": "minecraft:objective_criteria",
+    "26": "minecraft:operation",
+    "27": "minecraft:particle",
+    "28": "minecraft:angle",
+    "29": "minecraft:rotation",
+    "30": "minecraft:scoreboard_slot",
+    "31": "minecraft:score_holder",
+    "32": "minecraft:swizzle",
+    "33": "minecraft:team",
+    "34": "minecraft:item_slot",
+    "35": "minecraft:item_slots",
+    "36": "minecraft:resource_location",
+    "37": "minecraft:function",
+    "38": "minecraft:entity_anchor",
+    "39": "minecraft:int_range",
+    "40": "minecraft:float_range",
+    "41": "minecraft:dimension",
+    "42": "minecraft:gamemode",
+    "43": "minecraft:time",
+    "44": "minecraft:resource_or_tag",
+    "45": "minecraft:resource_or_tag_key",
+    "46": "minecraft:resource",
+    "47": "minecraft:resource_key",
+    "48": "minecraft:resource_selector",
+    "49": "minecraft:template_mirror",
+    "50": "minecraft:template_rotation",
+    "51": "minecraft:heightmap",
+    "52": "minecraft:loot_table",
+    "53": "minecraft:loot_predicate",
+    "54": "minecraft:loot_modifier",
+    "55": "minecraft:context_float_provider",
+    "56": "minecraft:context_int_provider",
+    "57": "minecraft:slot_source",
+    "58": "minecraft:dialog",
+    "59": "minecraft:feature",
+    "60": "minecraft:swing_animation",
+    "61": "minecraft:uuid"
+   },
+   "why": "registry minecraft:command_argument_type (26.3 registries report, 62 entries); ArgumentTypeInfos registers context_float_provider, context_int_provider, slot_source, feature and swing_animation as singletons (no properties)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/entityMetadataEntry/1/1/type/1/mappings",
+   "expect": {
+    "0": "byte",
+    "1": "int",
+    "2": "long",
+    "3": "float",
+    "4": "string",
+    "5": "component",
+    "6": "optional_component",
+    "7": "item_stack",
+    "8": "boolean",
+    "9": "rotations",
+    "10": "block_pos",
+    "11": "optional_block_pos",
+    "12": "direction",
+    "13": "optional_uuid",
+    "14": "block_state",
+    "15": "optional_block_state",
+    "16": "particle",
+    "17": "particles",
+    "18": "villager_data",
+    "19": "optional_unsigned_int",
+    "20": "pose",
+    "21": "cat_variant",
+    "22": "cat_sound_variant",
+    "23": "cow_variant",
+    "24": "cow_sound_variant",
+    "25": "wolf_variant",
+    "26": "wolf_sound_variant",
+    "27": "frog_variant",
+    "28": "pig_variant",
+    "29": "pig_sound_variant",
+    "30": "chicken_variant",
+    "31": "chicken_sound_variant",
+    "32": "zombie_nautilus_variant",
+    "33": "optional_global_pos",
+    "34": "painting_variant",
+    "35": "sniffer_state",
+    "36": "armadillo_state",
+    "37": "copper_golem_state",
+    "38": "weathering_copper_golem_state",
+    "39": "vector3",
+    "40": "quaternion",
+    "41": "resolvable_profile",
+    "42": "humanoid_arm"
+   },
+   "value": {
+    "0": "byte",
+    "1": "int",
+    "2": "long",
+    "3": "float",
+    "4": "string",
+    "5": "component",
+    "6": "optional_component",
+    "7": "item_stack",
+    "8": "boolean",
+    "9": "rotations",
+    "10": "block_pos",
+    "11": "optional_block_pos",
+    "12": "direction",
+    "13": "optional_uuid",
+    "14": "block_state",
+    "15": "optional_block_state",
+    "16": "particle",
+    "17": "particles",
+    "18": "villager_data",
+    "19": "optional_unsigned_int",
+    "20": "pose",
+    "21": "cat_variant",
+    "22": "cat_sound_variant",
+    "23": "cow_variant",
+    "24": "cow_sound_variant",
+    "25": "wolf_variant",
+    "26": "wolf_sound_variant",
+    "27": "frog_variant",
+    "28": "pig_variant",
+    "29": "pig_sound_variant",
+    "30": "chicken_variant",
+    "31": "chicken_sound_variant",
+    "32": "zombie_nautilus_variant",
+    "33": "optional_global_pos",
+    "34": "painting_variant",
+    "35": "sniffer_state",
+    "36": "armadillo_state",
+    "37": "copper_golem_state",
+    "38": "weathering_copper_golem_state",
+    "39": "vector3",
+    "40": "quaternion",
+    "41": "resolvable_profile",
+    "42": "humanoid_arm",
+    "43": "dye_color"
+   },
+   "why": "EntityDataSerializers: registerSerializer(DYE_COLOR) after HUMANOID_ARM (id 43)"
+  },
+  {
+   "op": "add",
+   "path": "/types/entityMetadataEntry/1/2/type/1/fields/dye_color",
+   "value": "DyeColor",
+   "why": "EntityDataSerializers.DYE_COLOR = forValueType(DyeColor.STREAM_CODEC)"
+  },
+  {
+   "op": "replace",
+   "path": "/types/PathDebugData",
+   "expect": [
+    "container",
+    [
+     {
+      "name": "targetNodes",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "Node"
+       }
+      ]
+     },
+     {
+      "name": "openSet",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "Node"
+       }
+      ]
+     },
+     {
+      "name": "closedSet",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "Node"
+       }
+      ]
+     }
+    ]
+   ],
+   "value": [
+    "container",
+    [
+     {
+      "name": "openSet",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "Node"
+       }
+      ]
+     },
+     {
+      "name": "closedSet",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "Node"
+       }
+      ]
+     },
+     {
+      "name": "targetNodes",
+      "type": [
+       "array",
+       {
+        "countType": "varint",
+        "type": "Node"
+       }
+      ]
+     }
+    ]
+   ],
+   "why": "Path.DebugData.STREAM_CODEC = composite(open set list, closed set list, target collection): 26.3 writes the open and closed sets first; 26.1 / 26.2 wrote the targets first (the 26.1 patch in codegen)"
+  }
+ ]
+}

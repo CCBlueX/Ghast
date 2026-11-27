@@ -39,6 +39,9 @@ pub enum Prim {
     AnonOptionalNbt,
     /// Low-precision velocity vector (1.21.9+ `LpVec3`).
     LpVec3,
+    /// Relative entity move of protocol 777+ (`EntityMoveDelta`: properties VarInt with
+    /// `on_ground` and a step count, then one or several `i16` deltas).
+    EntityMoveDelta,
     Position,
     Slot,
 }
@@ -600,6 +603,7 @@ impl<'a> Resolver<'a> {
             "anonymousNbt" => Some(Prim::AnonNbt),
             "anonOptionalNbt" => Some(Prim::AnonOptionalNbt),
             "lpVec3" => Some(Prim::LpVec3),
+            "entityMoveDelta" => Some(Prim::EntityMoveDelta),
             "position" => Some(Prim::Position),
             "slot" => Some(Prim::Slot),
             _ => None,

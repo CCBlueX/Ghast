@@ -8,9 +8,9 @@
 //! Not a stability promise: these paths may change in a minor release; name the types through
 //! the version module (`crate::v26_2::…`) instead.
 
-#[cfg(feature = "v26_2")]
+#[cfg(any(feature = "v26_2", feature = "v26_3"))]
 pub mod login;
-#[cfg(feature = "v26_2")]
+#[cfg(any(feature = "v26_2", feature = "v26_3"))]
 pub mod play;
-#[cfg(feature = "v26_2")]
+#[cfg(any(feature = "v26_2", feature = "v26_3"))]
 pub mod types;

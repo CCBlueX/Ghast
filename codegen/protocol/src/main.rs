@@ -234,6 +234,37 @@ const VERSIONS: &[VersionSpec] = &[
             ),
         ],
     },
+    VersionSpec {
+        module: "v26_3",
+        feature: "v26_3",
+        marker: "V26_3",
+        name: "26.3",
+        covers: "26.3",
+        // minecraft-data 3.119.0 has no 26.3: the 26.2 rows' input plus the reviewed delta
+        // `delta/777.json`, each op checked against the vanilla 26.3 code.
+        data_key: "26.1",
+        protocol: 777,
+        layout: "Xzy",
+        slot: None,
+        configuration: true,
+        variant_names: &[],
+        deltas: &["776", "777"],
+        // Unchanged in 26.3 (`ItemStack.createOptionalStreamCodec`): empty iff count <= 0.
+        presence: &[
+            (
+                "types.Slot.body",
+                "{d} > 0",
+                &["0", "1", "-1", "64"],
+                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
+            ),
+            (
+                "types.UntrustedSlot.body",
+                "{d} > 0",
+                &["0", "1", "-1", "64"],
+                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
+            ),
+        ],
+    },
     // Sub-versions come after the rows they were split from: a shared definition lives in the
     // module of its first user in this list, so 1.12.1 reuses `defs::p340` and owns only what
     // differs (the keep-alive id width).
@@ -429,6 +460,14 @@ pub const PATCHES: &[Patch] = &[
         replace: r#""bool""#,
         why: "ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED reads readBoolean, not a VarInt",
     },
+    Patch {
+        data_key: "26.1",
+        pointer: "/types/PathDebugData",
+        expect: r#"["container", [{"name": "openSet", "type": ["array", {"countType": "varint", "type": "Node"}]}, {"name": "closedSet", "type": ["array", {"countType": "varint", "type": "Node"}]}, {"name": "targetNodes", "type": ["array", {"countType": "varint", "type": "Node"}]}]]"#,
+        replace: r#"["container", [{"name": "targetNodes", "type": ["array", {"countType": "varint", "type": "Node"}]}, {"name": "openSet", "type": ["array", {"countType": "varint", "type": "Node"}]}, {"name": "closedSet", "type": ["array", {"countType": "varint", "type": "Node"}]}]]"#,
+        why: "Path.DebugData.write writes the target collection first, then the open and closed \
+          node arrays (26.1 and 26.2; 26.3 moved the targets last, delta 777)",
+    },
 ];
 
 /// Applies the [`PATCHES`] of one minecraft-data version.
@@ -581,6 +620,21 @@ fn main() {
             .unwrap_or_else(|| panic!("no version with protocol {protocol}"));
         let (proto, _) = version_proto(&data_dir, &paths, spec);
         report::write_table(spec, &proto, &read_json(Path::new(report)), Path::new(out));
+        return;
+    }
+    if args.first().map(String::as_str) == Some("dump-protocol") {
+        // The effective protocol.json of one row (base + patches + deltas), the input a new
+        // delta is written against.
+        let [_, protocol, out] = &args[..] else {
+            panic!("usage: dump-protocol <protocol number> <out.json>");
+        };
+        let protocol: i32 = protocol.parse().expect("protocol number");
+        let spec = VERSIONS
+            .iter()
+            .find(|s| s.protocol == protocol)
+            .unwrap_or_else(|| panic!("no version with protocol {protocol}"));
+        let (proto, _) = version_proto(&data_dir, &paths, spec);
+        std::fs::write(out, serde_json::to_string_pretty(&proto).unwrap()).unwrap();
         return;
     }
     let proto_versions: Value = read_json(&data_dir.join("pc/common/protocolVersions.json"));
@@ -1598,9 +1652,10 @@ mod tests {
     }
 
     /// Every delta applies to its base (each `replace`/`remove` still finds the value it
-    /// expects), and the registry mappers of delta 776 equal the 26.2 server's registries
-    /// report when that is in the git-ignored cache
-    /// (`.cache/mojang/26.2/generated/reports/registries.json`).
+    /// expects), and the registry mappers of deltas 776 / 777 equal the 26.2 / 26.3 server's
+    /// registries report when that is in the git-ignored cache
+    /// (`.cache/mojang/<version>/generated/reports/registries.json`). Since 777 the entity
+    /// data serializer mapper is checked too (it is not a registry: its count is pinned).
     #[test]
     fn deltas_apply_and_match_the_registry_report() {
         let root = workspace_root();
@@ -1615,13 +1670,13 @@ mod tests {
         let paths: Value = serde_json::from_str(&paths).unwrap();
         for spec in VERSIONS.iter().filter(|s| !s.deltas.is_empty()) {
             let (proto, _) = version_proto(&data, &paths, spec);
-            if spec.protocol != 776 {
-                continue;
-            }
-            let Ok(reg) = std::fs::read_to_string(
-                root.join(".cache/mojang/26.2/generated/reports/registries.json"),
-            ) else {
-                eprintln!("skipped: no 26.2 registries report");
+            let report = match spec.protocol {
+                776 => ".cache/mojang/26.2/generated/reports/registries.json",
+                777 => ".cache/mojang/26.3/generated/reports/registries.json",
+                _ => continue,
+            };
+            let Ok(reg) = std::fs::read_to_string(root.join(report)) else {
+                eprintln!("skipped: no {report}");
                 continue;
             };
             let reg: Value = serde_json::from_str(&reg).unwrap();
@@ -1668,6 +1723,12 @@ mod tests {
             assert_eq!(parsers.len(), want.len());
             for (a, w) in parsers.iter().zip(&want) {
                 assert!(a == w || (a == "minecraft:nbt" && w == "minecraft:nbt_compound_tag"));
+            }
+            if spec.protocol == 777 {
+                // EntityDataSerializers registers DYE_COLOR last (id 43).
+                let ser = mapping("/types/entityMetadataEntry/1/1/type/1/mappings");
+                assert_eq!(ser.len(), 44);
+                assert_eq!(ser[43], "dye_color");
             }
         }
     }
