@@ -244,8 +244,8 @@ fn bots_on_threads_share_one_store() {
     assert_eq!(cache.sections(), 0);
 }
 
-/// The same bytes mean different blocks under another protocol's id table: a 26.1 and a 26.2
-/// world on one store never share a section.
+/// The same bytes mean different blocks under another protocol's id table: a 26.1, a 26.2 (and
+/// a 26.3) world on one store never share a section.
 #[cfg(feature = "v26_2")]
 #[test]
 fn protocols_never_mix() {
@@ -297,6 +297,17 @@ fn protocols_never_mix() {
         &w2.column(0, 0).unwrap().sections()[7],
     );
     assert!(a.is_shared() && b.is_shared() && !same_storage(a, b));
+    #[cfg(feature = "v26_3")]
+    {
+        let mut w3 = ghast_world::v26_3::World::new(WorldConfig::default());
+        w3.set_shared_chunks(Some(cache.clone()));
+        w3.apply_registry("minecraft:dimension_type", dim.into_iter());
+        w3.enter_dimension("minecraft:overworld", 0, 8);
+        w3.apply_map_chunk_body(&body).unwrap();
+        assert_eq!(cache.sections(), 3);
+        let c = &w3.column(0, 0).unwrap().sections()[7];
+        assert!(c.is_shared() && !same_storage(a, c) && !same_storage(b, c));
+    }
 }
 
 /// Mutated and truncated server chunks: a sharing world returns exactly what an unshared world

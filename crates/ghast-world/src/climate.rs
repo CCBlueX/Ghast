@@ -31,8 +31,9 @@ pub struct Climate {
     pub frozen: bool,
 }
 
-/// The vanilla 26.1 biomes' climate (name without `minecraft:`, precipitation, temperature
-/// bits, frozen modifier), as the real client holds them after a vanilla configuration.
+/// The vanilla 26.1 – 26.3 biomes' climate (name without `minecraft:`, precipitation,
+/// temperature bits, frozen modifier), as the real client holds them after a vanilla
+/// configuration. 26.2 added `sulfur_caves`, 26.3 `dappled_forest`; no other biome's climate changed.
 const VANILLA: &[(&str, bool, u32, bool)] = &[
     ("badlands", false, 0x40000000, false),
     ("bamboo_jungle", true, 0x3f733333, false),
@@ -42,6 +43,7 @@ const VANILLA: &[(&str, bool, u32, bool)] = &[
     ("cherry_grove", true, 0x3f000000, false),
     ("cold_ocean", true, 0x3f000000, false),
     ("crimson_forest", false, 0x40000000, false),
+    ("dappled_forest", true, 0x3f19999a, false),
     ("dark_forest", true, 0x3f333333, false),
     ("deep_cold_ocean", true, 0x3f000000, false),
     ("deep_dark", true, 0x3f4ccccd, false),
@@ -87,6 +89,7 @@ const VANILLA: &[(&str, bool, u32, bool)] = &[
     ("sparse_jungle", true, 0x3f733333, false),
     ("stony_peaks", true, 0x3f800000, false),
     ("stony_shore", true, 0x3e4ccccd, false),
+    ("sulfur_caves", true, 0x3f4ccccd, false),
     ("sunflower_plains", true, 0x3f4ccccd, false),
     ("swamp", true, 0x3f4ccccd, false),
     ("taiga", true, 0x3e800000, false),

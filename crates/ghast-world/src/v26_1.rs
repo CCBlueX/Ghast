@@ -53,7 +53,10 @@ use std::sync::Arc;
 use crate::paletted::{Builder, Ident, Section, WireBlocks, block_index};
 use crate::{Applied, ChunkPos, SharedChunks, WorldConfig, WorldError};
 
-/// Bits per block of the global palette: `ceil(log2(STATE_COUNT))` (15 for 26.1).
+/// Bits per block of the global palette: `ceil(log2(STATE_COUNT))` (15 for 26.1 and 26.2, 16
+/// for 26.3). Vanilla's client reads a global-palette section with this many bits per entry
+/// whatever bit count the server wrote (`Strategy.getConfigurationForBitCount` →
+/// `Configuration.Global(globalPaletteBitsInMemory, …)`).
 pub const GLOBAL_BITS: u32 = ceil_log2(STATE_COUNT);
 
 /// Vanilla `Mth.ceillog2`.
@@ -1947,7 +1950,15 @@ mod tests {
 
     #[test]
     fn global_bits() {
-        assert_eq!(GLOBAL_BITS, 15);
+        // 26.1 and 26.2 have fewer than 2^15 block states, 26.3 more (35,723).
+        assert_eq!(
+            GLOBAL_BITS,
+            if super::super::PROTOCOL >= 777 {
+                16
+            } else {
+                15
+            }
+        );
         assert_eq!(ceil_log2(65), 7);
         assert_eq!(ceil_log2(64), 6);
         assert_eq!(ceil_log2(1), 0);

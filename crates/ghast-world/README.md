@@ -2,7 +2,7 @@
 
 Chunk storage for the ghast Minecraft Java Edition client library: decodes the chunk and
 block-change packets of 1.8.9 (protocol 47), 1.12.2 (protocol 340), 1.16.5 (protocol 754), 26.1
-(protocol 775) and 26.2 (protocol 776) into compact sections with O(1) block lookup, and keeps
+(protocol 775), 26.2 (protocol 776) and 26.3 (protocol 777) into compact sections with O(1) block lookup, and keeps
 loaded and unloaded columns explicitly apart.
 
 | module | feature | chunk format |
@@ -12,6 +12,7 @@ loaded and unloaded columns explicitly apart.
 | `v1_16_5` | `v1_16_5` | paletted sections, 1.16 compact long arrays, 1024 biome ints |
 | `v26_1` | `v26_1` | `level_chunk_with_light` paletted block + biome containers, dimension height from the configuration registries (sections in `paletted`) |
 | `v26_2` | `v26_2` | the `v26_1` world over the 26.2 block-state ids and packets |
+| `v26_3` | `v26_3` | the `v26_1` world over the 26.3 block-state ids and packets |
 | — | `physics` (default) | `ghast_physics::BlockView` for every world |
 
 All features are on by default; any subset builds. The 26.x worlds store sections in the compact
@@ -206,6 +207,11 @@ cargo bench -p ghast-world
   bulk packets never panic; a failed 1.16 decode leaves the column unloaded; a property test
   compares truncated 1.8 chunks with a direct model of vanilla `fillChunk`; a model check
   of 600k random block changes across all representations.
+- `tests/v26_3.rs` (2026-11-27): the 26.3 world against two captures of a local vanilla 26.3
+  server (the protocol crate's capture and a world capture with every block 26.3 added and a
+  section with 356 distinct states, sent with the global palette: 26.3 is the first version
+  whose global palette needs 16 bits); 9,227 positions probed on the live server with
+  `execute if block`, all confirmed.
 - Hook for real captures: put clean lab packets (uncompressed `VarInt id + body`, one per file)
   into `tests/captured/1.8.9/*.bin` or `tests/captured/1.16.5/*.bin`; `captured_packets` applies
   them all and fails on any error. No such files are committed yet.

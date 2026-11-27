@@ -1,7 +1,8 @@
 //! Chunk storage for the ghast Minecraft Java Edition client library.
 //!
 //! One world type per protocol version ([`v1_8::World`], [`v1_12::World`], [`v1_16_5::World`],
-//! [`v26_1::World`], [`v26_2::World`], each behind the feature of its module's name) decodes the version's chunk and block-change packets into a version-independent
+//! [`v26_1::World`], [`v26_2::World`], `v26_3::World`, each behind the feature of its
+//! module's name) decodes the version's chunk and block-change packets into a version-independent
 //! [`ColumnMap`] of [`Column`]s made of compact [`Section`]s.
 //!
 //! - **Loaded vs unloaded is explicit.** [`v1_8::World::block_state`] returns `None` for a
@@ -33,12 +34,12 @@
 #![warn(missing_docs, unnameable_types)]
 
 mod border;
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
 pub mod climate;
 mod column;
 mod error;
 pub mod packed;
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
 pub mod paletted;
 mod section;
 mod shared;
@@ -81,6 +82,26 @@ mod modern_776 {
 #[cfg(feature = "v26_2")]
 #[doc(inline)]
 pub use modern_776::world as v26_2;
+
+/// The same world source for protocol 777 (26.3). Chunk data, block updates and block
+/// entities are byte-for-byte the 26.2 layout; what changed on the wire that the world sees is
+/// read by the generated `ghast_protocol::v26_3` types (light masks as byte arrays, which the
+/// world skips; the spawn info's game modes as VarInts, which the world does not read). The
+/// block-state ids come from `ghast_data::v26_3`.
+#[cfg(feature = "v26_3")]
+#[path = "."]
+mod modern_777 {
+    pub(crate) use ghast_data::v26_3 as data;
+    pub(crate) use ghast_protocol::v26_3 as proto;
+    /// Protocol number (keeps the sections of different block-id tables apart in a store).
+    pub(crate) const PROTOCOL: u16 = 777;
+    #[allow(clippy::duplicate_mod)]
+    #[path = "v26_1.rs"]
+    pub mod world;
+}
+#[cfg(feature = "v26_3")]
+#[doc(inline)]
+pub use modern_777::world as v26_3;
 
 pub use border::Border;
 pub use column::{
