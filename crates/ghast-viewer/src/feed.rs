@@ -666,7 +666,8 @@ impl Feed {
         let mut out = TickFrames::default();
         if !drawn(v.version()) {
             // say so instead of showing a wrong world
-            self.message = "Only 1.8 and 26.1 sessions can be shown".into();
+            self.message =
+                "Only 1.8 and 26.x sessions can be shown (26.x with its viewer feature)".into();
             self.live = false;
             if self.in_game {
                 self.unbind();
@@ -698,6 +699,13 @@ impl Feed {
         self.center = Some(c);
 
         for raw in v.raw() {
+            if let Some(m) = self.map {
+                // a modern session: only the entity events (the ids are the version's own)
+                if let Some((id, ev)) = (m.fx)(raw.id, &raw.body) {
+                    self.event(id, ev);
+                }
+                continue;
+            }
             if !self.lasting(raw) {
                 self.fx_packet(raw, v);
             }

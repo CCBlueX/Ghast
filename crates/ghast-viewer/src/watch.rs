@@ -89,13 +89,19 @@ impl<B: Behavior> Behavior for Watched<B> {
         } else {
             self.inner.raw_packets(version)
         };
-        if version != GameVersion::V1_8_9 {
-            return inner;
-        }
-        let ours = if self.viewer.hub().active() {
-            RAW_WATCHED_1_8
+        let active = self.viewer.hub().active();
+        let ours = if version == GameVersion::V1_8_9 {
+            if active {
+                RAW_WATCHED_1_8
+            } else {
+                RAW_ALWAYS_1_8
+            }
         } else {
-            RAW_ALWAYS_1_8
+            // modern sessions: only the entity events, only while a page watches
+            match crate::modern_map(version) {
+                Some(m) if active => m.fx_packets,
+                _ => return inner,
+            }
         };
         if inner.is_empty() {
             return Cow::Borrowed(ours);
@@ -208,7 +214,7 @@ impl BotView for View<'_, '_> {
     fn build_height(&self) -> Option<(i32, i32)> {
         self.0.world().build_height()
     }
-    #[cfg(any(feature = "v26_1", feature = "v26_2"))]
+    #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
     fn enchantment_name(&self, id: i32) -> Option<&str> {
         self.0.inventory().enchantment_name_modern(id)
     }

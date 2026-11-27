@@ -29,8 +29,8 @@
 //! # }
 //! ```
 //!
-//! Wire protocol: `docs/protocol.md`. 1.8.9 and 26.1 (feature `v26_1`, mapped onto the 1.8.9
-//! assets, see [`v26_1`]) sessions are drawn.
+//! Wire protocol: `docs/protocol.md`. 1.8.9, 26.1, 26.2 and 26.3 (features `v26_1`, `v26_2`,
+//! `v26_3`, mapped onto the 1.8.9 assets, see `v26_1`) sessions are drawn.
 
 #![forbid(unsafe_code)]
 #![warn(rust_2018_idioms)]
@@ -41,7 +41,7 @@ pub mod dashcam;
 pub mod entities;
 pub mod feed;
 pub mod hub;
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
 mod legacy_table;
 pub mod protocol;
 pub mod record;
@@ -54,6 +54,8 @@ pub mod tiles;
 pub mod v26_1;
 #[cfg(feature = "v26_2")]
 pub mod v26_2;
+#[cfg(feature = "v26_3")]
+pub mod v26_3;
 mod watch;
 mod window;
 
@@ -72,6 +74,10 @@ pub(crate) struct ModernMap {
         fn(&ghast_entity::Entity) -> Option<&ghast_protocol::types::slot::v775::ItemStack>,
     pub(crate) flags: fn(&ghast_entity::Entity) -> u8,
     pub(crate) inventory: ghast_inventory::Version,
+    /// Clientbound ids copied raw while a page watches (hand swings, hurts, deaths).
+    pub(crate) fx_packets: &'static [i32],
+    /// The page event (`protocol::event`) of one of those packets (id, body): `(entity id, kind)`.
+    pub(crate) fx: fn(i32, &bytes::Bytes) -> Option<(i32, u8)>,
     /// The game version name (`"26.1"`).
     pub(crate) game: &'static str,
 }
@@ -92,6 +98,8 @@ pub(crate) fn modern_map(v: ghast_client::GameVersion) -> Option<&'static Modern
         ghast_client::GameVersion::V26_1 => Some(&v26_1::MAP),
         #[cfg(feature = "v26_2")]
         ghast_client::GameVersion::V26_2 => Some(&v26_2::MAP),
+        #[cfg(feature = "v26_3")]
+        ghast_client::GameVersion::V26_3 => Some(&v26_3::MAP),
         _ => None,
     }
 }

@@ -57,8 +57,11 @@ fn main() {
         Some("1.16.5") => GameVersion::V1_16_5,
         Some("26.1") => GameVersion::V26_1,
         Some("26.2") => GameVersion::V26_2,
+        Some("26.3") => GameVersion::V26_3,
         Some(v) => {
-            panic!("version {v}: 1.8.9, 1.12.2, 1.16.5, 26.1 or 26.2 (the lab course scripts)")
+            panic!(
+                "version {v}: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2 or 26.3 (the lab course scripts)"
+            )
         }
     };
     let rt = tokio::runtime::Builder::new_current_thread()

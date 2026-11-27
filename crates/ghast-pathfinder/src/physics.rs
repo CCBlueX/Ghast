@@ -111,6 +111,8 @@ pub(crate) struct P16;
 pub(crate) struct P26;
 #[cfg(feature = "v26_2")]
 pub(crate) struct P262;
+#[cfg(feature = "v26_3")]
+pub(crate) struct P263;
 
 #[cfg(feature = "v1_8")]
 impl Physics for P18 {
@@ -484,6 +486,13 @@ modern_physics!(
     Version::V26_2,
     ghast_data::v26_2::BlockState,
     ghast_physics::modern::V26_2
+);
+#[cfg(feature = "v26_3")]
+modern_physics!(
+    P263,
+    Version::V26_3,
+    ghast_data::v26_3::BlockState,
+    ghast_physics::modern::V26_3
 );
 
 /// A physics world view over a [`BlockSource`] (unknown reads as air, like the vanilla client),

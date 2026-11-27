@@ -247,6 +247,9 @@ struct Course {
     pitch: f32,
     started: Instant,
     limit: Option<Duration>,
+    /// Ticks left standing still after the time limit (the server's position can be read
+    /// then and compared with the logged final pose).
+    ending: Option<u32>,
     /// `GHAST_TRACE=<file>`: one JSON line per tick (pose at the tick start, keys, aim).
     trace: Option<std::io::BufWriter<std::fs::File>>,
 }
@@ -406,9 +409,31 @@ impl Course {
         if self.expect_teleport > 0 {
             self.expect_teleport -= 1;
         }
+        if let Some(left) = self.ending.as_mut() {
+            ctx.set_controls(Controls::NONE);
+            *left -= 1;
+            if *left == 60 {
+                let p = ctx.pose().pos;
+                log::info!(
+                    "final pose {} {} {} (bits {:016x} {:016x} {:016x}), standing still",
+                    p.x,
+                    p.y,
+                    p.z,
+                    p.x.to_bits(),
+                    p.y.to_bits(),
+                    p.z.to_bits()
+                );
+            }
+            if *left == 0 {
+                ctx.disconnect("time limit reached");
+            }
+            return;
+        }
         if self.limit.is_some_and(|l| self.started.elapsed() >= l) {
             log::info!("time limit: {} laps, {} alerts", self.laps, self.alerts);
-            ctx.disconnect("time limit reached");
+            // stand still for 6 s (2 s to settle, then the final pose and 3 s to read it)
+            self.ending = Some(120);
+            ctx.set_controls(Controls::NONE);
             return;
         }
         if ctx.is_dead() {
@@ -519,6 +544,7 @@ fn main() {
             pitch: 10.0,
             started: Instant::now(),
             limit: opts.limit(),
+            ending: None,
             trace: std::env::var_os("GHAST_TRACE")
                 .and_then(|p| std::fs::File::create(p).ok())
                 .map(std::io::BufWriter::new),

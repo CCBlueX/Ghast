@@ -159,6 +159,8 @@ pub(crate) fn table(version: Version) -> &'static Table {
     static T26: OnceLock<Table> = OnceLock::new();
     #[cfg(feature = "v26_2")]
     static T262: OnceLock<Table> = OnceLock::new();
+    #[cfg(feature = "v26_3")]
+    static T263: OnceLock<Table> = OnceLock::new();
     match version {
         #[cfg(feature = "v1_8")]
         Version::V1_8 => T18.get_or_init(build_1_8),
@@ -170,6 +172,8 @@ pub(crate) fn table(version: Version) -> &'static Table {
         Version::V26_1 => T26.get_or_init(m26_1::build),
         #[cfg(feature = "v26_2")]
         Version::V26_2 => T262.get_or_init(m26_2::build),
+        #[cfg(feature = "v26_3")]
+        Version::V26_3 => T263.get_or_init(m26_3::build),
     }
 }
 
@@ -554,6 +558,8 @@ macro_rules! modern_classes {
 modern_classes!(m26_1, ghast_data::v26_1);
 #[cfg(feature = "v26_2")]
 modern_classes!(m26_2, ghast_data::v26_2);
+#[cfg(feature = "v26_3")]
+modern_classes!(m26_3, ghast_data::v26_3);
 
 #[cfg(all(test, feature = "v26_1"))]
 mod tests_26_1 {
@@ -707,5 +713,111 @@ mod tests {
         assert!(c(Block::OAK_FENCE).top >= 1.5);
         assert_eq!(c(Block::AIR).flags & flag::SOLID, 0);
         assert!(t.classes.len() < u16::MAX as usize);
+    }
+}
+
+#[cfg(all(test, feature = "v26_3"))]
+mod tests_26_3 {
+    use super::*;
+    use ghast_data::v26_3::{BlockState, STATE_COUNT};
+
+    fn class_of(s: BlockState) -> Class {
+        let t = table(Version::V26_3);
+        t.classes[t.index(u32::from(s.id())) as usize]
+    }
+
+    fn c(spec: &str) -> Class {
+        class_of(BlockState::parse(spec).unwrap_or_else(|| panic!("{spec}")))
+    }
+
+    /// Everything but the dig hardness (wool and concrete are softer / harder than oak).
+    fn shape(c: Class) -> (u32, f32, f32, f32, u8) {
+        (c.flags, c.bottom, c.top, c.top_any, c.wall)
+    }
+
+    fn states() -> impl Iterator<Item = BlockState> {
+        (0..STATE_COUNT).filter_map(|id| BlockState::from_id(id as u16))
+    }
+
+    /// The blocks new in 26.3 are classified like their existing analogues, state by state:
+    /// poplar like oak, concrete and wool slabs / stairs like oak slabs / stairs.
+    #[test]
+    fn new_blocks_match_their_analogues() {
+        let mut checked = 0;
+        for s in states() {
+            let name = s.block().name();
+            let analogue = if let Some(rest) = name.strip_prefix("poplar_") {
+                format!("oak_{rest}")
+            } else if name.ends_with("_concrete_slab") || name.ends_with("_wool_slab") {
+                "oak_slab".into()
+            } else if name.ends_with("_concrete_stairs") || name.ends_with("_wool_stairs") {
+                "oak_stairs".into()
+            } else {
+                continue;
+            };
+            let spec = s.to_string();
+            let spec = spec.strip_prefix("minecraft:").unwrap_or(&spec);
+            let spec = format!("{analogue}{}", &spec[name.len()..]);
+            let a = BlockState::parse(&spec).unwrap_or_else(|| panic!("{s} -> {spec}"));
+            let (cs, ca) = (class_of(s), class_of(a));
+            // Leaves: poplar leaves fall like oak's; saplings: no collision either way.
+            assert_eq!(shape(cs), shape(ca), "{s} vs {a}");
+            assert_eq!(cs.has(flag::DIGGABLE), ca.has(flag::DIGGABLE), "{s} vs {a}");
+            checked += 1;
+        }
+        assert!(checked > 1000, "only {checked} states checked");
+        // The openables the planner clicks through.
+        assert!(c("poplar_door[facing=east,half=lower,hinge=left,open=false]").has(flag::OPENABLE));
+        assert!(c("poplar_fence_gate[facing=east,in_wall=false,open=false]").has(flag::OPENABLE));
+        assert!(c("poplar_trapdoor[facing=north,half=bottom,open=false]").has(flag::OPENABLE));
+        assert!(c("white_concrete_slab[type=bottom]").has(flag::SUPPORT));
+    }
+
+    /// No 26.3 state falls into the planner's fallback class, and every state 26.2 has is
+    /// classified the same in 26.3 except the signs (no longer blocking motion, not solid
+    /// either way) — printed for the record.
+    #[test]
+    fn nothing_unknown_and_old_states_unchanged() {
+        for s in states() {
+            assert_ne!(class_of(s), Class::UNKNOWN, "{s}");
+        }
+        #[cfg(feature = "v26_2")]
+        {
+            let t2 = table(Version::V26_2);
+            let mut diffs = Vec::new();
+            for id in 0..ghast_data::v26_2::STATE_COUNT {
+                let Some(s2) = ghast_data::v26_2::BlockState::from_id(id as u16) else {
+                    continue;
+                };
+                let s3 = BlockState::parse(&s2.to_string()).unwrap_or_else(|| panic!("{s2}"));
+                let c2 = t2.classes[t2.index(u32::from(s2.id())) as usize];
+                if c2 != class_of(s3) {
+                    diffs.push(s2.to_string());
+                }
+            }
+            eprintln!("26.2 -> 26.3 class differences: {}", diffs.len());
+            for d in diffs.iter().take(20) {
+                eprintln!("  {d}");
+            }
+            assert!(diffs.is_empty(), "{diffs:?}");
+        }
+    }
+
+    /// The new non-full blocks: straw bed (0.25 high, no bounce), shelf mushroom (ledges),
+    /// red shrub (no collision).
+    #[test]
+    fn straw_bed_shelf_mushroom_red_shrub() {
+        for s in states() {
+            let n = s.block().name();
+            if matches!(n, "straw_bed" | "shelf_mushroom" | "red_shrub") {
+                let k = class_of(s);
+                eprintln!("{s}: {k:?}");
+                assert!(!k.has(flag::BOUNCY), "{s}");
+            }
+        }
+        let foot = c("straw_bed[facing=north,occupied=false,part=foot]");
+        assert!(foot.has(flag::SUPPORT), "{foot:?}");
+        assert!((foot.top - 0.25).abs() < 1e-6, "{foot:?}");
+        assert!(c("red_shrub").has(flag::REPLACEABLE));
     }
 }

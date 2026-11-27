@@ -38,6 +38,7 @@ const WOODS: &[(&str, &str)] = &[
     ("bamboo", "jungle"),
     ("crimson", "dark_oak"),
     ("warped", "acacia"),
+    ("poplar", "birch"),
 ];
 
 /// Whole-name look-alikes for blocks newer than 1.8.
@@ -127,6 +128,8 @@ const LOOKALIKES: &[(&str, &str)] = &[
     ("creaking_heart", "oak_log"),
     ("resin_block", "orange_terracotta"),
     ("resin_bricks", "bricks"),
+    ("red_shrub", "dead_bush"),
+    ("shelf_mushroom", "brown_mushroom"),
 ];
 
 /// Name endings: a 1.8 block of the same shape (properties are matched by name).
@@ -360,6 +363,34 @@ pub fn block_is_stand_in(state: u32) -> bool {
     block_entry(state) & STAND_IN != 0
 }
 
+/// The page event of an `animate` / `hurt_animation` / `entity_event` / `swing_animation`
+/// packet: `(entity id, protocol::event kind)` (render-only; the tracker keeps no state of it).
+pub(crate) fn fx(id: i32, body: &bytes::Bytes) -> Option<(i32, u8)> {
+    use crate::protocol::event;
+    let mut r = ghast_protocol::Reader::new(body);
+    match id {
+        // main hand 0, off hand 3
+        super::cb::ANIMATION => {
+            let e = r.read_varint().ok()?;
+            matches!(r.read_u8().ok()?, 0 | 3).then_some((e, event::SWING))
+        }
+        super::cb::HURT_ANIMATION => Some((r.read_varint().ok()?, event::HURT)),
+        // `int` entity id, status 3 = death
+        super::cb::ENTITY_STATUS => {
+            let b = r.take(5).ok()?;
+            let e = i32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+            (b[4] == 3).then_some((e, event::DEATH))
+        }
+        // entity, hand, animation type (0 = none), duration
+        id if Some(id) == super::SWING_ANIMATION => {
+            let e = r.read_varint().ok()?;
+            let _hand = r.read_varint().ok()?;
+            (r.read_varint().ok()? != 0).then_some((e, event::SWING))
+        }
+        _ => None,
+    }
+}
+
 /// Items newer than 1.8 → a 1.8 item of the same kind.
 const ITEM_LOOKALIKES: &[(&str, &str)] = &[
     ("copper_ingot", "gold_ingot"),
@@ -384,6 +415,18 @@ const ITEM_LOOKALIKES: &[(&str, &str)] = &[
 fn item_alternative(name: &str) -> Option<String> {
     if let Some(l) = ITEM_LOOKALIKES.iter().find(|l| l.0 == name) {
         return Some(l.1.to_string());
+    }
+    // 26.3 cushions: the carpet of their colour.
+    if let Some(colour) = name.strip_suffix("_cushion") {
+        return Some(format!("{colour}_carpet"));
+    }
+    // Boats and rafts of any wood: 1.8's one boat.
+    if name.ends_with("_boat") || name.ends_with("_raft") {
+        return Some("oak_boat".into());
+    }
+    // Explorer maps.
+    if name.ends_with("_map") && name != "filled_map" {
+        return Some("filled_map".into());
     }
     if let Some(rest) = name.strip_prefix("netherite_") {
         return Some(format!("diamond_{rest}"));
@@ -601,7 +644,7 @@ const SAME_ENTITY: &[&str] = &[
     "fishing_bobber",
 ];
 
-/// Whether a 26.1 entity type is drawn with a stand-in model (or a plain box).
+/// Whether a 26.x entity type is drawn with a stand-in model (or a plain box).
 #[must_use]
 pub fn entity_is_stand_in(name: &str) -> bool {
     if ENTITY_NAMES.iter().any(|n| n.0 == name) {
@@ -613,7 +656,7 @@ pub fn entity_is_stand_in(name: &str) -> bool {
     entity_name(name).is_empty()
 }
 
-/// The 1.8 entity list name the page draws a 26.1 entity type with (`""`: a plain box).
+/// The 1.8 entity list name the page draws a 26.x entity type with (`""`: a plain box).
 #[must_use]
 pub fn entity_name(name: &str) -> String {
     if let Some(n) = ENTITY_NAMES.iter().find(|n| n.0 == name) {
@@ -700,6 +743,59 @@ mod tests {
         }
     }
 
+    /// How every state is drawn: exact / look-alike / last-resort shape (`cargo test -p
+    /// ghast-viewer coverage -- --nocapture` prints the counts and the blocks that only got a
+    /// shape). Pinned, so a data update that loses a look-alike shows up.
+    #[test]
+    fn coverage() {
+        let (mut exact, mut alike, mut shape) = (0, 0, 0);
+        let mut shaped: Vec<&str> = Vec::new();
+        for i in 0..d26::STATE_COUNT {
+            let s = BlockState::from_id(i as u16).unwrap();
+            if s.is_air() || best(s.block(), s).is_some() {
+                exact += 1;
+            } else if lookalike(s).is_some() {
+                alike += 1;
+            } else {
+                shape += 1;
+                if !shaped.contains(&s.block().name()) {
+                    shaped.push(s.block().name());
+                }
+            }
+        }
+        let all: Vec<d26::Item> = (1..).map_while(d26::Item::from_id).collect();
+        let papers: Vec<&str> = all
+            .iter()
+            .filter(|it| item(i32::from(it.id()), 0) == UNKNOWN_ITEM)
+            .map(|it| it.name())
+            .collect();
+        let items = all.iter().map(|it| item_drawn(i32::from(it.id()), 0)).fold(
+            (0, 0, 0),
+            |(e, a, u), (v, st)| match (v == UNKNOWN_ITEM, st) {
+                (true, _) => (e, a, u + 1),
+                (false, true) => (e, a + 1, u),
+                (false, false) => (e + 1, a, u),
+            },
+        );
+        println!(
+            "{}: states {} exact {exact} look-alike {alike} shape-only {shape} ({} blocks: {})",
+            super::super::MAP.game,
+            d26::STATE_COUNT,
+            shaped.len(),
+            shaped.join(" "),
+        );
+        println!(
+            "{}: items {} exact {} look-alike {} paper {} ({})",
+            super::super::MAP.game,
+            all.len(),
+            items.0,
+            items.1,
+            items.2,
+            papers.join(" ")
+        );
+        assert_eq!(exact + alike + shape, d26::STATE_COUNT);
+    }
+
     #[test]
     fn items() {
         let id = |n: &str| i32::from(d26::Item::from_name(n).unwrap().id());
@@ -713,6 +809,61 @@ mod tests {
         assert_eq!(item(id("copper_ingot"), 0), (266, 0));
         assert_eq!(item(id("copper_block"), 0), (159, 1));
         assert_eq!(item(id("music_disc_creator"), 0), UNKNOWN_ITEM);
+        assert_eq!(item(id("cherry_chest_boat"), 0), (333, 0));
+    }
+
+    #[test]
+    fn entity_events() {
+        use crate::protocol::event;
+        let f = |id: i32, b: &[u8]| fx(id, &bytes::Bytes::copy_from_slice(b));
+        assert_eq!(
+            f(super::super::cb::ANIMATION, &[0x81, 0x01, 0]),
+            Some((129, event::SWING))
+        );
+        assert_eq!(
+            f(super::super::cb::ANIMATION, &[5, 3]),
+            Some((5, event::SWING))
+        );
+        assert_eq!(f(super::super::cb::ANIMATION, &[5, 4]), None);
+        assert_eq!(
+            f(super::super::cb::HURT_ANIMATION, &[7, 0, 0, 0, 0]),
+            Some((7, event::HURT))
+        );
+        assert_eq!(
+            f(super::super::cb::ENTITY_STATUS, &[0, 0, 1, 0, 3]),
+            Some((256, event::DEATH))
+        );
+        assert_eq!(f(super::super::cb::ENTITY_STATUS, &[0, 0, 1, 0, 2]), None);
+        if let Some(swing) = super::super::SWING_ANIMATION {
+            assert_eq!(f(swing, &[9, 1, 1, 6]), Some((9, event::SWING)));
+            assert_eq!(f(swing, &[9, 0, 0, 0]), None);
+        }
+    }
+
+    /// 26.3's additions (when this mount's data set has them).
+    #[test]
+    fn additions_26_3() {
+        if d26::Block::from_name("poplar_planks").is_none() {
+            return;
+        }
+        let birch = b("birch_planks");
+        assert_eq!(b("poplar_planks"), birch);
+        assert!(block_is_stand_in(u32::from(
+            BlockState::parse("poplar_planks").unwrap().id()
+        )));
+        assert_eq!(b("poplar_log[axis=x]"), b("birch_log[axis=x]"));
+        assert_eq!(b("poplar_stairs[facing=west,half=top]") & 15, 5);
+        assert_eq!(b("white_wool_slab[type=bottom]") >> 4, 44);
+        assert_eq!(b("red_concrete_stairs[facing=east,half=bottom]") >> 4, 67);
+        assert_eq!(b("straw_bed[part=head,facing=north]") >> 4, 26);
+        assert_eq!(b("red_shrub"), 31 << 4);
+        assert_eq!(b("shelf_mushroom") >> 4, 39);
+        let id = |n: &str| i32::from(d26::Item::from_name(n).unwrap().id());
+        assert_eq!(item(id("red_cushion"), 0), (171, 14));
+        assert_eq!(item(id("poplar_boat"), 0), (333, 0));
+        assert_eq!(item(id("poplar_planks"), 0), (5, 2));
+        assert_eq!(entity_name("poplar_chest_boat"), "Boat");
+        assert_eq!(entity_name("cushion"), "");
     }
 
     #[test]

@@ -126,7 +126,12 @@ pub(crate) fn class_at<S: BlockSource + ?Sized>(version: Version, src: &S, p: [i
 }
 
 /// [`toggle`] for a modern version's state types.
-#[cfg(any(feature = "v1_16_5", feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v1_16_5",
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3"
+))]
 macro_rules! toggle_modern {
     ($state:ident, $prop:ident, $src:expr, $p:expr, $raw:expr) => {{
         let flip = |r: u32| -> Option<u32> {
@@ -198,6 +203,11 @@ pub(crate) fn toggle<S: BlockSource + ?Sized>(
         #[cfg(feature = "v26_2")]
         Version::V26_2 => {
             use ghast_data::v26_2::{BlockState, Property};
+            toggle_modern!(BlockState, Property, src, p, raw)
+        }
+        #[cfg(feature = "v26_3")]
+        Version::V26_3 => {
+            use ghast_data::v26_3::{BlockState, Property};
             toggle_modern!(BlockState, Property, src, p, raw)
         }
     }

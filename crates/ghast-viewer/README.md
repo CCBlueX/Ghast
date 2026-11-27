@@ -14,14 +14,16 @@ dash cam and replays on the same page.
 - **No game assets in the crate.** Textures and block models are built at run time from the
   vanilla client jar, downloaded from Mojang's servers into a local `.cache/ghast-viewer`
   (feature `download`, on by default), or read from a local copy (`ViewerConfig::client_jar`).
-- 1.8.9, 26.1 and 26.2 sessions are drawn (26.1 / 26.2 with the `v26_1` / `v26_2` features,
-  on by default). The page draws with the 1.8.9 assets: a 26.x world is mapped onto them (blocks and items
-  1.8 has keep their state, newer ones become a look-alike, see `ghast_viewer::v26_1` and `v26_2`), and
+- 1.8.9, 26.1, 26.2 and 26.3 sessions are drawn (26.1 / 26.2 / 26.3 with the `v26_1` /
+  `v26_2` / `v26_3` features, on by default). The page draws with the 1.8.9 assets: a 26.x world is mapped onto them (blocks and items
+  1.8 has keep their state, newer ones become a look-alike, see `ghast_viewer::v26_1`, `v26_2` and `v26_3`; 26.3's poplar is drawn as birch, every new 26.3 item has an icon, and `poplar_shelf` is shape-only like the other shelves), and
   the page shows the 256 rows of the dimension around the bot (it moves the window and redraws
   when the bot leaves it). Entities are listed from the 26.x tracker (mob models where 1.8 has
-  the mob, else a box of the entity's size; dropped items show their stack); other entities'
+  the mob, else a box of the entity's size; dropped items show their stack; other entities'
+  hand swings, hurts and deaths are shown while a page watches); other entities'
   held items and armour, chest lids, particles, weather, experience and other players' block
-  cracks are 1.8-only. Text is never a stand-in: the header names the game ("26.1 (drawn with
+  cracks are 1.8-only, and 26.3's render-only packets (`add_transient_block`, `post_effects`) are
+  not shown. Text is never a stand-in: the header names the game ("26.1 (drawn with
   1.8.9 assets)") and the real height, the top panel names the held item and the armour, each
   hotbar slot's tooltip has the real name, count, enchantments, durability and id; stand-in
   icons carry a "≈" mark, durability bars come from the real damage, and entities or dropped

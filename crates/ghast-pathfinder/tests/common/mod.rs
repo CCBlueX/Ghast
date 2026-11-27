@@ -44,6 +44,17 @@ pub fn raw(v: Version, b: B) -> u16 {
             };
             s.id()
         }
+        #[cfg(feature = "v26_3")]
+        Version::V26_3 => {
+            use ghast_data::v26_3::Block;
+            let s = match b {
+                B::Air => Block::AIR.default_state(),
+                B::Stone => Block::STONE.default_state(),
+                B::Lava => Block::LAVA.default_state(),
+                B::Glass => Block::GLASS.default_state(),
+            };
+            s.id()
+        }
         _ => {
             use ghast_data::v1_16_5::Block;
             let s = match b {
@@ -64,14 +75,26 @@ pub enum World {
     V16(ghast_physics::v1_16_5::MemoryWorld),
     V26(ghast_physics::modern::MemoryWorld26),
     V262(ghast_physics::modern::MemoryWorld262),
+    #[cfg(feature = "v26_3")]
+    V263(ghast_physics::modern::MemoryWorld263),
 }
 
+#[cfg(not(feature = "v26_3"))]
 pub const VERSIONS: [Version; 5] = [
     Version::V1_8,
     Version::V1_12,
     Version::V1_16_5,
     Version::V26_1,
     Version::V26_2,
+];
+#[cfg(feature = "v26_3")]
+pub const VERSIONS: [Version; 6] = [
+    Version::V1_8,
+    Version::V1_12,
+    Version::V1_16_5,
+    Version::V26_1,
+    Version::V26_2,
+    Version::V26_3,
 ];
 
 impl World {
@@ -82,6 +105,8 @@ impl World {
             Version::V1_12 => World::V12(ghast_physics::v1_12::memory_world()),
             Version::V26_1 => World::V26(ghast_physics::modern::memory_world_26_1()),
             Version::V26_2 => World::V262(ghast_physics::modern::memory_world_26_2()),
+            #[cfg(feature = "v26_3")]
+            Version::V26_3 => World::V263(ghast_physics::modern::memory_world_26_3()),
             _ => World::V16(ghast_physics::v1_16_5::memory_world()),
         };
         match &mut w {
@@ -90,6 +115,8 @@ impl World {
             World::V16(m) => m.load_chunks(-r, -r, r, r),
             World::V26(m) => m.load_chunks(-r, -r, r, r),
             World::V262(m) => m.load_chunks(-r, -r, r, r),
+            #[cfg(feature = "v26_3")]
+            World::V263(m) => m.load_chunks(-r, -r, r, r),
         }
         w.fill(
             [-16 * r, 63, -16 * r],
@@ -106,6 +133,8 @@ impl World {
             World::V16(_) => Version::V1_16_5,
             World::V26(_) => Version::V26_1,
             World::V262(_) => Version::V26_2,
+            #[cfg(feature = "v26_3")]
+            World::V263(_) => Version::V26_3,
         }
     }
 
@@ -117,6 +146,8 @@ impl World {
             World::V16(m) => m.fill_raw(a, b, r),
             World::V26(m) => m.fill_raw(a, b, r),
             World::V262(m) => m.fill_raw(a, b, r),
+            #[cfg(feature = "v26_3")]
+            World::V263(m) => m.fill_raw(a, b, r),
         }
     }
 
@@ -132,6 +163,8 @@ impl World {
             World::V16(m) => pf.plan(Version::V1_16_5, m, from, goal),
             World::V26(m) => pf.plan(Version::V26_1, m, from, goal),
             World::V262(m) => pf.plan(Version::V26_2, m, from, goal),
+            #[cfg(feature = "v26_3")]
+            World::V263(m) => pf.plan(Version::V26_3, m, from, goal),
         }
     }
 
@@ -148,6 +181,8 @@ impl World {
             World::V16(m) => simulate(path, m, &cfg),
             World::V26(m) => simulate(path, m, &cfg),
             World::V262(m) => simulate(path, m, &cfg),
+            #[cfg(feature = "v26_3")]
+            World::V263(m) => simulate(path, m, &cfg),
         }
     }
 }

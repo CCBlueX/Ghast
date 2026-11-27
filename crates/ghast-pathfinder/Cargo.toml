@@ -1,6 +1,6 @@
 [package]
 name = "ghast-pathfinder"
-description = "Physics-exact path planning and path following for the ghast Minecraft Java Edition bot library (1.8.9, 1.12.2, 1.16.5 and 26.1): every move type is validated against the vanilla-exact ghast-physics"
+description = "Physics-exact path planning and path following for the ghast Minecraft Java Edition bot library (1.8.9, 1.12.2, 1.16.5, 26.1, 26.2 and 26.3): every move type is validated against the vanilla-exact ghast-physics"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ documentation = "https://docs.rs/ghast-pathfinder"
 readme = "README.md"
 
 [features]
-default = ["client", "v1_8", "v1_12_2", "v1_16_5", "v26_1", "v26_2"]
+default = ["client", "v1_8", "v1_12_2", "v1_16_5", "v26_1", "v26_2", "v26_3"]
 # `Follower`: drives a path from a `ghast_client::Behavior` through `TickContext`.
 client = ["dep:ghast-client", "dep:log"]
 # One feature per supported game version (forwarded to ghast-data, ghast-physics and, with
@@ -23,6 +23,7 @@ v1_12_2 = ["ghast-data/v1_12", "ghast-physics/v1_12", "ghast-client?/v1_12_2"]
 v1_16_5 = ["ghast-data/v1_16_5", "ghast-physics/v1_16_5", "ghast-client?/v1_16_5"]
 v26_1 = ["ghast-data/v26_1", "ghast-physics/v26_1", "ghast-client?/v26_1"]
 v26_2 = ["ghast-data/v26_2", "ghast-physics/v26_2", "ghast-client?/v26_2"]
+v26_3 = ["ghast-data/v26_3", "ghast-physics/v26_3", "ghast-client?/v26_3"]
 
 [dependencies]
 ghast-data = { path = "../ghast-data", version = "0.4.11", default-features = false }
@@ -35,7 +36,7 @@ ghast-client = { path = "../ghast-client", version = "0.4.11" }
 proptest = { workspace = true }
 criterion = { workspace = true }
 
-# The integration tests and the bench run every version.
+# The integration tests and the bench run every version (26.3 too when `v26_3` is on).
 [[bench]]
 name = "plan"
 harness = false

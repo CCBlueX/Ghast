@@ -16,6 +16,8 @@ use crate::physics::P18;
 use crate::physics::P26;
 #[cfg(feature = "v26_2")]
 use crate::physics::P262;
+#[cfg(feature = "v26_3")]
+use crate::physics::P263;
 use crate::physics::{Live, Observation, Physics, SourceView};
 use crate::plan::Path;
 use crate::world::BlockSource;
@@ -178,6 +180,8 @@ pub(crate) fn stone_raw(version: Version) -> u32 {
         Version::V26_1 => u32::from(ghast_data::v26_1::Block::STONE.default_state().id()),
         #[cfg(feature = "v26_2")]
         Version::V26_2 => u32::from(ghast_data::v26_2::Block::STONE.default_state().id()),
+        #[cfg(feature = "v26_3")]
+        Version::V26_3 => u32::from(ghast_data::v26_3::Block::STONE.default_state().id()),
     }
 }
 
@@ -194,6 +198,8 @@ enum Body {
     V26(Box<<P26 as Physics>::State>),
     #[cfg(feature = "v26_2")]
     V262(Box<<P262 as Physics>::State>),
+    #[cfg(feature = "v26_3")]
+    V263(Box<<P263 as Physics>::State>),
 }
 
 /// A resumable [`simulate`]: [`Simulation::step`] runs a slice of ticks, so a follower can
@@ -278,6 +284,8 @@ impl Simulation {
             Version::V26_1 => Body::V26(Box::new(P26::new_state_live(start, yaw0, 0.0, live))),
             #[cfg(feature = "v26_2")]
             Version::V26_2 => Body::V262(Box::new(P262::new_state_live(start, yaw0, 0.0, live))),
+            #[cfg(feature = "v26_3")]
+            Version::V26_3 => Body::V263(Box::new(P263::new_state_live(start, yaw0, 0.0, live))),
         };
         let max_ticks = (path.cost * 4.0) as u32 + 20 * path.steps.len() as u32 + 200;
         Simulation {
@@ -331,6 +339,8 @@ impl Simulation {
                 Body::V26(ref mut s) => self.run.advance::<P26, S>(s, world, ticks, time),
                 #[cfg(feature = "v26_2")]
                 Body::V262(ref mut s) => self.run.advance::<P262, S>(s, world, ticks, time),
+                #[cfg(feature = "v26_3")]
+                Body::V263(ref mut s) => self.run.advance::<P263, S>(s, world, ticks, time),
             };
             self.run.done = done;
         }

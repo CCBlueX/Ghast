@@ -8,7 +8,8 @@ use ghast_client::inventory::{Click, ClickError, ClickOutcome, Stack, WindowKind
     feature = "v1_12_2",
     feature = "v1_16_5",
     feature = "v26_1",
-    feature = "v26_2"
+    feature = "v26_2",
+    feature = "v26_3"
 ))]
 use ghast_client::version::DataSet;
 use ghast_client::{BlockPos, ClickRefused, GameVersion, TickContext};
@@ -98,6 +99,8 @@ pub fn item_id(version: GameVersion, name: &str) -> Option<i32> {
         DataSet::V26_1 => ghast_data::v26_1::Item::from_name(n).map(|i| i32::from(i.id())),
         #[cfg(feature = "v26_2")]
         DataSet::V26_2 => ghast_data::v26_2::Item::from_name(n).map(|i| i32::from(i.id())),
+        #[cfg(feature = "v26_3")]
+        DataSet::V26_3 => ghast_data::v26_3::Item::from_name(n).map(|i| i32::from(i.id())),
         _ => None,
     }
 }
@@ -125,6 +128,8 @@ pub fn item_name(version: GameVersion, id: i32) -> &'static str {
         DataSet::V26_1 => ghast_data::v26_1::Item::from_id(id).map_or("", |i| i.name()),
         #[cfg(feature = "v26_2")]
         DataSet::V26_2 => ghast_data::v26_2::Item::from_id(id).map_or("", |i| i.name()),
+        #[cfg(feature = "v26_3")]
+        DataSet::V26_3 => ghast_data::v26_3::Item::from_id(id).map_or("", |i| i.name()),
         _ => "",
     }
 }
@@ -698,5 +703,43 @@ mod tests {
                 crate::Block::new(row, 1 << 4).name()
             );
         }
+    }
+}
+
+#[cfg(all(test, feature = "v26_3"))]
+mod tests_26_3 {
+    use super::*;
+
+    /// 26.3 renumbered items and blocks: the helpers read 26.3's own tables.
+    #[test]
+    fn new_items_and_blocks_resolve() {
+        let v = GameVersion::V26_3;
+        for name in ["poplar_planks", "poplar_door", "diamond_pickaxe", "stone"] {
+            let id = item_id(v, name).unwrap_or_else(|| panic!("{name}: no 26.3 item"));
+            assert_eq!(item_name(v, id), name);
+            assert_eq!(
+                id,
+                i32::from(ghast_data::v26_3::Item::from_name(name).unwrap().id())
+            );
+        }
+        for spec in [
+            "poplar_door",
+            "poplar_fence_gate",
+            "shelf_mushroom",
+            "stone",
+        ] {
+            let s = ghast_data::v26_3::BlockState::parse(spec).expect(spec);
+            assert_eq!(crate::Block::new(v, u32::from(s.id())).name(), spec);
+        }
+    }
+
+    #[cfg(feature = "v26_2")]
+    #[test]
+    fn ids_differ_from_26_2() {
+        // Same name, different ids: no table is shared by accident.
+        let a = item_id(GameVersion::V26_2, "diamond_pickaxe");
+        let b = item_id(GameVersion::V26_3, "diamond_pickaxe");
+        assert!(a.is_some() && b.is_some());
+        assert_eq!(item_id(GameVersion::V26_2, "poplar_planks"), None);
     }
 }

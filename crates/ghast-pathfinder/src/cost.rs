@@ -16,6 +16,8 @@ use crate::physics::P18;
 use crate::physics::P26;
 #[cfg(feature = "v26_2")]
 use crate::physics::P262;
+#[cfg(feature = "v26_3")]
+use crate::physics::P263;
 use crate::physics::{Physics, SourceView};
 
 /// Measured movement facts of one version (ticks and blocks per tick).
@@ -57,6 +59,8 @@ impl Costs {
         static C26: OnceLock<Costs> = OnceLock::new();
         #[cfg(feature = "v26_2")]
         static C262: OnceLock<Costs> = OnceLock::new();
+        #[cfg(feature = "v26_3")]
+        static C263: OnceLock<Costs> = OnceLock::new();
         match version {
             #[cfg(feature = "v1_8")]
             Version::V1_8 => C18.get_or_init(measure::<P18>),
@@ -68,6 +72,8 @@ impl Costs {
             Version::V26_1 => C26.get_or_init(measure::<P26>),
             #[cfg(feature = "v26_2")]
             Version::V26_2 => C262.get_or_init(measure::<P262>),
+            #[cfg(feature = "v26_3")]
+            Version::V26_3 => C263.get_or_init(measure::<P263>),
         }
     }
 
@@ -117,6 +123,12 @@ fn raws(version: Version) -> (u32, u32, u32) {
         #[cfg(feature = "v26_2")]
         Version::V26_2 => {
             use ghast_data::v26_2::BlockState;
+            let id = |s: &str| BlockState::parse(s).map_or(0, |s| u32::from(s.id()));
+            (id("stone"), id("ladder[facing=north]"), id("water"))
+        }
+        #[cfg(feature = "v26_3")]
+        Version::V26_3 => {
+            use ghast_data::v26_3::BlockState;
             let id = |s: &str| BlockState::parse(s).map_or(0, |s| u32::from(s.id()));
             (id("stone"), id("ladder[facing=north]"), id("water"))
         }
@@ -350,5 +362,21 @@ mod tests {
                 c.swim_speed
             );
         }
+    }
+
+    /// 26.3 changes no dry-land rule the measurements touch: walking, sprinting, jumping,
+    /// falling and ladders measure the same as 26.2 (the water rows are printed).
+    #[cfg(all(feature = "v26_2", feature = "v26_3"))]
+    #[test]
+    fn costs_26_3_match_26_2_on_dry_land() {
+        let (a, b) = (Costs::of(Version::V26_2), Costs::of(Version::V26_3));
+        eprintln!("26.2: {a:?}\n26.3: {b:?}");
+        assert_eq!(a.walk_speed, b.walk_speed);
+        assert_eq!(a.sprint_speed, b.sprint_speed);
+        assert_eq!(a.jump_up, b.jump_up);
+        assert_eq!(a.jump_air, b.jump_air);
+        assert_eq!(a.fall, b.fall);
+        assert_eq!(a.climb_up_speed, b.climb_up_speed);
+        assert_eq!(a.climb_down_speed, b.climb_down_speed);
     }
 }

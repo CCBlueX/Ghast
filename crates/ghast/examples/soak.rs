@@ -1,6 +1,7 @@
 //! Mixed soak test for the lab: walking / sprinting / jumping on open grass, digging and placing
 //! a block, and inventory clicks, in a loop. Grim alerts that reach the chat and unexpected
-//! setbacks are logged as `ALERT`.
+//! setbacks are logged as `ALERT`. At the time limit it stands still, logs its final pose and
+//! compares it bit for bit with the server's `/data get entity @s Pos` (`EQUAL` / `DIFFERENT`).
 //!
 //! The bot must be opped (each round starts with `/tp`); give it a stack of dirt in hotbar slot
 //! 0 first, e.g. `lab/console.sh 1.8 "give GhastBot2 dirt 64"` while it is online.
@@ -42,6 +43,10 @@ struct Soak {
     hold: u32,
     started: Instant,
     limit: Option<Duration>,
+    /// Ticks left standing still after the time limit (then the final pose is compared with
+    /// the server's `/data get entity @s Pos`).
+    ending: Option<u32>,
+    final_pos: Option<[f64; 3]>,
     stats: [u32; 4],
 }
 
@@ -96,6 +101,29 @@ impl Behavior for Soak {
                 self.alerts += 1;
                 log::warn!("ALERT chat: {t}");
             }
+            if let (Some(own), true) = (
+                self.final_pos,
+                t.contains("entity data") || t.contains("data.entity.query"),
+            ) {
+                // `/data get entity @s Pos`: `... entity data: [x d, y d, z d]`.
+                let server: Option<Vec<f64>> = t.rfind('[').zip(t.rfind(']')).and_then(|(a, b)| {
+                    t[a + 1..b]
+                        .split(',')
+                        .map(|v| v.trim().trim_end_matches('d').parse().ok())
+                        .collect()
+                });
+                let same = server.as_deref().is_some_and(|v| {
+                    v.len() == 3 && (0..3).all(|i| v[i].to_bits() == own[i].to_bits())
+                });
+                log::info!(
+                    "server position {server:?}: {}",
+                    if same {
+                        "EQUAL to the final pose"
+                    } else {
+                        "DIFFERENT from the final pose"
+                    }
+                );
+            }
         }
         if ctx.events().teleported {
             if self.expect_tp > 0 {
@@ -113,6 +141,29 @@ impl Behavior for Soak {
                 log::warn!("ALERT click {c:?}");
             }
         }
+        if let Some(left) = self.ending.as_mut() {
+            // Stand still: settle, log the final pose, ask the server for its position.
+            ctx.set_controls(Controls::NONE);
+            *left -= 1;
+            if *left == 60 {
+                let p = ctx.pose().pos;
+                log::info!(
+                    "final pose {} {} {} (bits {:016x} {:016x} {:016x}), standing still",
+                    p.x,
+                    p.y,
+                    p.z,
+                    p.x.to_bits(),
+                    p.y.to_bits(),
+                    p.z.to_bits()
+                );
+                self.final_pos = Some([p.x, p.y, p.z]);
+                ctx.chat("/data get entity @s Pos");
+            }
+            if *left == 0 {
+                ctx.disconnect("time limit reached");
+            }
+            return;
+        }
         if self.limit.is_some_and(|l| self.started.elapsed() >= l) {
             log::info!(
                 "time limit: {} rounds, {} alerts, walks/digs/places/clicks {:?}",
@@ -120,7 +171,8 @@ impl Behavior for Soak {
                 self.alerts,
                 self.stats
             );
-            ctx.disconnect("time limit reached");
+            self.ending = Some(120);
+            ctx.set_controls(Controls::NONE);
             return;
         }
         if ctx.is_dead() {
@@ -316,6 +368,8 @@ fn main() {
             hold: 0,
             started: Instant::now(),
             limit: opts.limit(),
+            ending: None,
+            final_pos: None,
             stats: [0; 4],
         };
         let shutdown = async {

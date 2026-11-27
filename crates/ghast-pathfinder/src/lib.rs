@@ -39,7 +39,8 @@
         feature = "v1_12_2",
         feature = "v1_16_5",
         feature = "v26_1",
-        feature = "v26_2"
+        feature = "v26_2",
+        feature = "v26_3"
     )),
     allow(
         dead_code,
@@ -98,6 +99,11 @@ pub enum Version {
     /// live player state as for 26.1.
     #[cfg(feature = "v26_2")]
     V26_2,
+    /// 26.3 (protocol 777): the modern core with the `V26_3` rule set (26.2 plus the 26.3 rule
+    /// items: closed-interval liquid scan, bounce threshold, camera-height eye fluid, signs
+    /// blocking flow), live player state as for 26.1.
+    #[cfg(feature = "v26_3")]
+    V26_3,
 }
 
 impl Version {
@@ -119,6 +125,8 @@ impl Version {
             R::Modern26_1 => Some(Version::V26_1),
             #[cfg(feature = "v26_2")]
             R::Modern26_2 => Some(Version::V26_2),
+            #[cfg(feature = "v26_3")]
+            R::Modern26_3 => Some(Version::V26_3),
             _ => None,
         }
     }
@@ -141,6 +149,8 @@ mod tests_util {
             Version::V26_1,
             #[cfg(feature = "v26_2")]
             Version::V26_2,
+            #[cfg(feature = "v26_3")]
+            Version::V26_3,
         ]
     }
 }

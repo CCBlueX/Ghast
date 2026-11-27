@@ -1,7 +1,7 @@
 # ghast-pathfinder
 
 Path planning and path following for the ghast Minecraft Java Edition bot library, 1.8.9,
-1.12.2, 1.16.5, 26.1 and 26.2. The planner is an A* over feet blocks; the follower drives the vanilla-exact
+1.12.2, 1.16.5, 26.1, 26.2 and 26.3. The planner is an A* over feet blocks; the follower drives the vanilla-exact
 `ghast-physics` player. Every move type is checked by running it in that physics, both in
 the tests and (by default) before the bot moves.
 
@@ -22,12 +22,15 @@ assert_eq!(run.outcome, SimOutcome::Arrived);
 From a bot, use `Follower` (feature `client`, on by default) in `Behavior::tick`, or
 `ghast-ext`'s `Bot::goto`.
 
-Versions: one cargo feature each, `v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2` (default: all; they
+Versions: one cargo feature each, `v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`, `v26_2`, `v26_3` (default: all; they
 forward to ghast-data, ghast-physics and, with `client`, ghast-client).
 
 26.1 (`Version::V26_1`) runs on the modern physics core (`ghast_physics::modern`, rule set
 `V26_1`) and the 26.1 block tables; 26.2 (`Version::V26_2`) is the same with the `V26_2` rule set
-(collision restitution) and the 26.2 tables:
+(collision restitution) and the 26.2 tables, and 26.3 (`Version::V26_3`) with the `V26_3`
+rule set and the 26.3 tables (its jump table and move costs equal 26.2's; the new 26.3 doors,
+gates, trapdoors, slabs and stairs are classed like their oak analogues, the shelf mushroom is
+an obstacle):
 
 - **Live player.** 26.1 servers send movement as attributes (movement speed, step height, jump
   strength, gravity, scale, ...). The controller's look-ahead, the pre-jump check and the
@@ -108,7 +111,7 @@ centre):
 | 4 | — | — | — | ✓ |
 
 The table is regenerated (after a physics or controller change) with
-`GHAST_UPDATE_JUMPS=1 cargo test --release -p ghast-pathfinder --lib -- --ignored jump_table`;
+`GHAST_UPDATE_JUMPS=1 cargo test --release -p ghast-pathfinder --all-features --lib -- --ignored jump_table`;
 a normal test run re-checks every entry from the centre and two corners of the envelope.
 
 ## Mazes and unreachable goals
@@ -252,6 +255,9 @@ The same session on 2026-11-12 on the 1.8 (Paper 1.8.8 + Grim 2.3.73), 1.12 (Pap
 Grim 2.3.73) and 1.16 (Paper 1.16.5 + Grim 2.3.73) labs: 7 of 7 legs each, 0 Grim flags, 0
 setbacks; corridor legs 15.1–15.6 s (1.8), 16.1–16.4 s (1.12), 16.2–16.4 s (1.16), maze legs
 27.5–34.2 s on all four versions.
+
+26.3 lab (Paper 26.3 build 263 + Grim 2.3.74, local, 2026-11-27): the pathfinder course,
+0 Grim flags.
 
 ## Known limits
 

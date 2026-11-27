@@ -3,8 +3,10 @@
 //!
 //! ```text
 //! cargo run --release --example afk_viewer -- <host:port> <name> [viewer port] [minutes]
-//!     [--record <dir>] [--token <token>] [--version 1.8.9|26.1|26.2]
+//!     [--record <dir>] [--token <token>] [--version 1.8.9|26.1|26.2|26.3]
 //! ```
+//!
+//! 26.3 is not a default feature: add `--features ghast-viewer/v26_3,ghast-client/v26_3`.
 //!
 //! Then open `http://127.0.0.1:<viewer port>/` (third person: `?mode=tp`). Recordings made with
 //! `--record` are listed on the page.
@@ -54,7 +56,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         None | Some("1.8.9") => GameVersion::V1_8_9,
         Some("26.1") => GameVersion::V26_1,
         Some("26.2") => GameVersion::V26_2,
-        Some(v) => return Err(format!("version {v}: 1.8.9, 26.1 or 26.2").into()),
+        Some("26.3") => GameVersion::V26_3,
+        Some(v) => return Err(format!("version {v}: 1.8.9, 26.1, 26.2 or 26.3").into()),
     };
     let addr = args
         .first()

@@ -12,6 +12,11 @@
 use ghast_data::v26_2 as d26;
 use ghast_entity::v26_2 as ent;
 
+use ghast_protocol::v26_2::play::clientbound::id as cb;
+
+/// `swing_animation` (26.3: hand swings moved out of `animate`).
+const SWING_ANIMATION: Option<i32> = None;
+
 /// The inventory version of this mapping.
 const INV: ghast_inventory::Version = ghast_inventory::Version::V26_2;
 
@@ -36,5 +41,7 @@ pub(crate) const MAP: crate::ModernMap = crate::ModernMap {
     item_stack: ent::item_stack,
     flags: ent::flags,
     inventory: INV,
+    fx_packets: &[cb::ANIMATION, cb::HURT_ANIMATION, cb::ENTITY_STATUS],
+    fx: imp::fx,
     game: "26.2",
 };
