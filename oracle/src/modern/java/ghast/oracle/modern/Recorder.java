@@ -6,7 +6,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundClientTickEndPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket;
@@ -15,8 +14,6 @@ import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
-import net.minecraft.network.protocol.game.ServerboundSwingPacket;
-import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -254,7 +251,7 @@ final class Recorder {
         j.field("minor_horizontal_collision", p.minorHorizontalCollision);
         j.field("vertical_collision", p.verticalCollision);
         j.field("vertical_collision_below", p.verticalCollisionBelow);
-        j.field("velocity_modified", p.hurtMarked);
+        j.field("velocity_modified", Compat.velocityModified(p));
         j.fieldF64("fall_distance", p.fallDistance);
         Vec3 mm = (Vec3) Reflect.get(Entity.class, p, "stuckSpeedMultiplier");
         j.key("movement_multiplier").beginArray().f64(mm.x).f64(mm.y).f64(mm.z).endArray();
@@ -367,7 +364,9 @@ final class Recorder {
     /** Packet names follow minecraft-data's 1.21.x play.toServer names. */
     static void packet(Json j, Packet<?> pk) {
         j.beginObject();
-        if (pk instanceof ServerboundMovePlayerPacket m) {
+        if (Compat.recordPacket(j, pk)) {
+            // the packets whose shape differs between versions (teleport confirm, use item, swing, vehicle move)
+        } else if (pk instanceof ServerboundMovePlayerPacket m) {
             boolean pos = m.hasPosition(), look = m.hasRotation();
             j.field("name", pos ? (look ? "position_look" : "position") : (look ? "look" : "flying"));
             if (pos) {
@@ -391,11 +390,6 @@ final class Recorder {
             j.field("name", "player_loaded");
         } else if (pk instanceof ServerboundPlayerAbilitiesPacket a) {
             j.field("name", "abilities").field("flying", a.isFlying());
-        } else if (pk instanceof ServerboundAcceptTeleportationPacket t) {
-            j.field("name", "teleport_confirm").field("teleport_id", t.getId());
-        } else if (pk instanceof ServerboundUseItemPacket u) {
-            j.field("name", "use_item").field("hand", u.getHand().ordinal()).field("sequence", u.getSequence());
-            j.fieldF32("yaw", u.getYRot()).fieldF32("pitch", u.getXRot());
         } else if (pk instanceof ServerboundPlayerActionPacket d) {
             j.field("name", "block_dig");
             j.field("status", d.getAction().ordinal());
@@ -403,12 +397,6 @@ final class Recorder {
             j.field("sequence", d.getSequence());
         } else if (pk instanceof ServerboundSetCarriedItemPacket s) {
             j.field("name", "held_item_slot").field("slot", s.getSlot());
-        } else if (pk instanceof ServerboundSwingPacket s) {
-            j.field("name", "arm_animation").field("hand", s.getHand().ordinal());
-        } else if (pk instanceof net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket v) {
-            j.field("name", "vehicle_move");
-            j.key("pos").beginArray().f64(v.position().x).f64(v.position().y).f64(v.position().z).endArray();
-            j.fieldF32("yaw", v.yRot()).fieldF32("pitch", v.xRot()).field("on_ground", v.onGround());
         } else if (pk instanceof net.minecraft.network.protocol.game.ServerboundPaddleBoatPacket b) {
             j.field("name", "steer_boat").field("left", b.getLeft()).field("right", b.getRight());
         } else {

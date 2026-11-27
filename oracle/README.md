@@ -88,8 +88,8 @@ tests/golden/1.8.9/
 The version is a parameter (`MC=1.16.5 oracle/run.sh …` → `-Pmc=1.16.5`): `Setup` and `Coverage` are
 version-agnostic, a version needs `versions/<mc>.properties` + `versions/<mc>.coverage` and its own
 harness source set (`src/mc_x_y_z`) compiled against that version's named jar. Implemented: 1.8.9,
-1.16.5 (see "1.16.5" below), 1.12.2 (see "1.12.2" below), 26.1 (see "26.1" below) and 26.2 (see
-"26.2" below). The modern versions share one harness tree instead of one copy each (next section).
+1.16.5 (see "1.16.5" below), 1.12.2 (see "1.12.2" below), 26.1 (see "26.1" below), 26.2 (see
+"26.2" below) and 26.3 (see "26.3" below). The modern versions share one harness tree instead of one copy each (next section).
 
 ## Modern versions: one shared harness
 
@@ -1337,6 +1337,8 @@ of these cases (all through the real `ClientPacketListener`):
   built with the server constructor (at the player, attached to it, owned by it), sent as
   `add_entity` (owner id as its data) + its non-default entity data. `{"type":"remove_entity","id"}`:
   `remove_entities`.
+- `{"type":"entity_event","id","event"}`: `entity_event` for that entity (cache mechanic
+  `boats-bubble`: 71 / 72 for the player's boat).
 
 `setup.ext`: `chest` (`elytra`) and `chest_damage`, `hand` (the use-key item instead of the shield,
 e.g. `firework_rocket`: never "in use"), `fall_flying` (flag 7 in the setup entity data),
@@ -1438,7 +1440,13 @@ boat on land, packed and blue ice, a drop into water, walls, flowing water, a bo
 slabs and soul sand, another boat in the way, server corrections, sneaking and a dismount. Fuzz
 (`ExtCases.boatsFuzz`, cases `…_bo`): pools, land patches (ice, soul sand, slime, honey, magma, sand,
 lily pads), walls and water roofs around a boat of a random kind; random paddling keys, looks,
-corrections, other boats and dismounts. Quirks:
+corrections, other boats and dismounts. Cache-only mechanics (`ext-fuzz --mechanic …`, no golden
+file): `boats-bubble` (`ExtCases.boatsBubbleFuzz`, cases `…_bob`) adds a pool with 1-3 bubble
+columns (soul sand up, magma down) under the boat and, where `Compat.boatBubbleEvents()` (26.3:
+the client applies `handleBubbleColumnEffect` itself), the server's entity events 71 / 72 for the
+boat at random ticks; `elytra-lava` (`ExtCases.elytraLavaFuzz`, cases `…_x_ell`) is the elytra
+fuzz with an elytra on and a lava pool around and under the spawn (glide starts attempted in
+lava: 26.3's `tryToStartFallFlying` tests `isInLiquid`, earlier versions `isInWater`). Quirks:
 
 - The boat ticks before its passenger and paddles with the keys the player held in the previous
   tick (`LocalPlayer.rideTick` hands them over after the passenger's tick).
@@ -1623,6 +1631,72 @@ What 26.2 changed in the game, and where the vectors cover it:
 
 `fuzz --restitution true` generates the restitution stream for big runs.
 
+## 26.3 (sixth version, protocol 777)
+
+Run with `MC=26.3` (`versions/26.3.properties`: the unobfuscated 26.3 client jar, Java 25). Output:
+`tests/golden/26.3/`, the same 35 files as 26.2. The 26.3 shim (`src/mc_26_3/…/Compat.java`, started from the 26.2 one)
+carries the API seams 26.3 reshaped; the 26.1 / 26.2 shims keep the old shapes, so their output is
+unchanged:
+
+- authlib's `ServicesKeySet` left the `yggdrasil` package; `createPlayer` takes the player's
+  `ItemActivation`; the chunk packet data is a stream-codec record that the chunk cache takes whole;
+  `MoveVehicle` packets carry a `PositionAndRotation`; push reactions are renamed (`IMMOVEABLE`,
+  `POPPED`); `hurtMarked` is `syncVelocity`; `blocksMotion()` is gone (the heightmaps read the
+  `blocks_motion_in_heightmap` tag, which `voxel_shapes` records as `blocks_motion`); the world
+  registry layer is `WORLD`; component patches hold a `Removed` marker instead of an `Optional`;
+  signed chat packets take an `Optional` signature; recipes are a reloadable data-pack registry
+  (`Compat.loadRecipes`: `ReloadableServerRegistries.reload`, then a `RecipeManager` over its
+  lookup, as `ReloadableServerResources` does);
+- `LocalPlayer.tick` ticks the first-person hands state, which asks the item models about swap
+  animations, and breaking particles look their sprite up in the model manager: allocated
+  stand-ins answer as for an item / block without a model (visual only).
+
+What 26.3 changed in the game that the harness follows:
+
+- **Tick order**: the player's packets left `LocalPlayer.tick`. `Minecraft.tick` calls
+  `LocalPlayer.sendChanges` (player input, vehicle move or the movement packet) after the level's
+  entities and block entities ticked (`Compat.afterBlockEntities`, before the border / time step).
+- **Packets**: a teleport is answered by one `accept_teleportation` that echoes the position and
+  rotation the client took (no extra `PosRot`; recorded as `pos` / `yaw` / `pitch` after the id);
+  the arm-swing packet is gone (swinging sends nothing; an attack sends a hand-less `punch`);
+  `use_item` success marks the item used and swings only for a `PREDICTED` source; relative entity
+  moves carry `onGround | steps << 1` and a `VecDelta` (linear, or stepped: per step varint ticks
+  and three chained short deltas), the rotation packet sends on-ground first;
+  `entity_position_sync` carries a position path (linear or stepped) and no velocity.
+  `entity_tracking` has 16 extra cases (24–39, `"stepped":true` on the case line) whose moves and
+  syncs carry stepped paths 60 % of the time, mostly on living entities: a server sends them when
+  a living entity bounced (`Entity.syncPosition`) between two sends of its update interval
+  (`SteppedInterpolationTracker`), as a move packet (steps chained from the last sent position) or,
+  when on-ground flipped or a delta is too big, as a position sync with absolute steps.
+- **Entity interpolation**: every entity has a handler (`NO_OP` for those that follow packets
+  directly); living entities use the new `SteppedInterpolationHandler` (steps from the type's update
+  interval), boats / minecarts / displays a linear one (`entity_sizes` records `interpolation_kind`).
+- **Furnace / brewing slots** (`clicks`): fuel = the `cooking_fuel` component; the brewing
+  fuel slot = the `brewing_fuel` component; the ingredient slot = the synced `brewing_reagent`
+  recipe property set; the three potion slots (and their shift-click route) = the synced
+  `brewing_input` set or the `brewing_potion_inputs` item tag (before 26.3: potion, splash,
+  lingering potion, glass bottle), recorded per item as `brewing_potion_input` (26.3 only). The
+  brewing stand menu has 4 data slots (adds total brewing ticks and total fuel).
+- **Digging** spawns breaking particles when a dig starts (they draw from the level's random); the
+  dig cases skip states with an empty outline, which no player can target (vanilla throws there).
+- **New content**: poplar wood set, concrete / wool slabs and stairs, straw bed, red shrub, shelf
+  mushroom (state ids shift), the cushion entity (a sittable block-attached entity) and poplar boats.
+
+Big runs (git-ignored `oracle/cache/26.3/`, replayed by the Rust large-fuzz test with
+`--features oracle-cache,v26_3`): the 26.2 set with the same seeds and sizes, plus the two
+cache-only mechanics above (only the cache covers them; no golden file exercises a glide start in
+lava or a boat bubble column event):
+
+```sh
+for s in 12 13 14 15 16 17 18; do MC=26.3 oracle/run.sh fuzz --seed $s --count 5000 --ticks 100 --out "$PWD/oracle/cache/26.3/fuzz/physics_s$s.jsonl.gz"; done
+# … s11 (2000), s19 (3000), --use-item s21 (2000); edges s31-32, extras s41 / --use-item s46,
+# --restitution s131 / --use-item s132, --teleports s51-52 (5000 each); ext-fuzz elytra s61-62,
+# riptide s71-72, entities s81-82, entities-large s91-95 (2000), nether s91-92, border s101-102,
+# boats s111-112, minecarts s121-122; pistons-fuzz s71-75 (2000)
+MC=26.3 oracle/run.sh ext-fuzz --mechanic elytra-lava --seed 63 --count 5000 --ticks 100 --out "$PWD/oracle/cache/26.3/fuzz-elytra/elytra_lava_s63.jsonl.gz"
+MC=26.3 oracle/run.sh ext-fuzz --mechanic boats-bubble --seed 113 --count 5000 --ticks 100 --out "$PWD/oracle/cache/26.3/fuzz-boats/boats_bubble_s113.jsonl.gz"
+```
+
 ## Crosshair pick (1.16.5 and 26.1)
 
 `SelectionDump` in both harnesses (`selection`, `rays`; both part of `golden`). Replayed by
@@ -1706,6 +1780,33 @@ finished, a second dig of the same block right after (the client's 5-call destro
 events (break particles / sounds) are no-ops in this dump (they need the renderer's models).
 Replayed by `crates/ghast-data/src/v26_1/tests.rs` (`dig_matches_the_client`); a 40k-case run
 (seed 2) also matched.
+
+## `held_dig.jsonl.gz` (26.x): held buttons, turning, and the packets they send
+
+`HeldDig` (`held-dig`, part of `golden`, last: it leaves the client's attack state and the 26.1 /
+26.2 renderer stubs set): 26 hand-written cases and 240 random ones (seed 1, 60 ticks each). The
+world: a stone floor at y 63 and three target blocks around the player at (0.5, 64, 0.5) — A (1, 65, 2)
+with its north and west faces in view, B (−1, 65, 2), C (0, 67, 1) seen from below; the three attack
+cases add a zombie at (0.5, 64, 2). Each tick sets a look at a point on one of those faces (random
+cases: jittered), at the zombie, or at the sky, and the attack / use
+buttons (`keys`: `attack`, `use`). Per tick, after the tick's server packets and the usual movement
+part of `Minecraft.tick`'s start (`gameMode.tick`): the real `Minecraft.pick(1.0F)`, then the tail of
+`Minecraft.handleKeybinds` written out — a hotbar key followed by the game mode's slot sync (what
+ghast's `select_slot` promises; vanilla alone sends it at the next sync), the swap and drop keys
+(drop: 26.1 / 26.2 `LocalPlayer.drop` and its swing, 26.3 `MultiPlayerGameMode.dropItem`), the attack
+clicks (real `startAttack`), the use clicks and the held use (real `startUseItem`), the held attack
+(real `continueAttack`), then the miss delay counts down. Then the player tick as everywhere.
+
+Header and tick records are the scenario format (`scenarios.jsonl.gz`), with two additions. Events
+(`input.events`): `{"type":"wire","name":<official packet name>,"hex":<body>}` — a server packet
+(`block_update`, `container_set_slot`, `set_held_slot`, `player_position`, `game_event`,
+`player_abilities`, `add_entity`) that the real `ClientPacketListener` handles before the tick; `{"type":"hotbar",
+"slot":n}`; `{"type":"drop"}`, `{"type":"swap"}` (key presses). Each tick record carries `wire`:
+every packet the client sent in that tick as `[official name, body hex]`, in order (bodies from the
+packets' own stream codecs). Faked: crack particles of the held dig (dropped; 26.1 / 26.2 get a
+stand-in model manager and block colours for their constructor) and the first-person item renderer
+(26.1 / 26.2 `itemUsed`). Replayed through the engine by
+`crates/ghast-client/src/engine_modern_tests_dig.rs` (`held_dig_matches_the_oracle`, per version).
 
 ## `place.jsonl.gz` (26.1, 26.2): right clicks on blocks and the server's answer
 
@@ -1862,7 +1963,7 @@ entity's own entries, size entries more often; complex serializers resend the cu
 as wire bytes, decoded with the packet's own stream codec (no bytes may be left) and handled by the
 real `ClientPacketListener`; then `Harness.Run.step` ticks the level (`ClientLevel.tickEntities`).
 
-- `case` line: `case`, `seed`, `player_id`, `scale_attribute` (registry id of `minecraft:scale`),
+- `case` line: `case`, `seed`, `player_id`, `scale_attribute` (registry id of `minecraft:scale`), `stepped` (26.3 cases 24–39 only: stepped paths, see "26.3"),
   `loaded` (rectangles of loaded chunk columns, `[x0, z0, x1, z1]`).
 - `tick` line: `packets` = `[name, body hex]` in handling order (`name` = the packet type's path;
   `level_chunk_with_light` carries only the chunk x and z as two big-endian ints, the column itself is
@@ -2182,7 +2283,7 @@ enchantment and banner pattern registries as a server sends them, with data);
 `{"type":"update_tags","packet":hex}` (the server's tags, sorted); `{"type":"registry","name","entries"}` (every
 registry the client holds, ids in order); `{"type":"item","id","name","fuel",
 "brewing_ingredient","brewing_fuel","beacon_payment","loom_dye_tag","loom_pattern_tag","banner",
-"fits_container","has_dye","has_patterns","remainder"}` (the facts the slot rules read, after
+"fits_container","has_dye","has_patterns","remainder"}` (26.3 adds `"brewing_potion_input"`; the facts the slot rules read, after
 the configuration phase; `remainder` = `defaultCraftingReminder` of the item alone, stack hex);
 `{"type":"case","case","menu"` (registry id, -1 = window 0)`,"window"` (container id)`,
 "creative","xp","selected","data"`(crafter: 10 values, anvil / loom / stonecutter: 1)`,"offers"`

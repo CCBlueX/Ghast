@@ -196,7 +196,7 @@ final class PlaceDump {
         int sequence = -1;
         for (Packet<?> p : Harness.connection.sent) {
             if (p instanceof ServerboundUseItemOnPacket up) {
-                sequence = up.getSequence();
+                sequence = Compat.sequence(up);
             }
         }
         j.field("result", r.getClass().getSimpleName()).field("sequence", sequence - before);

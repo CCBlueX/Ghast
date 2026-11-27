@@ -7,7 +7,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.Pose;
@@ -130,10 +129,9 @@ final class EntitySizeDump {
         Json j = new Json().beginObject().field("type", "entity_size").field("id", id).field("name", name)
                 .field("variant", variant);
         if (base == null) {
-            InterpolationHandler h = e.getInterpolation();
-            j.field("living", e instanceof LivingEntity)
-                    .field("interpolation", h == null ? -1 : Reflect.getInt(InterpolationHandler.class, h, "interpolationSteps"))
-                    .field("pickable", e.isPickable());
+            j.field("living", e instanceof LivingEntity);
+            Compat.interpolation(j, e);
+            j.field("pickable", e.isPickable());
             if (e instanceof Mob m) {
                 Object control = Reflect.get(Mob.class, m, "bodyRotationControl");
                 j.field("mob", true).field("max_head_y_rot", m.getMaxHeadYRot())

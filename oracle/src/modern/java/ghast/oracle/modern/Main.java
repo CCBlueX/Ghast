@@ -101,6 +101,7 @@ public final class Main {
                 int rays = (int) a.lng("--rays", SelectionDump.RAY_RAYS);
                 Io.write(a.path("--out", golden.resolve("raytrace.jsonl.gz")), sink -> SelectionDump.rays(seed, worlds, rays, sink));
             }
+            case "held-dig" -> Io.write(a.path("--out", golden.resolve("held_dig.jsonl.gz")), HeldDig::lines);
             case "joins" -> Io.write(a.path("--out", golden.resolve("joins.jsonl.gz")), sink -> runAll(Scenarios26.joins(), sink));
             case "teleports" -> Io.write(a.path("--out", golden.resolve("teleports.jsonl.gz")), sink -> {
                 runAll(Scenarios26.teleports(), sink);
@@ -177,6 +178,7 @@ public final class Main {
     static final int GOLDEN_FUZZ_TICKS = 60;
 
     static void writeGolden(Path dir) throws IOException {
+        Pistons.resetProbe();
         Io.bestCompression = true;
         Io.write(dir.resolve("scenarios.jsonl.gz"), sink -> runAll(Scenarios.all(), sink));
         Io.write(dir.resolve("fuzz_seed" + GOLDEN_FUZZ_SEED + ".jsonl.gz"),
@@ -222,11 +224,18 @@ public final class Main {
         Io.write(dir.resolve("net_crypto.jsonl.gz"), NetCryptoDump::lines);
         Io.write(dir.resolve("chat_signing.jsonl.gz"), ChatSigningDump::lines);
         Io.write(dir.resolve("biome_climate.jsonl.gz"), BiomeClimateDump::lines);
-        Io.write(dir.resolve("clicks_seed1.jsonl.gz"), sink -> ClickDump.lines(1, ClickDump.CASES, sink));
-        Io.write(dir.resolve("clicks_creative_seed1.jsonl.gz"), sink -> ClickDump.creativeLines(1, ClickDump.CREATIVE_CASES, sink));
+        // Tools a version's shim has not ported yet are left out of its set (Compat.ported).
+        if (Compat.ported("clicks")) {
+            Io.write(dir.resolve("clicks_seed1.jsonl.gz"), sink -> ClickDump.lines(1, ClickDump.CASES, sink));
+        }
+        if (Compat.ported("creative-clicks")) {
+            Io.write(dir.resolve("clicks_creative_seed1.jsonl.gz"), sink -> ClickDump.creativeLines(1, ClickDump.CREATIVE_CASES, sink));
+        }
         Io.write(dir.resolve("dig.jsonl.gz"), sink -> dig(1, DigDump.CASES, sink));
         Io.write(dir.resolve("place.jsonl.gz"), sink -> place(1, PlaceDump.CASES, sink));
         Io.write(dir.resolve("raytrace.jsonl.gz"), sink -> SelectionDump.rays(1, SelectionDump.RAY_WORLDS, SelectionDump.RAY_RAYS, sink));
+        // Last: it leaves the client's attack state and renderer stubs as its cases set them.
+        Io.write(dir.resolve("held_dig.jsonl.gz"), HeldDig::lines);
         Io.bestCompression = false;
     }
 
@@ -318,12 +327,16 @@ public final class Main {
         }
         System.out.println((mismatches == 0 ? "same " : "DIFF ") + "reverse-order rerun of " + all.size() + " scenarios");
         ok &= mismatches == 0;
-        int clickMismatches = ClickDump.reverseMismatches(1, 500);
-        System.out.println((clickMismatches == 0 ? "same " : "DIFF ") + "reverse-order rerun of 500 click cases");
-        ok &= clickMismatches == 0;
-        int creativeMismatches = ClickDump.creativeReverseMismatches(1, 300);
-        System.out.println((creativeMismatches == 0 ? "same " : "DIFF ") + "reverse-order rerun of 300 creative click cases");
-        ok &= creativeMismatches == 0;
+        if (Compat.ported("clicks")) {
+            int clickMismatches = ClickDump.reverseMismatches(1, 500);
+            System.out.println((clickMismatches == 0 ? "same " : "DIFF ") + "reverse-order rerun of 500 click cases");
+            ok &= clickMismatches == 0;
+        }
+        if (Compat.ported("creative-clicks")) {
+            int creativeMismatches = ClickDump.creativeReverseMismatches(1, 300);
+            System.out.println((creativeMismatches == 0 ? "same " : "DIFF ") + "reverse-order rerun of 300 creative click cases");
+            ok &= creativeMismatches == 0;
+        }
         List<String> replayFiles = new ArrayList<>(List.of("scenarios.jsonl.gz", "fuzz_seed" + GOLDEN_FUZZ_SEED + ".jsonl.gz",
                 "fuzz_edges_seed" + GOLDEN_FUZZ_SEED + ".jsonl.gz", "fuzz_extras_seed" + GOLDEN_FUZZ_SEED + ".jsonl.gz",
                 "teleports.jsonl.gz", "joins.jsonl.gz"));

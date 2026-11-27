@@ -45,7 +45,6 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.stats.StatsCounter;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -150,8 +149,7 @@ final class Harness {
                 java.util.concurrent.CompletableFuture.completedFuture(com.mojang.authlib.minecraft.UserApiService.OFFLINE_PROPERTIES));
         Reflect.set(Minecraft.class, client, "profileFuture", java.util.concurrent.CompletableFuture.completedFuture(null));
         // Offline services (no profile keys): the player info handler asks whether chat can be signed.
-        Reflect.set(Minecraft.class, client, "services", new net.minecraft.server.Services(null,
-                com.mojang.authlib.yggdrasil.ServicesKeySet.EMPTY, null, null, null));
+        Reflect.set(Minecraft.class, client, "services", Compat.offlineServices());
         connection = new CapturingConnection();
     }
 
@@ -214,7 +212,7 @@ final class Harness {
             // Fixed seeds instead of time-seeded randoms (only particles and sounds draw from them).
             Reflect.set(Level.class, level, "random", net.minecraft.util.RandomSource.create(0L));
             client.level = level;
-            player = client.gameMode.createPlayer(level, new StatsCounter(), new ClientRecipeBook());
+            player = Compat.createPlayer(client.gameMode, level, new StatsCounter(), new ClientRecipeBook());
             client.player = player;
             Reflect.set(net.minecraft.world.entity.Entity.class, player, "random", net.minecraft.util.RandomSource.create(0L));
             player.setYRot(-180.0F);
@@ -449,15 +447,7 @@ final class Harness {
                 section.setBlockState(b.x() & 15, b.y() & 15, b.z() & 15, state, false);
             }
             Heightmap.primeHeightmaps(source, EnumSet.allOf(Heightmap.Types.class));
-            ClientboundLevelChunkPacketData data = new ClientboundLevelChunkPacketData(source);
-            RegistryFriendlyByteBuf wire = buf();
-            data.write(wire);
-            ClientboundLevelChunkPacketData decoded = new ClientboundLevelChunkPacketData(wire, cx, cz);
-            if (wire.readableBytes() != 0) {
-                throw new IllegalStateException("unread chunk bytes");
-            }
-            LevelChunk chunk = level.getChunkSource().replaceWithPacketData(cx, cz, decoded.getReadBuffer(), decoded.getHeightmaps(),
-                    decoded.getBlockEntitiesTagsConsumer(cx, cz));
+            LevelChunk chunk = Compat.loadChunkData(level, new ClientboundLevelChunkPacketData(source), buf(), cx, cz);
             if (chunk == null) {
                 throw new IllegalStateException("chunk not accepted: " + cx + "," + cz);
             }
@@ -490,7 +480,11 @@ final class Harness {
             // MultiPlayerGameMode.tick -> Connection.tick -> ClientPacketListener.tick: the level-load
             // part of the listener tick.
             tickLevelLoad();
-            useKey();
+            if (HeldDig.active) {
+                HeldDig.keys(this, t);
+            } else {
+                useKey();
+            }
             Ext.beforeEntities(this);
             level.tickEntities();
             Ext.afterEntities(this);
@@ -576,10 +570,7 @@ final class Harness {
                 if (!held.isItemEnabled(level.enabledFeatures())) {
                     return;
                 }
-                if (!held.isEmpty() && client.gameMode.useItem(player, hand) instanceof InteractionResult.Success success) {
-                    if (success.swingSource() == InteractionResult.SwingSource.CLIENT) {
-                        player.swing(hand);
-                    }
+                if (!held.isEmpty() && Compat.useItem(client.gameMode, player, hand, held)) {
                     return;
                 }
             }

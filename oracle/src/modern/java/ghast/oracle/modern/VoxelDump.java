@@ -150,7 +150,7 @@ final class VoxelDump {
             j.field("should_suffocate", state.isSuffocating(run.level, pos));
             j.field("is_air", state.isAir());
             j.field("has_dynamic_bounds", shapeCache.get(state) == null);
-            j.field("blocks_motion", state.blocksMotion());
+            j.field("blocks_motion", Compat.blocksMotion(state));
             j.field("liquid", state.liquid()).field("solid", state.isSolid()).field("replaceable", state.canBeReplaced());
             j.field("has_offset", state.hasOffsetFunction());
             if (state.hasOffsetFunction() && !shape.isEmpty()) {

@@ -166,6 +166,8 @@ final class HashDump {
         c("intangible_projectile", "{}");
         c("creative_slot_lock", "{}");
         c("map_post_processing", "0");
+        // 26.3: every item's default is {type: whack, duration: 6}, so only non-default values patch
+        c("interact_animation", "{\"type\":\"none\"}", "{\"type\":\"stab\",\"duration\":10}", "{\"duration\":3}");
     }
 
     private static void c(String type, String... json) {
@@ -341,7 +343,7 @@ final class HashDump {
                 j.key("added").beginArray();
                 HashedPatchMap map = ((HashedStack.ActualItem) hashed).components();
                 Map<String, Object[]> added = new TreeMap<>();
-                for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : patch.entrySet()) {
+                for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : Compat.patchEntries(patch)) {
                     DataComponentType<?> t = e.getKey();
                     String name = BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(t).toString();
                     if (e.getValue().isPresent()) {
@@ -389,7 +391,7 @@ final class HashDump {
 
     /** Any enchantment map in the stack's patch has two or more entries. */
     private static boolean holderMapsWithSeveralEntries(ItemStack stack) {
-        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : stack.getComponentsPatch().entrySet()) {
+        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : Compat.patchEntries(stack.getComponentsPatch())) {
             if (e.getValue().orElse(null) instanceof net.minecraft.world.item.enchantment.ItemEnchantments ench && ench.size() > 1) {
                 return true;
             }
@@ -414,7 +416,7 @@ final class HashDump {
         DataComponentPatch patch = stack.getComponentsPatch();
         int added = 0;
         int removed = 0;
-        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : patch.entrySet()) {
+        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : Compat.patchEntries(patch)) {
             if (e.getValue().isPresent()) {
                 added++;
             } else {
@@ -423,7 +425,7 @@ final class HashDump {
         }
         buf.writeVarInt(added);
         buf.writeVarInt(removed);
-        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : patch.entrySet()) {
+        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : Compat.patchEntries(patch)) {
             if (e.getValue().isPresent()) {
                 DataComponentType.STREAM_CODEC.encode(buf, e.getKey());
                 Object v = e.getValue().get();
@@ -443,7 +445,7 @@ final class HashDump {
                 }
             }
         }
-        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : patch.entrySet()) {
+        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : Compat.patchEntries(patch)) {
             if (e.getValue().isEmpty()) {
                 DataComponentType.STREAM_CODEC.encode(buf, e.getKey());
             }

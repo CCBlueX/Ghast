@@ -142,10 +142,13 @@ final class Pistons {
 
     /**
      * After the entities: {@code Level.tickBlockEntities()} (with the probe first for cases with other
-     * entities), then the border step of the plain harness, then {@code ClientLevel.tickTime()}.
+     * entities), the player's sync where the version sends it after the block entities
+     * ({@code Compat.afterBlockEntities}), then the border step of the plain harness, then
+     * {@code ClientLevel.tickTime()}.
      */
     static void afterEntities(Harness.Run run, Runnable border) {
         if (of(run.sc) == null) {
+            Compat.afterBlockEntities(run.player);
             border.run();
             return;
         }
@@ -161,6 +164,7 @@ final class Pistons {
         if (probe) {
             tickers(run).remove(PROBE);
         }
+        Compat.afterBlockEntities(run.player);
         border.run();
         // ClientLevel.tickTime (the tick rate manager runs normally).
         run.level.setTimeFromServer(run.level.getGameTime() + 1L);
@@ -246,8 +250,23 @@ final class Pistons {
         return out;
     }
 
+    /**
+     * Forgets what the probe saw last (a set written after another one in the same JVM starts as in
+     * a fresh JVM: the probe's last tick is otherwise printed by the next set's first piston case).
+     */
+    static void resetProbe() {
+        PROBE.seen.clear();
+        PROBE.order.clear();
+        java.util.Arrays.fill(PROBE.playerSection, 0L);
+        PROBE.run = null;
+    }
+
     /** End of setup: the snapshot changes are recorded against; the driver starts over. */
     static void setup(Harness.Run run) {
+        // Each case starts with an empty probe where the shim says so (Compat.freshProbePerCase).
+        if (Compat.freshProbePerCase()) {
+            resetProbe();
+        }
         Config c = of(run.sc);
         if (c == null) {
             return;
@@ -647,7 +666,7 @@ final class Pistons {
         float[] progress = {0.0F, 0.5F, 1.0F};
         for (BlockState st : Block.BLOCK_STATE_REGISTRY) {
             PushReaction r = st.getPistonPushReaction();
-            if (st.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) == -1.0F || r == PushReaction.BLOCK || r == PushReaction.DESTROY
+            if (st.getDestroySpeed(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) == -1.0F || Compat.immovableOrPopped(r)
                     || st.hasBlockEntity()) {
                 continue;
             }

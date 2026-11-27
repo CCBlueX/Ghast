@@ -4,6 +4,7 @@ import ghast.oracle.Scenario;
 
 import java.util.List;
 
+import static ghast.oracle.Scenario.BACK;
 import static ghast.oracle.Scenario.FORWARD;
 import static ghast.oracle.Scenario.JUMP;
 import static ghast.oracle.Scenario.LEFT;
@@ -151,6 +152,24 @@ final class ScenariosRestitution {
                     .block(0, 66, 4, s("sulfur_spike[vertical_direction=down,thickness=tip]"), 0)
                     .desc("walk and jump through sulfur spikes (offset shapes)")
                     .spawn(0.5, 64, 0.5, 0, 0).run(3, 0).run(20, FORWARD).run(15, FORWARD | JUMP | LEFT));
+        }
+
+        // ---- blocks added in 26.3: the shelf mushroom bounces (restitution 0.75), the straw bed not -----
+        if (Reg.hasBlock("shelf_mushroom")) {
+            l.add(flat("shelf_mushroom_drop").fill(-1, 64, 1, 1, 66, 1, s("stone"), 0)
+                    .fill(-1, 65, 0, 1, 65, 0, s("shelf_mushroom[age=0,facing=north]"), 0)
+                    .desc("drop 8 blocks onto shelf mushroom ledges (restitution 0.75), bounce, walk off")
+                    .spawn(0.5, 73, 0.4, 0, 0).run(60, 0).run(20, BACK));
+            l.add(flat("shelf_mushroom_sneak_land").fill(-1, 64, 1, 1, 66, 1, s("stone"), 0)
+                    .fill(-1, 65, 0, 1, 65, 0, s("shelf_mushroom[age=0,facing=north]"), 0)
+                    .desc("sneak while landing on a shelf mushroom (bounce suppressed)")
+                    .spawn(0.5, 71, 0.4, 0, 0).run(40, SNEAK));
+            l.add(superflatBounce("shelf_mushroom_drop_20_long", "shelf_mushroom[age=0,facing=north]", 20, 0, 0)
+                    .desc("idle drop of 20 blocks onto a shelf mushroom patch (superflat), bouncing until it dies out"));
+            l.add(flat("straw_bed_drop").block(0, 64, 0, s("straw_bed[facing=south,occupied=false,part=foot]"), 0)
+                    .block(0, 64, 1, s("straw_bed[facing=south,occupied=false,part=head]"), 0)
+                    .desc("fall 12 blocks onto a straw bed (no bounce: not a BedBlock), walk over the pillow")
+                    .spawn(0.5, 77, 0.5, 0, 0).run(30, 0).run(20, FORWARD));
         }
     }
 }

@@ -272,6 +272,37 @@ final class PistonEntities {
             Pistons.extend(st, 3, -2, 64, 0, EAST, false);
             l.add(st);
         }
+        // An empty boat or a minecart at rest where an item would reset those bounds: on the 1.8.9
+        // client neither moves through Entity.move (an empty boat only steps toward the server's
+        // position, a minecart never simulates), so the bounds the ray left stay.
+        for (String kind : new String[] {"boat", "minecart"}) {
+            double half = kind.equals("boat") ? 0.75 : 0.49;
+            for (int meta : new int[] {1, 3}) {
+                Scenario st = base("piston_entity_" + kind + "_stairs_" + meta).block(-2, 64, 0, pi, EAST)
+                        .block(-1, 64, 0, Blocks.OAK_STAIRS, 0).block(0, 63, 0, pi, UP).block(-1, 65, 0, Blocks.OAK_STAIRS, meta)
+                        .desc("the crosshair ray passes stairs (meta " + meta + ") a " + kind + " rests on, above a piston that pushes stairs into the player")
+                        .spawn(0.5, 64, 0.85, 90, 0);
+                // On the stairs' top, clear of the player's column (z 0.55 and up).
+                combat(st).setup.add(Combat.spawn(kind, 100, meta == 1 ? -0.75 : -0.25, 66, 0.5 - half - 0.06, 0));
+                run(st, 3, 0, new float[] {90, 0});
+                run(st, 25, FORWARD, new float[] {90, 0});
+                Pistons.extend(st, 3, -2, 64, 0, EAST, false);
+                l.add(st);
+            }
+            int[] o = Pistons.OFFSET[0];
+            int hx = 1, hy = 65, hz = 2;
+            Scenario hh = base("piston_entity_" + kind + "_head_bounds_down").block(hx - o[0], hy - o[1], hz - o[2], pi, 8)
+                    .block(hx, hy, hz, Blocks.PISTON_HEAD, 0).block(3, 63, -2, pi, UP | 8).block(3, 64, -2, Blocks.PISTON_HEAD, UP)
+                    .block(0, 63, 0, pi, UP).block(-2, 64, 0, pi, EAST)
+                    .desc("the player looks at a static down piston head while a " + kind + " rests on another one and moving heads push it")
+                    .spawn(0.5, 64, 0.5, -30, 20);
+            combat(hh).setup.add(Combat.spawn(kind, 100, 3.5, 65, -2.5, 0));
+            run(hh, 33, 0, new float[] {-30, 20});
+            Pistons.extend(hh, 3, 0, 63, 0, UP, false);
+            Pistons.extend(hh, 12, -2, 64, 0, EAST, false);
+            Pistons.retract(hh, 20, 0, 63, 0, UP, false);
+            l.add(hh);
+        }
         return l;
     }
 

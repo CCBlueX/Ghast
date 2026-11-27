@@ -69,16 +69,18 @@ final class BiomeClimateDump {
             Biome any = biomes.byId(0);
             net.minecraft.core.Holder<Biome> holder = net.minecraft.core.Holder.direct(any);
             int[] cell = new int[3];
-            net.minecraft.world.level.biome.BiomeManager.NoiseBiomeSource src = (qx, qy, qz) -> {
-                cell[0] = qx;
-                cell[1] = qy;
-                cell[2] = qz;
-                return holder;
-            };
+            // A lambda per manager: the noise source interface is named differently across versions.
+            java.util.function.LongFunction<net.minecraft.world.level.biome.BiomeManager> manager =
+                    zoomSeed -> new net.minecraft.world.level.biome.BiomeManager((qx, qy, qz) -> {
+                        cell[0] = qx;
+                        cell[1] = qy;
+                        cell[2] = qz;
+                        return holder;
+                    }, zoomSeed);
             Rng zr = new Rng(0x7a6f6f6dL);
             for (int i = 0; i < ZOOM_SEEDS; i++) {
                 long seed = i == 0 ? 0L : zr.nextLong();
-                var mgr = new net.minecraft.world.level.biome.BiomeManager(src, seed);
+                var mgr = manager.apply(seed);
                 Json j = new Json().beginObject().field("type", "zoom")
                         .field("seed", Long.toString(seed));
                 j.key("samples").beginArray();

@@ -136,7 +136,17 @@ final class ClickDump {
 
     /** Case {@code i} depends only on (seed, i). */
     private static String caseLine(Harness.Run run, long seed, int i) {
-        return one(run, new Rng(seed * 1_000_211L + i + 3), "click26_s" + seed + "_" + i);
+        return one(run, new Rng(seed * 1_000_211L + i + 3), "click26_s" + seed + "_" + i, false);
+    }
+
+    /**
+     * Trade case {@code i} (a family appended after the {@code click26} cases where the version
+     * asks for it, {@link Compat#tradeCases}): a villager screen whose payment slots hold an
+     * offer's costs (enough, too few, swapped, an out-of-stock offer) and whose result slot was
+     * set by the server, with the clicks aimed at the result and payment slots.
+     */
+    private static String tradeLine(Harness.Run run, long seed, int i) {
+        return one(run, new Rng(seed * 1_000_429L + i + 17), "trade26_s" + seed + "_" + i, true);
     }
 
     static Harness.Run newRun() {
@@ -144,23 +154,47 @@ final class ClickDump {
         return new Harness.Run(new Scenario("clicks").fill(-8, 63, -8, 8, 63, 8, States.id("stone"), 0).spawn(0.5, 64, 0.5, 0, 0));
     }
 
+    /** Stops a tool the version's shim has not ported yet (Compat.ported). */
+    private static void requirePorted(String tool) {
+        Harness.init(); // Compat's static fields read registries: bootstrap first
+        if (!Compat.ported(tool)) {
+            throw new UnsupportedOperationException(Main.VERSION + ": not ported yet: " + tool);
+        }
+    }
+
     static void lines(long seed, int count, Consumer<String> sink) {
+        requirePorted("clicks");
         Harness.Run run = newRun();
         header(sink);
         for (int i = 0; i < count; i++) {
             sink.accept(caseLine(run, seed, i));
         }
+        for (int i = 0, n = Compat.tradeCases(count); i < n; i++) {
+            sink.accept(tradeLine(run, seed, i));
+        }
     }
 
     /** selftest: the cases rerun in reverse order on the same player give the same lines. */
     static int reverseMismatches(long seed, int count) {
+        requirePorted("clicks");
         Harness.Run run = newRun();
         header(s -> {});
         List<String> forward = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             forward.add(caseLine(run, seed, i));
         }
+        int trades = Compat.tradeCases(count);
+        List<String> forwardTrades = new ArrayList<>(trades);
+        for (int i = 0; i < trades; i++) {
+            forwardTrades.add(tradeLine(run, seed, i));
+        }
         int bad = 0;
+        for (int i = trades - 1; i >= 0; i--) {
+            if (!tradeLine(run, seed, i).equals(forwardTrades.get(i))) {
+                System.out.println("DIFF reverse-order rerun of trade case " + i);
+                bad++;
+            }
+        }
         for (int i = count - 1; i >= 0; i--) {
             if (!caseLine(run, seed, i).equals(forward.get(i))) {
                 System.out.println("DIFF reverse-order rerun of 26.1 click case " + i);
@@ -197,9 +231,10 @@ final class ClickDump {
             Json j = new Json().beginObject().field("type", "item").field("id", BuiltInRegistries.ITEM.getId(item))
                     .field("name", BuiltInRegistries.ITEM.getKey(item).toString());
             if (!st.isEmpty()) {
-                j.field("fuel", level.fuelValues().isFuel(st));
-                j.field("brewing_ingredient", level.potionBrewing().isIngredient(st));
-                j.field("brewing_fuel", st.is(ItemTags.BREWING_FUEL));
+                j.field("fuel", Compat.isFuel(level, st));
+                j.field("brewing_ingredient", Compat.isBrewingIngredient(level, st));
+                j.field("brewing_fuel", Compat.isBrewingFuel(st));
+                Compat.extraItemFacts(j, level, st);
                 j.field("beacon_payment", st.is(ItemTags.BEACON_PAYMENT_ITEMS));
                 j.field("loom_dye_tag", st.is(ItemTags.LOOM_DYES));
                 j.field("loom_pattern_tag", st.is(ItemTags.LOOM_PATTERNS));
@@ -224,26 +259,19 @@ final class ClickDump {
                 LayeredRegistryAccess<RegistryLayer> layers = RegistryLayer.createRegistryAccess();
                 List<Registry.PendingTags<?>> staticTags = TagLoader.loadTagsForExistingRegistries(resources,
                         layers.getLayer(RegistryLayer.STATIC));
-                RegistryAccess.Frozen worldgenContext = layers.getAccessForLoading(RegistryLayer.WORLDGEN);
+                RegistryAccess.Frozen worldgenContext = layers.getAccessForLoading(Compat.WORLD_LAYER);
                 List<HolderLookup.RegistryLookup<?>> worldgenLookups = TagLoader.buildUpdatedLookups(worldgenContext, staticTags);
                 RegistryAccess.Frozen worldgen = RegistryDataLoader.load(resources, worldgenLookups,
-                        RegistryDataLoader.WORLDGEN_REGISTRIES, Runnable::run).join();
+                        Compat.worldRegistries(), Runnable::run).join();
                 List<HolderLookup.RegistryLookup<?>> dimensionLookups = Stream.concat(worldgenLookups.stream(),
                         worldgen.listRegistries()).toList();
                 RegistryAccess.Frozen dimensions = RegistryDataLoader.load(resources, dimensionLookups,
                         RegistryDataLoader.DIMENSION_REGISTRIES, Runnable::run).join();
-                layers = layers.replaceFrom(RegistryLayer.WORLDGEN, worldgen, dimensions);
+                layers = layers.replaceFrom(Compat.WORLD_LAYER, worldgen, dimensions);
                 List<HolderLookup.RegistryLookup<?>> reloadLookups = Stream.concat(dimensionLookups.stream(),
                         dimensions.listRegistries()).toList();
                 HolderLookup.Provider provider = HolderLookup.Provider.create(reloadLookups.stream());
-                RecipeManager rm = new RecipeManager(provider);
-                Object prepared = call(RecipeManager.class, rm, "prepare",
-                        new Class<?>[] {net.minecraft.server.packs.resources.ResourceManager.class, net.minecraft.util.profiling.ProfilerFiller.class},
-                        resources, net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
-                call(RecipeManager.class, rm, "apply",
-                        new Class<?>[] {net.minecraft.world.item.crafting.RecipeMap.class, net.minecraft.server.packs.resources.ResourceManager.class,
-                                net.minecraft.util.profiling.ProfilerFiller.class},
-                        prepared, resources, net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
+                RecipeManager rm = Compat.loadRecipes(resources, layers, staticTags, provider);
                 // the recipes' item tags are the pending static tags just loaded: bind them as a server
                 // does (the same vanilla contents the client received in configuration)
                 staticTags.forEach(Registry.PendingTags::apply);
@@ -488,14 +516,14 @@ final class ClickDump {
                 new ClientboundContainerSetContentPacket(containerId, stateId, items, carried)));
     }
 
-    private static String one(Harness.Run run, Rng r, String name) {
+    private static String one(Harness.Run run, Rng r, String name, boolean trade) {
         LocalPlayer player = run.player;
         AbstractContainerMenu w0 = player.inventoryMenu;
         player.containerMenu = w0;
         call(AbstractContainerMenu.class, w0, "resetQuickCraft", new Class<?>[0]);
         resetDropThrottle(player);
         GameType gm = r.chance(0.15) ? GameType.CREATIVE : GameType.SURVIVAL;
-        int menuId = r.chance(0.2) ? -1 : r.chance(0.06) ? MOUNT : r.nextInt(menus().size());
+        int menuId = trade ? MERCHANT : r.chance(0.2) ? -1 : r.chance(0.06) ? MOUNT : r.nextInt(menus().size());
         if (gm == GameType.CREATIVE && menuId == -1) {
             // window 0 in creative is the creative inventory screen (set_creative_mode_slot, not container_click)
             menuId = r.nextInt(menus().size());
@@ -522,7 +550,7 @@ final class ClickDump {
                     s.setCount(1);
                 }
             } else {
-                s = maybe(r, fill, ITEMS);
+                s = trade && r.chance(0.35) ? stack(r, COSTS) : maybe(r, fill, ITEMS);
             }
             w0Items.add(s);
         }
@@ -550,8 +578,17 @@ final class ClickDump {
                     items.add(it);
                 }
             }
-            content(containerId, r.nextInt(32768), items, r.chance(0.35) ? stack(r, ITEMS) : ItemStack.EMPTY);
-            if (menuId == 19) {
+            net.minecraft.world.item.trading.MerchantOffers tradeOffers = null;
+            if (trade) {
+                tradeOffers = offerList(r);
+                payments(r, tradeOffers, items);
+            }
+            int stateId = r.nextInt(32768);
+            ItemStack carried = r.chance(0.35) ? stack(r, trade && r.chance(0.5) ? COSTS : ITEMS) : ItemStack.EMPTY;
+            content(containerId, stateId, items, carried);
+            if (trade) {
+                offersHex = sendOffers(r, containerId, tradeOffers);
+            } else if (menuId == 19) {
                 offersHex = offers(r, containerId);
             } else {
                 offersHex = null;
@@ -595,7 +632,7 @@ final class ClickDump {
         int clicks = r.range(1, 10);
         int written = 0;
         for (int c = 0; c < clicks; c++) {
-            List<int[]> seq = gesture(r, h, gm == GameType.CREATIVE);
+            List<int[]> seq = trade ? tradeGesture(r, h, gm == GameType.CREATIVE) : gesture(r, h, gm == GameType.CREATIVE);
             String typed = null;
             if (menuId == 19 && r.chance(0.15)) {
                 seq = List.of(new int[] {r.range(-1, 6), 0, ACTION_SELECT_TRADE});
@@ -812,8 +849,71 @@ final class ClickDump {
 
     /** Random villager offers sent as the server sends them (merchant_offers); returns the packet hex. */
     private static String offers(Rng r, int containerId) {
+        return sendOffers(r, containerId, offerList(r));
+    }
+
+    /** The menu id of {@code minecraft:merchant}. */
+    private static final int MERCHANT = 19;
+    /** The items the random offers cost. */
+    private static final String[] COSTS = {"emerald", "paper", "book", "stone", "coal", "iron_ingot"};
+
+    /**
+     * Trade cases: the payment slots get one offer's costs (enough, one short, swapped, only the
+     * second slot) and the result slot what the server last sent (the offer's result, another
+     * stack, nothing), as a {@code container_set_content} does before {@code merchant_offers}.
+     */
+    private static void payments(Rng r, net.minecraft.world.item.trading.MerchantOffers list, List<ItemStack> items) {
+        if (list.isEmpty() || r.chance(0.1)) {
+            return;
+        }
+        var o = list.get(r.nextInt(list.size()));
+        ItemStack a = o.getCostA().copy();
+        ItemStack b = o.getCostB().copy();
+        for (ItemStack s : new ItemStack[] {a, b}) {
+            if (!s.isEmpty()) {
+                int want = s.getCount();
+                int n = r.chance(0.25) ? want - 1 : r.chance(0.6) ? want : want + r.range(1, 20);
+                s.setCount(Math.max(1, Math.min(s.getMaxStackSize(), n)));
+            }
+        }
+        if (r.chance(0.2)) {
+            ItemStack t = a;
+            a = b;
+            b = t;
+        }
+        if (r.chance(0.1)) {
+            b = a;
+            a = ItemStack.EMPTY;
+        }
+        items.set(0, a);
+        items.set(1, b);
+        double q = r.nextDouble();
+        items.set(2, q < 0.5 ? o.assemble() : q < 0.75 ? stack(r, ITEMS) : ItemStack.EMPTY);
+    }
+
+    /** Trade cases: clicks aimed at the result slot (every input) and the payment slots, else any gesture. */
+    private static List<int[]> tradeGesture(Rng r, AbstractContainerMenu h, boolean creative) {
+        double q = r.nextDouble();
+        if (q < 0.45) {
+            int mode = r.pick(new int[] {0, 0, 1, 1, 2, 3, 4, 6});
+            int button = switch (mode) {
+                case 2 -> r.chance(0.15) ? 40 : r.nextInt(9);
+                case 3 -> 2;
+                case 6 -> 0;
+                default -> r.nextInt(2);
+            };
+            return List.of(new int[] {2, button, mode});
+        } else if (q < 0.7) {
+            int mode = r.pick(new int[] {0, 0, 0, 1, 2});
+            return List.of(new int[] {r.nextInt(2), mode == 2 ? r.nextInt(9) : r.nextInt(2), mode});
+        }
+        return gesture(r, h, creative);
+    }
+
+    /** Random villager offers (the client's list after a merchant_offers packet). */
+    private static net.minecraft.world.item.trading.MerchantOffers offerList(Rng r) {
         net.minecraft.world.item.trading.MerchantOffers list = new net.minecraft.world.item.trading.MerchantOffers();
-        String[] costs = {"emerald", "paper", "book", "stone", "coal", "iron_ingot"};
+        String[] costs = COSTS;
         int n = r.range(0, 6);
         for (int k = 0; k < n; k++) {
             Item a = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(r.pick(costs)));
@@ -833,6 +933,11 @@ final class ClickDump {
             }
             list.add(offer);
         }
+        return list;
+    }
+
+    /** Sends {@code list} as the server sends it (merchant_offers); returns the packet hex. */
+    private static String sendOffers(Rng r, int containerId, net.minecraft.world.item.trading.MerchantOffers list) {
         var p = new net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket(containerId, list, r.range(1, 5), r.range(0, 100), r.chance(0.5), r.chance(0.5));
         RegistryFriendlyByteBuf buf = Harness.buf();
         net.minecraft.network.protocol.game.ClientboundMerchantOffersPacket.STREAM_CODEC.encode(buf, p);
@@ -965,7 +1070,7 @@ final class ClickDump {
         DataComponentPatch patch = stack.getComponentsPatch();
         int added = 0;
         int removed = 0;
-        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : patch.entrySet()) {
+        for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : Compat.patchEntries(patch)) {
             if (e.getValue().isPresent()) {
                 added++;
             } else {
@@ -975,7 +1080,7 @@ final class ClickDump {
         buf.writeVarInt(added);
         buf.writeVarInt(removed);
         // type id order: the patch map's own order depends on how the stack was built
-        List<Map.Entry<DataComponentType<?>, java.util.Optional<?>>> entries = new ArrayList<>(patch.entrySet());
+        List<Map.Entry<DataComponentType<?>, java.util.Optional<?>>> entries = new ArrayList<>(Compat.patchEntries(patch));
         entries.sort(Comparator.comparingInt(e -> BuiltInRegistries.DATA_COMPONENT_TYPE.getId(e.getKey())));
         for (Map.Entry<DataComponentType<?>, java.util.Optional<?>> e : entries) {
             if (e.getValue().isPresent()) {
@@ -1131,6 +1236,7 @@ final class ClickDump {
      * while it is open is echoed back the same way.
      */
     static void creativeLines(long seed, int count, Consumer<String> sink) {
+        requirePorted("creative-clicks");
         Harness.Run run = newRun();
         // the creative packets carry whole stacks: no registries or item facts needed
         header(s -> {});
@@ -1140,6 +1246,7 @@ final class ClickDump {
     }
 
     static int creativeReverseMismatches(long seed, int count) {
+        requirePorted("creative-clicks");
         Harness.Run run = newRun();
         header(s -> {});
         List<String> forward = new ArrayList<>(count);

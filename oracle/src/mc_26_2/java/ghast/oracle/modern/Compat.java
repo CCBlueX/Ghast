@@ -102,6 +102,237 @@ final class Compat {
         return e instanceof AbstractCubeMob;
     }
 
+    // ---- API seams that 26.3 reshaped (26.1 / 26.2 shapes; same output as before the seams) ----
+
+    /** The player sends its movement inside its own tick here ({@code LocalPlayer.tick}): nothing after the block entities. */
+    static void afterBlockEntities(LocalPlayer player) {
+    }
+
+    /** How the entity follows position packets: its interpolation steps, -1 without a handler. */
+    static void interpolation(ghast.oracle.Json j, Entity e) {
+        net.minecraft.world.entity.InterpolationHandler h = e.getInterpolation();
+        j.field("interpolation", h == null ? -1 : Reflect.getInt(net.minecraft.world.entity.InterpolationHandler.class, h, "interpolationSteps"));
+    }
+
+    /** {@code ClientboundMoveEntityPacket} Pos / Rot / PosRot bytes: id, deltas, rotation, on-ground. */
+    static void writeMoveEntity(net.minecraft.network.FriendlyByteBuf b, int id, boolean pos, short xa, short ya, short za,
+            boolean rot, byte yRot, byte xRot, boolean ground) {
+        b.writeVarInt(id);
+        if (pos) {
+            b.writeShort(xa);
+            b.writeShort(ya);
+            b.writeShort(za);
+        }
+        if (rot) {
+            b.writeByte(yRot);
+            b.writeByte(xRot);
+        }
+        b.writeBoolean(ground);
+    }
+
+    /** Extra entity-tracking cases with stepped paths: none (no stepped entity paths before 26.3). */
+    static int steppedEntityCases() {
+        return 0;
+    }
+
+    static void writeSteppedMove(net.minecraft.network.FriendlyByteBuf b, int id, int[][] steps, boolean rot, byte yRot, byte xRot,
+            boolean ground) {
+        throw new UnsupportedOperationException("no stepped entity paths before 26.3");
+    }
+
+    static net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket steppedPositionSyncPacket(int id,
+            java.util.List<net.minecraft.world.phys.Vec3> positions, int[] ticks, float yRot, float xRot, boolean onGround) {
+        throw new UnsupportedOperationException("no stepped entity paths before 26.3");
+    }
+
+    /** The drop key of {@code Minecraft.handleKeybinds} (control up): {@code LocalPlayer.drop}, the swing when it dropped. */
+    static void dropKey(Minecraft client, LocalPlayer player) {
+        if (player.drop(false)) {
+            player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        }
+    }
+
+    /**
+     * Parts of the client the real attack / use methods reach that the movement harness leaves unset:
+     * the first-person item renderer ({@code startUseItem} tells it an item was used; drawing only).
+     */
+    static void beforeHeldDig(Minecraft client) {
+        net.minecraft.client.renderer.GameRenderer r = client.gameRenderer;
+        if (Reflect.get(net.minecraft.client.renderer.GameRenderer.class, r, "itemInHandRenderer") == null) {
+            Reflect.set(net.minecraft.client.renderer.GameRenderer.class, r, "itemInHandRenderer",
+                    Reflect.allocate(net.minecraft.client.renderer.ItemInHandRenderer.class));
+        }
+        // Crack particles (below) and their tint.
+        if (client.getModelManager() == null) {
+            Reflect.set(Minecraft.class, client, "modelManager", Reflect.allocate(NoModels.class));
+        }
+        if (Reflect.get(Minecraft.class, client, "blockColors") == null) {
+            Reflect.set(Minecraft.class, client, "blockColors", new net.minecraft.client.color.block.BlockColors());
+        }
+    }
+
+    /** Every non-air state is dug here. */
+    static boolean diggable(BlockState state, net.minecraft.world.level.BlockGetter level, BlockPos pos) {
+        return true;
+    }
+
+    /** Whether the client simulates a boat's bubble column effect on entity events 71 / 72 (`AbstractBoat.handleEntityEvent`). Here false: the server moves the boat. */
+    static boolean boatBubbleEvents() {
+        return false;
+    }
+
+    /** Trade cases appended after {@code count} click cases: none on 26.2 (its committed golden predates the family). */
+    static int tradeCases(int count) {
+        return 0;
+    }
+
+    /**
+     * Whether each piston case starts with an empty probe. Here false: the committed vectors keep
+     * the first tick record of a case printing the probe as the previous case left it.
+     */
+    static boolean freshProbePerCase() {
+        return false;
+    }
+
+    /** Every dump tool works on this version. */
+    static boolean ported(String tool) {
+        return true;
+    }
+
+    /** Offline services (no profile keys): the player info handler asks whether chat can be signed. */
+    static net.minecraft.server.Services offlineServices() {
+        return new net.minecraft.server.Services(null, com.mojang.authlib.yggdrasil.ServicesKeySet.EMPTY, null, null, null);
+    }
+
+    static LocalPlayer createPlayer(net.minecraft.client.multiplayer.MultiPlayerGameMode gameMode, ClientLevel level,
+            net.minecraft.stats.StatsCounter stats, net.minecraft.client.ClientRecipeBook recipes) {
+        return gameMode.createPlayer(level, stats, recipes);
+    }
+
+    /** Writes the chunk packet data to {@code wire}, decodes it again and lets the client chunk cache take it. */
+    static net.minecraft.world.level.chunk.LevelChunk loadChunkData(ClientLevel level,
+            net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData data,
+            net.minecraft.network.RegistryFriendlyByteBuf wire, int cx, int cz) {
+        data.write(wire);
+        var decoded = new net.minecraft.network.protocol.game.ClientboundLevelChunkPacketData(wire, cx, cz);
+        if (wire.readableBytes() != 0) {
+            throw new IllegalStateException("unread chunk bytes");
+        }
+        return level.getChunkSource().replaceWithPacketData(cx, cz, decoded.getReadBuffer(), decoded.getHeightmaps(),
+                decoded.getBlockEntitiesTagsConsumer(cx, cz));
+    }
+
+    /** The use-item step of {@code Minecraft.startUseItem} (miss hit result); true when it succeeded. */
+    static boolean useItem(net.minecraft.client.multiplayer.MultiPlayerGameMode gameMode, LocalPlayer player,
+            net.minecraft.world.InteractionHand hand, net.minecraft.world.item.ItemStack held) {
+        if (gameMode.useItem(player, hand) instanceof net.minecraft.world.InteractionResult.Success success) {
+            if (success.swingSource() == net.minecraft.world.InteractionResult.SwingSource.CLIENT) {
+                player.swing(hand);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    static net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket moveVehiclePacket(
+            net.minecraft.world.phys.Vec3 pos, float yaw, float pitch) {
+        return new net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket(pos, yaw, pitch);
+    }
+
+    /** Push reactions a piston never moves: {@code BLOCK} (immovable) and {@code DESTROY} (popped). */
+    static boolean immovableOrPopped(net.minecraft.world.level.material.PushReaction r) {
+        return r == net.minecraft.world.level.material.PushReaction.BLOCK || r == net.minecraft.world.level.material.PushReaction.DESTROY;
+    }
+
+    static net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket positionSyncPacket(int id,
+            net.minecraft.world.phys.Vec3 pos, net.minecraft.world.phys.Vec3 dm, float yRot, float xRot, boolean onGround) {
+        return new net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket(id,
+                new net.minecraft.world.entity.PositionMoveRotation(pos, dm, yRot, xRot), onGround);
+    }
+
+    static boolean blocksMotion(BlockState state) {
+        return state.blocksMotion();
+    }
+
+    static int sequence(net.minecraft.network.protocol.game.ServerboundUseItemOnPacket p) {
+        return p.getSequence();
+    }
+
+    static net.minecraft.network.protocol.game.ServerboundChatPacket chatPacket(String content, java.time.Instant ts, long salt,
+            net.minecraft.network.chat.MessageSignature signature, net.minecraft.network.chat.LastSeenMessages.Update update) {
+        return new net.minecraft.network.protocol.game.ServerboundChatPacket(content, ts, salt, signature, update);
+    }
+
+    static boolean velocityModified(Entity e) {
+        return e.hurtMarked;
+    }
+
+    static final net.minecraft.server.RegistryLayer WORLD_LAYER = net.minecraft.server.RegistryLayer.WORLDGEN;
+
+    static java.util.List<net.minecraft.resources.RegistryDataLoader.RegistryData<?>> worldRegistries() {
+        return net.minecraft.resources.RegistryDataLoader.WORLDGEN_REGISTRIES;
+    }
+
+    static java.util.Map<ResourceKey<? extends net.minecraft.core.Registry<?>>, net.minecraft.tags.TagNetworkSerialization.NetworkPayload> tags(
+            net.minecraft.network.protocol.common.ClientboundUpdateTagsPacket p) {
+        return p.getTags();
+    }
+
+    /** The data pack's recipes as a server's reload loads them (the recipe manager reads the files itself). */
+    static net.minecraft.world.item.crafting.RecipeManager loadRecipes(net.minecraft.server.packs.resources.ResourceManager resources,
+            net.minecraft.core.LayeredRegistryAccess<net.minecraft.server.RegistryLayer> layers,
+            java.util.List<net.minecraft.core.Registry.PendingTags<?>> staticTags, net.minecraft.core.HolderLookup.Provider provider) {
+        var rm = new net.minecraft.world.item.crafting.RecipeManager(provider);
+        Object prepared = ClickDump.call(net.minecraft.world.item.crafting.RecipeManager.class, rm, "prepare",
+                new Class<?>[] {net.minecraft.server.packs.resources.ResourceManager.class, net.minecraft.util.profiling.ProfilerFiller.class},
+                resources, net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
+        ClickDump.call(net.minecraft.world.item.crafting.RecipeManager.class, rm, "apply",
+                new Class<?>[] {net.minecraft.world.item.crafting.RecipeMap.class, net.minecraft.server.packs.resources.ResourceManager.class,
+                        net.minecraft.util.profiling.ProfilerFiller.class},
+                prepared, resources, net.minecraft.util.profiling.InactiveProfiler.INSTANCE);
+        return rm;
+    }
+
+    static boolean isFuel(Level level, net.minecraft.world.item.ItemStack st) {
+        return level.fuelValues().isFuel(st);
+    }
+
+    static boolean isBrewingIngredient(Level level, net.minecraft.world.item.ItemStack st) {
+        return level.potionBrewing().isIngredient(st);
+    }
+
+    static boolean isBrewingFuel(net.minecraft.world.item.ItemStack st) {
+        return st.is(net.minecraft.tags.ItemTags.BREWING_FUEL);
+    }
+
+    /** Item facts only newer versions have (none here). */
+    static void extraItemFacts(ghast.oracle.Json j, Level level, net.minecraft.world.item.ItemStack st) {
+    }
+
+    static java.util.Set<java.util.Map.Entry<net.minecraft.core.component.DataComponentType<?>, java.util.Optional<?>>> patchEntries(
+            net.minecraft.core.component.DataComponentPatch patch) {
+        return patch.entrySet();
+    }
+
+    /** The packets whose record shape differs between versions; false for every other packet. */
+    static boolean recordPacket(ghast.oracle.Json j, net.minecraft.network.protocol.Packet<?> pk) {
+        if (pk instanceof net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket t) {
+            j.field("name", "teleport_confirm").field("teleport_id", t.getId());
+        } else if (pk instanceof net.minecraft.network.protocol.game.ServerboundUseItemPacket u) {
+            j.field("name", "use_item").field("hand", u.getHand().ordinal()).field("sequence", u.getSequence());
+            j.fieldF32("yaw", u.getYRot()).fieldF32("pitch", u.getXRot());
+        } else if (pk instanceof net.minecraft.network.protocol.game.ServerboundSwingPacket s) {
+            j.field("name", "arm_animation").field("hand", s.getHand().ordinal());
+        } else if (pk instanceof net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket v) {
+            j.field("name", "vehicle_move");
+            j.key("pos").beginArray().f64(v.position().x).f64(v.position().y).f64(v.position().z).endArray();
+            j.fieldF32("yaw", v.yRot()).fieldF32("pitch", v.xRot()).field("on_ground", v.onGround());
+        } else {
+            return false;
+        }
+        return true;
+    }
+
     /** The extractor the client level reports block / section changes to. */
     static final class NoLevelExtractor extends LevelExtractor {
         private NoLevelExtractor() {
@@ -161,6 +392,54 @@ final class Compat {
 
         @Override
         public void removePlayer(java.util.UUID id) {
+        }
+    }
+    /**
+     * The held dig's {@code continueAttack} adds a crack particle per tick ({@code ClientLevel.addBreakingBlockEffect}),
+     * whose {@code TerrainParticle} constructor looks the block's particle sprite up in the model manager. The
+     * particle engine stub drops the particle; the sprite is a stand-in (as the 26.3 shim's).
+     */
+    static final class NoModels extends net.minecraft.client.resources.model.ModelManager {
+        private static final NoBlockModels BLOCKS = Reflect.allocate(NoBlockModels.class);
+
+        private NoModels() {
+            super(null, null, null); // never called
+        }
+
+        @Override
+        public net.minecraft.client.renderer.block.BlockStateModelSet getBlockStateModelSet() {
+            return BLOCKS;
+        }
+    }
+
+    static final class NoBlockModels extends net.minecraft.client.renderer.block.BlockStateModelSet {
+        private static final net.minecraft.client.resources.model.sprite.Material.Baked NO_MATERIAL =
+                new net.minecraft.client.resources.model.sprite.Material.Baked(Reflect.allocate(NoSprite.class), false);
+
+        private NoBlockModels() {
+            super(null, null); // never called
+        }
+
+        @Override
+        public net.minecraft.client.resources.model.sprite.Material.Baked getParticleMaterial(BlockState state) {
+            return NO_MATERIAL;
+        }
+    }
+
+    /** The particle's sprite: only its transparency and atlas are read (to pick the particle's render layer). */
+    static final class NoSprite extends net.minecraft.client.renderer.texture.TextureAtlasSprite {
+        private NoSprite() {
+            super(null, null, 0, 0, 0, 0, 0); // never called
+        }
+
+        @Override
+        public com.mojang.blaze3d.platform.Transparency transparency() {
+            return com.mojang.blaze3d.platform.Transparency.NONE;
+        }
+
+        @Override
+        public net.minecraft.resources.Identifier atlasLocation() {
+            return net.minecraft.data.AtlasIds.BLOCKS;
         }
     }
 }

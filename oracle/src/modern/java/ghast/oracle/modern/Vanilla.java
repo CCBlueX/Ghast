@@ -65,7 +65,7 @@ final class Vanilla {
                 });
         ClientboundUpdateTagsPacket tags = roundTrip(ClientboundUpdateTagsPacket.STREAM_CODEC,
                 new ClientboundUpdateTagsPacket(TagNetworkSerialization.serializeTagsToNetwork(server)));
-        collector.appendTags(tags.getTags());
+        collector.appendTags(Compat.tags(tags));
         RegistryAccess.Frozen base = ClientRegistryLayer.createRegistryAccess().compositeAccess();
         return collector.collectGameRegistries(ResourceProvider.EMPTY, base, false);
     }
@@ -78,15 +78,15 @@ final class Vanilla {
             LayeredRegistryAccess<RegistryLayer> layers = RegistryLayer.createRegistryAccess();
             List<Registry.PendingTags<?>> staticTags = TagLoader.loadTagsForExistingRegistries(resources,
                     layers.getLayer(RegistryLayer.STATIC));
-            RegistryAccess.Frozen worldgenContext = layers.getAccessForLoading(RegistryLayer.WORLDGEN);
+            RegistryAccess.Frozen worldgenContext = layers.getAccessForLoading(Compat.WORLD_LAYER);
             List<HolderLookup.RegistryLookup<?>> worldgenLookups = TagLoader.buildUpdatedLookups(worldgenContext, staticTags);
             RegistryAccess.Frozen worldgen = RegistryDataLoader.load(resources, worldgenLookups,
-                    RegistryDataLoader.WORLDGEN_REGISTRIES, Runnable::run).join();
+                    Compat.worldRegistries(), Runnable::run).join();
             List<HolderLookup.RegistryLookup<?>> dimensionLookups = Stream.concat(worldgenLookups.stream(),
                     worldgen.listRegistries()).toList();
             RegistryAccess.Frozen dimensions = RegistryDataLoader.load(resources, dimensionLookups,
                     RegistryDataLoader.DIMENSION_REGISTRIES, Runnable::run).join();
-            layers = layers.replaceFrom(RegistryLayer.WORLDGEN, worldgen, dimensions);
+            layers = layers.replaceFrom(Compat.WORLD_LAYER, worldgen, dimensions);
             // ReloadableServerResources.updateComponentsAndStaticRegistryTags: the server binds the static
             // tags before it serialises them for the client.
             staticTags.forEach(Registry.PendingTags::apply);

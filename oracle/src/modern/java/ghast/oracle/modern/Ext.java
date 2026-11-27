@@ -100,6 +100,9 @@ final class Ext {
     /** Remove entities packet. */
     record Remove(int id) implements Scenario.VersionEvent {}
 
+    /** Entity event packet: event {@code event} for entity {@code id} (e.g. 71 / 72, a boat's bubble column). */
+    record EntityEvent(int id, int event) implements Scenario.VersionEvent {}
+
     /** Set-passengers packet: {@code passengers} (entity ids, the player is {@link Harness#PLAYER_ENTITY_ID}) ride {@code vehicle}. */
     record Ride(int vehicle, int[] passengers) implements Scenario.VersionEvent {}
 
@@ -346,7 +349,7 @@ final class Ext {
     }
 
     static void apply(Harness.Run run, Scenario.VersionEvent e) {
-        if (Pistons.apply(run, e)) {
+        if (HeldDig.apply(run, e) || Pistons.apply(run, e)) {
             return;
         }
         if (e instanceof SharedFlags f) {
@@ -396,7 +399,13 @@ final class Ext {
             Harness.listener.handleSetEntityPassengersPacket(net.minecraft.network.protocol.game.ClientboundSetPassengersPacket.STREAM_CODEC.decode(b));
         } else if (e instanceof VehicleMove m) {
             Harness.listener.handleMoveVehicle(Harness.roundTrip(net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket.STREAM_CODEC,
-                    new net.minecraft.network.protocol.game.ClientboundMoveVehiclePacket(new Vec3(m.x(), m.y(), m.z()), m.yaw(), m.pitch())));
+                    Compat.moveVehiclePacket(new Vec3(m.x(), m.y(), m.z()), m.yaw(), m.pitch())));
+        } else if (e instanceof EntityEvent v) {
+            net.minecraft.world.entity.Entity target = Harness.client.level.getEntity(v.id());
+            if (target == null) {
+                throw new IllegalStateException("entity_event for missing entity " + v.id());
+            }
+            Harness.listener.handleEntityEvent(new net.minecraft.network.protocol.game.ClientboundEntityEventPacket(target, (byte) v.event()));
         } else if (e instanceof Remove r) {
             Harness.listener.handleRemoveEntities(Harness.roundTrip(ClientboundRemoveEntitiesPacket.STREAM_CODEC,
                     new ClientboundRemoveEntitiesPacket(r.id())));
@@ -510,7 +519,7 @@ final class Ext {
     }
 
     static void event(Json j, Scenario.VersionEvent e) {
-        if (Pistons.event(j, e)) {
+        if (HeldDig.event(j, e) || Pistons.event(j, e)) {
             return;
         }
         if (e instanceof SharedFlags f) {
@@ -540,6 +549,8 @@ final class Ext {
             j.fieldF32("yaw", m.yaw()).field("on_ground", m.onGround());
         } else if (e instanceof Remove r) {
             j.field("type", "remove_entity").field("id", r.id());
+        } else if (e instanceof EntityEvent v) {
+            j.field("type", "entity_event").field("id", v.id()).field("event", v.event());
         } else if (e instanceof Ride r) {
             j.field("type", "ride").field("vehicle", r.vehicle()).key("passengers").beginArray();
             for (int id : r.passengers()) {
@@ -609,6 +620,7 @@ final class Ext {
                     ev.has("damage") ? ev.get("damage").getAsInt() : 0);
             case "firework" -> new Firework(ev.get("id").getAsInt());
             case "remove_entity" -> new Remove(ev.get("id").getAsInt());
+            case "entity_event" -> new EntityEvent(ev.get("id").getAsInt(), ev.get("event").getAsInt());
             case "spawn" -> readSpawn(ev);
             case "border_center" -> new BorderCenter(ScenarioReader.f64(ev.get("x")), ScenarioReader.f64(ev.get("z")));
             case "border_size" -> new BorderSize(ScenarioReader.f64(ev.get("size")));

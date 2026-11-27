@@ -120,8 +120,10 @@ final class EntityTrackDump {
 
     static void lines(long seed, int cases, int ticks, Consumer<String> sink) {
         init();
-        for (int c = 0; c < cases; c++) {
-            one(seed, c, ticks, sink);
+        // Versions with stepped entity paths (26.3) append cases that also send them (Compat).
+        int total = cases + Compat.steppedEntityCases();
+        for (int c = 0; c < total; c++) {
+            one(seed, c, ticks, sink, c >= cases);
         }
     }
 
@@ -131,14 +133,17 @@ final class EntityTrackDump {
         final List<String[]> packets = new ArrayList<>();
         final Set<Integer> rode = new HashSet<>();
         final Set<Long> forgotten = new TreeSet<>();
+        /** Moves and position syncs may carry stepped paths (see {@link #steppedMove}). */
+        final boolean stepped;
 
-        Case(Rng rng, Harness.Run run) {
+        Case(Rng rng, Harness.Run run, boolean stepped) {
             this.rng = rng;
             this.run = run;
+            this.stepped = stepped;
         }
     }
 
-    static void one(long seed, int index, int ticks, Consumer<String> sink) {
+    static void one(long seed, int index, int ticks, Consumer<String> sink, boolean stepped) {
         Rng rng = new Rng(seed * 0x9E3779B97F4A7C15L + index * 7919L + 17);
         Scenario sc = new Scenario("entity_tracking_" + index).spawn(0.5, 61, 0.5, 0, 0);
         int stone = Block.getId(Blocks.STONE.defaultBlockState());
@@ -147,8 +152,12 @@ final class EntityTrackDump {
             sc.ticks.add(new Scenario.Tick(0, 0, 0, List.of()));
         }
         Harness.Run run = new Harness.Run(sc);
-        Case c = new Case(rng, run);
-        Json h = new Json().beginObject().field("type", "case").field("case", index).field("seed", seed)
+        Case c = new Case(rng, run, stepped);
+        Json h = new Json().beginObject().field("type", "case").field("case", index).field("seed", seed);
+        if (stepped) {
+            h.field("stepped", true);
+        }
+        h
                 .field("player_id", Harness.PLAYER_ENTITY_ID)
                 .field("scale_attribute", BuiltInRegistries.ATTRIBUTE.getId(Attributes.SCALE.value()));
         h.key("loaded").beginArray();
@@ -330,34 +339,110 @@ final class EntityTrackDump {
 
     private static void move(Case c) {
         Rng r = c.rng;
+        if (c.stepped && r.chance(0.6)) {
+            steppedMove(c);
+            return;
+        }
         int id = targetId(c);
         boolean ground = r.chance(0.5);
         byte yRot = (byte) r.nextInt(256), xRot = (byte) r.nextInt(256);
         short xa = delta(r), ya = delta(r), za = delta(r);
         switch (r.nextInt(4)) {
-            case 0 -> send(c, "move_entity_pos", ClientboundMoveEntityPacket.Pos.STREAM_CODEC, b -> {
-                b.writeVarInt(id);
-                b.writeShort(xa);
-                b.writeShort(ya);
-                b.writeShort(za);
-                b.writeBoolean(ground);
-            });
-            case 1 -> send(c, "move_entity_rot", ClientboundMoveEntityPacket.Rot.STREAM_CODEC, b -> {
-                b.writeVarInt(id);
-                b.writeByte(yRot);
-                b.writeByte(xRot);
-                b.writeBoolean(ground);
-            });
-            default -> send(c, "move_entity_pos_rot", ClientboundMoveEntityPacket.PosRot.STREAM_CODEC, b -> {
-                b.writeVarInt(id);
-                b.writeShort(xa);
-                b.writeShort(ya);
-                b.writeShort(za);
-                b.writeByte(yRot);
-                b.writeByte(xRot);
-                b.writeBoolean(ground);
-            });
+            // The wire layout is the version's (Compat): plain (linear) deltas.
+            case 0 -> send(c, "move_entity_pos", ClientboundMoveEntityPacket.Pos.STREAM_CODEC,
+                    b -> Compat.writeMoveEntity(b, id, true, xa, ya, za, false, yRot, xRot, ground));
+            case 1 -> send(c, "move_entity_rot", ClientboundMoveEntityPacket.Rot.STREAM_CODEC,
+                    b -> Compat.writeMoveEntity(b, id, false, xa, ya, za, true, yRot, xRot, ground));
+            default -> send(c, "move_entity_pos_rot", ClientboundMoveEntityPacket.PosRot.STREAM_CODEC,
+                    b -> Compat.writeMoveEntity(b, id, true, xa, ya, za, true, yRot, xRot, ground));
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // stepped paths (26.3)
+    //
+    // A server sends them for living entities (their server-side interpolation is a
+    // SteppedInterpolationTracker): when a bounce (slime / bed, Entity.syncPosition) happens between
+    // two sends of the entity's update interval, the tracker records the bounce position with the
+    // ticks since the previous step, and the next send carries the path [bounce..., current] instead
+    // of only the end position. ServerEntity writes it as a move packet whose steps are chained
+    // deltas (each relative to the previous step, the first to the last sent position;
+    // VecDelta.Stepped.tryEncode) or, when on_ground flipped (a bounce usually flips it), the delta
+    // is too big or every 400 sends, as a position sync with the absolute steps (PositionPath).
+
+    /** A living entity most of the time (the only ones a server sends stepped paths for). */
+    private static int livingTargetId(Case c) {
+        List<Entity> living = new ArrayList<>();
+        for (Entity e : entities(c)) {
+            if (e instanceof LivingEntity) {
+                living.add(e);
+            }
+        }
+        if (!living.isEmpty() && c.rng.chance(0.85)) {
+            return living.get(c.rng.nextInt(living.size())).getId();
+        }
+        return targetId(c);
+    }
+
+    /** Steps in one path: mostly two (bounce + end), sometimes one (bounce on the send tick) or three. */
+    private static int stepCount(Rng r) {
+        double w = r.nextDouble();
+        return w < 0.25 ? 1 : w < 0.8 ? 2 : r.range(3, 4);
+    }
+
+    /** Ticks since the previous step: within a mob's update interval, rarely longer. */
+    private static int stepTicks(Rng r) {
+        return r.chance(0.9) ? r.range(1, 3) : r.range(4, 20);
+    }
+
+    /** A per-step delta in 1/4096 blocks: a bounce moves up to about a block per tick. */
+    private static short stepDelta(Rng r) {
+        return switch (r.nextInt(8)) {
+            case 0 -> 0;
+            case 1 -> (short) r.range(-12000, 12000);
+            default -> (short) r.range(-2500, 2500);
+        };
+    }
+
+    private static void steppedMove(Case c) {
+        Rng r = c.rng;
+        int id = livingTargetId(c);
+        boolean ground = r.chance(0.5);
+        byte yRot = (byte) r.nextInt(256), xRot = (byte) r.nextInt(256);
+        int n = stepCount(r);
+        int[][] steps = new int[n][];
+        for (int i = 0; i < n; i++) {
+            steps[i] = new int[] {stepTicks(r), stepDelta(r), stepDelta(r), stepDelta(r)};
+        }
+        boolean rot = r.chance(0.6);
+        if (rot) {
+            send(c, "move_entity_pos_rot", ClientboundMoveEntityPacket.PosRot.STREAM_CODEC,
+                    b -> Compat.writeSteppedMove(b, id, steps, true, yRot, xRot, ground));
+        } else {
+            send(c, "move_entity_pos", ClientboundMoveEntityPacket.Pos.STREAM_CODEC,
+                    b -> Compat.writeSteppedMove(b, id, steps, false, yRot, xRot, ground));
+        }
+    }
+
+    private static void steppedSync(Case c) {
+        Rng r = c.rng;
+        int id = livingTargetId(c);
+        Entity e = c.run.level.getEntity(id);
+        Vec3 at = e != null ? e.getPositionCodec().getBase() : new Vec3(0.5, 62, 0.5);
+        boolean far = r.chance(0.1);
+        double s = far ? 40 : pickD(r, new double[] {0.05, 0.3, 1.5});
+        int n = stepCount(r);
+        List<Vec3> positions = new ArrayList<>(n);
+        int[] ticks = new int[n];
+        for (int i = 0; i < n; i++) {
+            at = new Vec3(near(r, at.x, s), near(r, at.y, Math.min(s, 4)), near(r, at.z, s));
+            positions.add(at);
+            ticks[i] = stepTicks(r);
+        }
+        float yRot = angle(r);
+        float xRot = angle(r);
+        sendPacket(c, "entity_position_sync", ClientboundEntityPositionSyncPacket.STREAM_CODEC,
+                Compat.steppedPositionSyncPacket(id, positions, ticks, yRot, xRot, r.chance(0.5)));
     }
 
     private static Vec3 target(Case c, int id, boolean far) {
@@ -374,12 +459,17 @@ final class EntityTrackDump {
 
     private static void sync(Case c) {
         Rng r = c.rng;
+        if (c.stepped && r.chance(0.6)) {
+            steppedSync(c);
+            return;
+        }
         int id = targetId(c);
         Vec3 pos = target(c, id, r.chance(0.12));
         Vec3 dm = r.chance(0.5) ? Vec3.ZERO : randomVelocity(r);
-        PositionMoveRotation v = new PositionMoveRotation(pos, dm, angle(r), angle(r));
+        float yRot = angle(r);
+        float xRot = angle(r);
         sendPacket(c, "entity_position_sync", ClientboundEntityPositionSyncPacket.STREAM_CODEC,
-                new ClientboundEntityPositionSyncPacket(id, v, r.chance(0.5)));
+                Compat.positionSyncPacket(id, pos, dm, yRot, xRot, r.chance(0.5)));
     }
 
     private static void teleport(Case c) {

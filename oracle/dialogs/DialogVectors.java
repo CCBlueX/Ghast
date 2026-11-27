@@ -1,7 +1,8 @@
-// Dialog answer vectors (tests/golden/26.2/dialog_answers.txt) from the vanilla client classes.
+// Dialog answer vectors (tests/golden/<mc>/dialog_answers.txt, 26.2 and 26.3) from the vanilla
+// client classes.
 //
-// Needs the 26.2 jar and libraries the oracle setup downloads (`MC=26.2 oracle/run.sh` once) and a
-// JDK 25. From the repository root:
+// Needs the version's jar and libraries the oracle setup downloads (`MC=26.2 oracle/run.sh` once)
+// and a JDK 25. From the repository root (26.3: replace 26.2 in the paths):
 //
 //   CP=oracle/cache/26.2/client-official.jar:$(paste -sd: oracle/cache/26.2/classpath.txt)
 //   javac -cp "$CP" -d /tmp/dlg oracle/dialogs/DialogVectors.java

@@ -175,7 +175,7 @@ final class ChatSigningDump {
                         LastSeenMessagesTracker.Update u = tracker.generateAndApplyUpdate();
                         MessageSignature signature = encoder.pack(new SignedMessageBody(content, ts, salt, u.lastSeen()));
                         FriendlyByteBuf b = buf();
-                        ServerboundChatPacket.STREAM_CODEC.encode(b, new ServerboundChatPacket(content, ts, salt, signature, u.update()));
+                        ServerboundChatPacket.STREAM_CODEC.encode(b, Compat.chatPacket(content, ts, salt, signature, u.update()));
                         j.field("chat", content).field("timestamp_ms", clock).field("salt", salt)
                                 .field("body", hex.formatHex(bytes(b)));
                     } else {

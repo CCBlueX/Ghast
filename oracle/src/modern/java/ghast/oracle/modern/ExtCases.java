@@ -71,6 +71,9 @@ final class ExtCases {
             case "nether" -> netherFuzz(seed, index, ticks);
             case "border" -> borderFuzz(seed, index, ticks);
             case "boats" -> boatsFuzz(seed, index, ticks);
+            // Cache runs only (no golden file): glide starts in and over lava, boats over bubble columns.
+            case "elytra-lava" -> elytraLavaFuzz(seed, index, ticks);
+            case "boats-bubble" -> boatsBubbleFuzz(seed, index, ticks);
             case "minecarts" -> minecartsFuzz(seed, index, ticks);
             default -> throw new IllegalArgumentException("mechanic " + mechanic);
         };
@@ -314,6 +317,31 @@ final class ExtCases {
             }
         }
         sc.description += ", elytra";
+        return sc;
+    }
+
+    /**
+     * The elytra fuzz in and over lava (cases {@code …_ell}): an elytra on the chest, a lava pool
+     * (sources or flowing) around and under the spawn, jump presses while airborne in it. 26.3's
+     * {@code tryToStartFallFlying} refuses a start in any liquid, earlier versions only in water.
+     */
+    static Scenario elytraLavaFuzz(long seed, int index, int ticks) {
+        Scenario base = elytraFuzz(seed, index, ticks);
+        Scenario sc = new Scenario(base.name + "l");
+        copy(base, sc);
+        sc.versionSetup = base.versionSetup;
+        Rng x = new Rng(seed * 0x9E3779B97F4A7C15L + index ^ 0x6c617661L);
+        Ext.Setup st = Ext.setup(sc);
+        st.chest = "elytra";
+        st.chestDamage = 0;
+        int bx = (int) Math.floor(sc.x), by = (int) Math.floor(sc.y), bz = (int) Math.floor(sc.z);
+        int r = x.range(1, 4), below = x.range(1, 6), above = x.range(0, 2);
+        String lava = x.chance(0.75) ? "lava" : "lava[level=" + x.range(1, 7) + "]";
+        sc.fill(bx - r, by - below, bz - r, bx + r, by + above, bz + r, s(lava), 0);
+        if (x.chance(0.5)) {
+            sc.fill(bx - r, by - below - 1, bz - r, bx + r, by - below - 1, bz + r, s("stone"), 0);
+        }
+        sc.description += ", in lava";
         return sc;
     }
 
@@ -885,6 +913,39 @@ final class ExtCases {
             addEvent(sc, x.range(ticks / 2, ticks - 1), new Ext.Ride(BOAT, new int[0]));
         }
         sc.description = "randomized boat case: pools, land, ice, walls; paddling keys, looks, corrections";
+        return sc;
+    }
+
+    /**
+     * The boats fuzz with bubble columns (soul sand: up, magma: down) under the water around the
+     * boat and, where the client simulates it ({@link Compat#boatBubbleEvents()}), the server's
+     * bubble column entity events 71 / 72 for the boat at random ticks (cases {@code …_bob}).
+     */
+    static Scenario boatsBubbleFuzz(long seed, int index, int ticks) {
+        Scenario base = boatsFuzz(seed, index, ticks);
+        Scenario sc = new Scenario(base.name + "b");
+        copy(base, sc);
+        sc.versionSetup = base.versionSetup;
+        Rng x = new Rng(seed * 0x9E3779B97F4A7C15L + index ^ 0x627562626c65L);
+        int bx = (int) Math.floor(sc.x), bz = (int) Math.floor(sc.z);
+        int r = x.range(1, 4);
+        sc.fill(bx - r, 59, bz - r, bx + r, 62, bz + r, s("water"), 0);
+        int columns = x.range(1, 4);
+        for (int i = 0; i < columns; i++) {
+            int cx = bx + x.range(-r, r), cz = bz + x.range(-r, r), w = x.range(0, 1);
+            boolean down = x.chance(0.5);
+            int top = x.chance(0.8) ? 62 : x.range(59, 61);
+            sc.fill(cx, 58, cz, cx + w, 58, cz + w, s(down ? "magma_block" : "soul_sand"), 0)
+                    .fill(cx, 59, cz, cx + w, top, cz + w, s("bubble_column[drag=" + down + "]"), 0);
+        }
+        if (Compat.boatBubbleEvents()) {
+            for (int t = 2; t < ticks; t++) {
+                if (x.chance(0.04)) {
+                    addEvent(sc, t, new Ext.EntityEvent(BOAT, x.chance(0.5) ? 71 : 72));
+                }
+            }
+        }
+        sc.description = base.description + "; bubble columns, bubble column entity events";
         return sc;
     }
 

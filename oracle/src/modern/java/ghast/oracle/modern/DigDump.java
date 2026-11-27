@@ -74,7 +74,8 @@ final class DigDump {
             // Block: any state (shulker boxes / moving pistons are fine here: breaking reads only state facts).
             BlockState state = States.byId(1 + rng.nextInt(states - 1));
             // Mostly blocks that break within the tick limit by hand or tool (destroy time <= 5).
-            while (state.isAir() || (rng.chance(0.8) && state.getDestroySpeed(run.level, POS) > 5.0F)) {
+            // (Compat.diggable: a version may rule out states no player can target.)
+            while (state.isAir() || !Compat.diggable(state, run.level, POS) || (rng.chance(0.8) && state.getDestroySpeed(run.level, POS) > 5.0F)) {
                 state = States.byId(1 + rng.nextInt(states - 1));
             }
             double ri = rng.nextDouble();
