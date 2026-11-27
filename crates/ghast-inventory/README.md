@@ -3,8 +3,8 @@
 Inventory and container windows for the ghast client library: the player inventory, cursor and
 open window as the vanilla client holds them, **vanilla's client-side click prediction** and the
 window confirm protocol, for **1.8.9** (protocol 47), **1.12.2** (protocol 340; the click rules
-hold for 1.12 – 1.12.2), **1.16.5** (protocol 754), **26.1** (protocol 775) and **26.2**
-(protocol 776). Pure and
+hold for 1.12 – 1.12.2), **1.16.5** (protocol 754), **26.1** (protocol 775), **26.2**
+(protocol 776) and **26.3** (protocol 777). Pure and
 sync: packets in, packets out; no I/O, no clock.
 
 ```rust
@@ -265,7 +265,7 @@ grid, or no recipe at all — vanilla then aliases the grid stacks).
 - **Only click while still**: the server and anticheats judge clicks against the last sent pose;
   the client (TickContext) must not click while turning.
 
-## Modern versions (26.1, 26.2)
+## Modern versions (26.1, 26.2, 26.3)
 
 One implementation serves every modern version: the item readers, hash schemas, click
 simulation and menu logic exist once and read the version's tables (`src/tables.rs`: item rows,
@@ -433,6 +433,23 @@ cargo test -p ghast-inventory
   `HashedStack` exact; 108 of the 111 component kinds proven by the vectors (`sulfur_cube_content`
   included), the other three (`creative_slot_lock`, `additional_trade_cost`,
   `map_post_processing`) are never sent to clients and not hashed.
+- `tests/oracle_clicks_26_3.rs` / `tests/v26_3.rs` (`tests/golden/26.3/`): the same replays
+  for 26.3: 23 963 clicks and 1000 creative cases byte-identical, 0 differences; 4000 hashed
+  stacks exact, 119 of the 122 component kinds proven by the vectors. What 26.3 changed sits
+  behind per-version switches in `src/tables.rs`: the arm swing sends no packet
+  (`ContainerClick::swings` is 0, creative drops send no `swing`), furnace fuel and brewing
+  fuel are the stack's `cooking_fuel` / `brewing_fuel` components, the brewing ingredient and
+  potion slots read the synced `brewing_reagent` / `brewing_input` recipe property sets
+  (`update_recipes`) and the `brewing_potion_inputs` item tag (`update_tags`), the play packet
+  ids moved (`modern::packet_ids`), and the hash schemas of `pot_decorations`, `consumable` /
+  `death_protection` (`teleport_randomly`) changed.
+- `tests/menus_26_3.rs` (`fixtures/menus_26_3.bin.zz`): `examples/live_clicks_26_3.rs` with
+  `MENUS=1` on a vanilla 26.3 server (2026-11-27): the 26.1 / 26.2 session below plus a
+  non-fuel shift-click in the furnace and a brewing stand (blaze powder to the fuel slot,
+  nether wart to the ingredient slot, a water potion and glass bottles to the bottle slots, a
+  non-ingredient kept in the inventory, all shifted back) — 80 clicks, all predicted, and 3
+  screen actions; the server corrected none. The replay sends every click and action byte for
+  byte.
 - `tests/v26_1.rs` `menus_session_replays` (`fixtures/menus_26_1_2.bin.zz`): `examples/live_clicks_26_1.rs`
   with `MENUS=1` on a vanilla 26.1.2 server (2026-11-12): drags, bundles, a crafting table
   (remainders), a furnace, an anvil (sword + enchanted book combined, renamed, taken), a

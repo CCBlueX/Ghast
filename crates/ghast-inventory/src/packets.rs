@@ -341,6 +341,13 @@ impl Inventory {
 #[cfg(modern)]
 macro_rules! modern_packets {
     ($m:ident, $proto:ident, $defs:ident, $mv:expr, $ty:path) => {
+        modern_packets!($m, $proto, $defs, $mv, $ty, |hand| {
+            Some(sb::ServerboundPlayPacket::ArmAnimation(sb::ArmAnimation {
+                hand: sb::ArmAnimationHand(hand),
+            }))
+        });
+    };
+    ($m:ident, $proto:ident, $defs:ident, $mv:expr, $ty:path, $swing:expr) => {
         pub(crate) mod $m {
             use bytes::BytesMut;
             use ghast_protocol::codec::{Encode, Reader};
@@ -437,14 +444,12 @@ macro_rules! modern_packets {
             }
 
             /// `swing` (main hand) or `set_creative_mode_slot` (the stack in the untrusted
-            /// layout, components in type id order).
-            pub(crate) fn creative(c: &CreativePacket) -> sb::ServerboundPlayPacket {
-                match c {
-                    CreativePacket::Swing => {
-                        sb::ServerboundPlayPacket::ArmAnimation(sb::ArmAnimation {
-                            hand: sb::ArmAnimationHand(0),
-                        })
-                    }
+            /// layout, components in type id order); `None` for a swing in a version without
+            /// a swing packet.
+            pub(crate) fn creative(c: &CreativePacket) -> Option<sb::ServerboundPlayPacket> {
+                let swing: fn(i32) -> Option<sb::ServerboundPlayPacket> = $swing;
+                Some(match c {
+                    CreativePacket::Swing => return swing(0),
                     CreativePacket::SetSlot { slot, item } => {
                         let item = match item.as_ref().filter(|s| s.count > 0 && s.id != 0) {
                             None => t::UntrustedSlot {
@@ -491,7 +496,7 @@ macro_rules! modern_packets {
                             item,
                         })
                     }
-                }
+                })
             }
 
             /// The serverbound packet (`None` for the legacy-only variants and for
@@ -690,31 +695,33 @@ macro_rules! modern_packets {
 modern_packets!(m775, v26_1, p775, Mv::V26_1, t::SlotComponentType);
 #[cfg(feature = "v26_2")]
 modern_packets!(m776, v26_2, p776, Mv::V26_2, t::SlotComponentType::new);
+#[cfg(feature = "v26_3")]
+// 26.3: an arm swing sends no packet (`LocalPlayer.swing` is client-side only)
+modern_packets!(
+    m777,
+    v26_3,
+    p777,
+    Mv::V26_3,
+    t::SlotComponentType::new,
+    |_| None
+);
 
 #[cfg(modern)]
 use crate::tables::Mv;
 
-/// Clientbound modern play packet ids the inventory handles (the same in every modern version).
+/// Clientbound modern play packet ids the inventory handles, per version (26.3 renumbered
+/// the play packets).
 #[cfg(modern)]
-#[cfg(feature = "v26_1")]
-pub(crate) const PACKET_IDS_MODERN: &[i32] = m775::PACKET_IDS;
-#[cfg(modern)]
-#[cfg(not(feature = "v26_1"))]
-pub(crate) const PACKET_IDS_MODERN: &[i32] = m776::PACKET_IDS;
-
-#[cfg(all(feature = "v26_1", feature = "v26_2"))]
-const _: () = {
-    let (a, b) = (m775::PACKET_IDS, m776::PACKET_IDS);
-    assert!(a.len() == b.len());
-    let mut i = 0;
-    while i < a.len() {
-        assert!(
-            a[i] == b[i],
-            "modern inventory packet ids differ: split PACKET_IDS_MODERN"
-        );
-        i += 1;
+pub(crate) const fn packet_ids_modern(mv: Mv) -> &'static [i32] {
+    match mv {
+        #[cfg(feature = "v26_1")]
+        Mv::V26_1 => m775::PACKET_IDS,
+        #[cfg(feature = "v26_2")]
+        Mv::V26_2 => m776::PACKET_IDS,
+        #[cfg(feature = "v26_3")]
+        Mv::V26_3 => m777::PACKET_IDS,
     }
-};
+}
 
 /// Clientbound 26.1 play packet ids [`Inventory::apply_raw_v26_1`] handles.
 #[cfg(feature = "v26_1")]
@@ -746,7 +753,7 @@ mod v26_1_api {
         /// stack in the untrusted layout, components in type id order).
         #[must_use]
         pub fn to_v26_1(&self) -> sb::ServerboundPlayPacket {
-            m775::creative(self)
+            m775::creative(self).unwrap_or_else(|| unreachable!("26.1 has a swing packet"))
         }
     }
 
@@ -800,7 +807,7 @@ mod v26_2_api {
         /// The 26.2 serverbound packet: `swing` (main hand) or `set_creative_mode_slot`.
         #[must_use]
         pub fn to_v26_2(&self) -> sb::ServerboundPlayPacket {
-            m776::creative(self)
+            m776::creative(self).unwrap_or_else(|| unreachable!("26.2 has a swing packet"))
         }
     }
 
@@ -809,6 +816,35 @@ mod v26_2_api {
         #[must_use]
         pub fn to_v26_2(&self, reg: &HashRegistries) -> Option<sb::ServerboundPlayPacket> {
             m776::outgoing(self, reg)
+        }
+    }
+}
+
+/// The typed 26.3 serverbound packets of the window intents (a client that writes 26.3 packets
+/// itself; [`Inventory::encode_modern`] gives them as raw id + body).
+#[cfg(feature = "v26_3")]
+mod v26_3_api {
+    use ghast_protocol::v26_3::play::serverbound as sb;
+
+    use super::m777;
+    use crate::inventory::{CreativePacket, Outgoing};
+    use crate::modern::HashRegistries;
+
+    impl CreativePacket {
+        /// The 26.3 serverbound packet: `set_creative_mode_slot` (`None` for
+        /// [`CreativePacket::Swing`]: 26.3 has no swing packet, and a 26.3 inventory never
+        /// returns one).
+        #[must_use]
+        pub fn to_v26_3(&self) -> Option<sb::ServerboundPlayPacket> {
+            m777::creative(self)
+        }
+    }
+
+    impl Outgoing {
+        /// The 26.3 serverbound packet (`None` for the legacy-only variants and `Creative`).
+        #[must_use]
+        pub fn to_v26_3(&self, reg: &HashRegistries) -> Option<sb::ServerboundPlayPacket> {
+            m777::outgoing(self, reg)
         }
     }
 }
@@ -831,6 +867,8 @@ impl Inventory {
             Some(Mv::V26_1) => m775::apply_raw(self, raw),
             #[cfg(feature = "v26_2")]
             Some(Mv::V26_2) => m776::apply_raw(self, raw),
+            #[cfg(feature = "v26_3")]
+            Some(Mv::V26_3) => m777::apply_raw(self, raw),
             None => Ok(()),
         }
     }
@@ -845,6 +883,8 @@ impl Inventory {
             Mv::V26_1 => m775::raw(&m775::outgoing(out, self.registries_modern())?),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => m776::raw(&m776::outgoing(out, self.registries_modern())?),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => m777::raw(&m777::outgoing(out, self.registries_modern())?),
         }
     }
 
@@ -857,9 +897,11 @@ impl Inventory {
     ) -> Option<ghast_protocol::RawPacket> {
         match Mv::of(self.version())? {
             #[cfg(feature = "v26_1")]
-            Mv::V26_1 => m775::raw(&m775::creative(p)),
+            Mv::V26_1 => m775::raw(&m775::creative(p)?),
             #[cfg(feature = "v26_2")]
-            Mv::V26_2 => m776::raw(&m776::creative(p)),
+            Mv::V26_2 => m776::raw(&m776::creative(p)?),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => m777::raw(&m777::creative(p)?),
         }
     }
 
@@ -870,6 +912,8 @@ impl Inventory {
             Some(Mv::V26_1) => m775::ensure_recipes(self),
             #[cfg(feature = "v26_2")]
             Some(Mv::V26_2) => m776::ensure_recipes(self),
+            #[cfg(feature = "v26_3")]
+            Some(Mv::V26_3) => m777::ensure_recipes(self),
             None => {}
         }
     }

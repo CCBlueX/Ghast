@@ -4,7 +4,7 @@
 // A new version's component that is not listed here fails the build: append it.
 
 /// Number of kinds.
-pub(crate) const KINDS: usize = 111;
+pub(crate) const KINDS: usize = 124;
 
 /// Kind names (without `minecraft:`), by kind.
 pub(crate) const KIND_NAMES: [&str; KINDS] = [
@@ -119,6 +119,19 @@ pub(crate) const KIND_NAMES: [&str; KINDS] = [
     "sheep/color",
     "shulker/color",
     "sulfur_cube_content",
+    "attack_animation",
+    "interact_animation",
+    "block_transformer",
+    "villager_food",
+    "compostable",
+    "cooking_fuel",
+    "brewing_fuel",
+    "mob_visibility",
+    "provides_pottery_pattern",
+    "sign_text_front",
+    "sign_text_back",
+    "waxed",
+    "cushion/color",
 ];
 
 /// `minecraft:custom_data`.
@@ -343,3 +356,29 @@ pub(crate) const SHEEP_COLOR: i32 = 108;
 pub(crate) const SHULKER_COLOR: i32 = 109;
 /// `minecraft:sulfur_cube_content`.
 pub(crate) const SULFUR_CUBE_CONTENT: i32 = 110;
+/// `minecraft:attack_animation` (26.3).
+pub(crate) const ATTACK_ANIMATION: i32 = 111;
+/// `minecraft:interact_animation` (26.3).
+pub(crate) const INTERACT_ANIMATION: i32 = 112;
+/// `minecraft:block_transformer` (26.3).
+pub(crate) const BLOCK_TRANSFORMER: i32 = 113;
+/// `minecraft:villager_food` (26.3).
+pub(crate) const VILLAGER_FOOD: i32 = 114;
+/// `minecraft:compostable` (26.3).
+pub(crate) const COMPOSTABLE: i32 = 115;
+/// `minecraft:cooking_fuel` (26.3).
+pub(crate) const COOKING_FUEL: i32 = 116;
+/// `minecraft:brewing_fuel` (26.3).
+pub(crate) const BREWING_FUEL: i32 = 117;
+/// `minecraft:mob_visibility` (26.3).
+pub(crate) const MOB_VISIBILITY: i32 = 118;
+/// `minecraft:provides_pottery_pattern` (26.3).
+pub(crate) const PROVIDES_POTTERY_PATTERN: i32 = 119;
+/// `minecraft:sign_text_front` (26.3).
+pub(crate) const SIGN_TEXT_FRONT: i32 = 120;
+/// `minecraft:sign_text_back` (26.3).
+pub(crate) const SIGN_TEXT_BACK: i32 = 121;
+/// `minecraft:waxed` (26.3).
+pub(crate) const WAXED: i32 = 122;
+/// `minecraft:cushion/color` (26.3).
+pub(crate) const CUSHION_COLOR: i32 = 123;

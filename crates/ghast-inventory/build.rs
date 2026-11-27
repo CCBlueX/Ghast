@@ -3,6 +3,7 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(modern)");
     if std::env::var_os("CARGO_FEATURE_V26_1").is_some()
         || std::env::var_os("CARGO_FEATURE_V26_2").is_some()
+        || std::env::var_os("CARGO_FEATURE_V26_3").is_some()
     {
         println!("cargo::rustc-cfg=modern");
     }

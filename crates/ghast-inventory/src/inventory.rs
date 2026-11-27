@@ -25,6 +25,7 @@ const V112: u8 = 1;
 const V1165: u8 = 2;
 const V261: u8 = 3;
 const V262: u8 = 4;
+const V263: u8 = 5;
 
 /// One incoming `window_items` slot: [`Incoming::settle`] stores it (normalised and clamped
 /// like vanilla's handler) and says whether the slot changed.
@@ -75,7 +76,7 @@ fn legacy_same<const V: u8>(
     if V != V18 && (count <= 0 || id == 0) {
         return stored.is_none();
     }
-    if V == V261 || V == V262 || V == V1165 {
+    if V == V261 || V == V262 || V == V263 || V == V1165 {
         // legacy slots never reach these versions (see `on_window_items_legacy`)
         return false;
     }
@@ -117,6 +118,8 @@ fn clamp_as<const V: u8>(mut s: Option<Stack>) -> Option<Stack> {
         crate::sim::clamp_v(Version::V26_1, &mut s);
     } else if V == V262 {
         crate::sim::clamp_v(Version::V26_2, &mut s);
+    } else if V == V263 {
+        crate::sim::clamp_v(Version::V26_3, &mut s);
     } else {
         crate::sim::clamp(&mut s);
     }
@@ -412,7 +415,8 @@ pub struct ContainerClick {
     pub action: i16,
     /// How many `swing` (main hand) packets the vanilla client sends right before this click:
     /// every stack the click drops (outside the window, the drop key, a remainder that does not
-    /// fit) swings the arm. Send them first, then the click (0 when unpredicted).
+    /// fit) swings the arm. Send them first, then the click (0 when unpredicted; always 0 in
+    /// 26.3, whose swing sends no packet).
     pub swings: u8,
 }
 
@@ -1057,7 +1061,7 @@ impl Inventory {
                 || (hotbar == 40
                     && matches!(
                         self.version,
-                        Version::V1_16_5 | Version::V26_1 | Version::V26_2
+                        Version::V1_16_5 | Version::V26_1 | Version::V26_2 | Version::V26_3
                     ));
             if !ok {
                 return Err(ClickError::InvalidButton);
@@ -1195,6 +1199,12 @@ impl Inventory {
         ) {
             self.ensure_recipes_modern();
         }
+        // 26.3 brewing reads recipe property sets and an item tag
+        let brewing = kind == crate::sim26::Kind::Brewing && self.mv().data_brewing();
+        if brewing {
+            self.ensure_recipes_modern();
+            self.d26.ensure(self.mv(), self.reg26.enchantments());
+        }
         if matches!(
             kind,
             crate::sim26::Kind::Anvil
@@ -1249,7 +1259,10 @@ impl Inventory {
             let lay = self.layout();
             self.commit(m, lay);
             self.s26[w] = scr;
-            swings_out = swings;
+            // 26.3: the swing is client-side only (no packet to send)
+            if self.mv().swing_packet() {
+                swings_out = swings;
+            }
             if xp_spent != 0
                 && let Some(x) = &mut self.w26.xp_level
             {
@@ -1973,7 +1986,9 @@ impl Inventory {
                 };
                 if dropped.is_some() {
                     self.drop_throttle += 20;
-                    out.push(CreativePacket::Swing);
+                    if self.mv().swing_packet() {
+                        out.push(CreativePacket::Swing);
+                    }
                     out.push(CreativePacket::SetSlot {
                         slot: -1,
                         item: dropped,
@@ -1991,7 +2006,9 @@ impl Inventory {
                 && let Some(c) = self.m.cursor.take()
             {
                 self.drop_throttle += 20;
-                out.push(CreativePacket::Swing);
+                if self.mv().swing_packet() {
+                    out.push(CreativePacket::Swing);
+                }
                 out.push(CreativePacket::SetSlot {
                     slot: -1,
                     item: Some(c),
@@ -2023,8 +2040,10 @@ impl Inventory {
         if result.is_err() {
             return Err(ClickError::Unpredictable);
         }
-        for _ in 0..swings {
-            out.push(CreativePacket::Swing);
+        if self.mv().swing_packet() {
+            for _ in 0..swings {
+                out.push(CreativePacket::Swing);
+            }
         }
         self.commit(m, lay);
         self.s26[0] = scr;
@@ -2059,6 +2078,8 @@ impl Inventory {
             &mut w.smithing_base,
             &mut w.smithing_template,
             &mut w.smithing_addition,
+            &mut w.brewing_reagent,
+            &mut w.brewing_input,
         ] {
             v.clear();
         }
@@ -2070,6 +2091,8 @@ impl Inventory {
                 "smithing_base" => &mut w.smithing_base,
                 "smithing_template" => &mut w.smithing_template,
                 "smithing_addition" => &mut w.smithing_addition,
+                "brewing_reagent" => &mut w.brewing_reagent,
+                "brewing_input" => &mut w.brewing_input,
                 _ => continue,
             };
             target.extend_from_slice(ids);
@@ -2282,7 +2305,7 @@ impl Inventory {
                 self.m.craft_result = None;
                 self.m.craft_result_known = !matches!(
                     self.version,
-                    Version::V1_16_5 | Version::V26_1 | Version::V26_2
+                    Version::V1_16_5 | Version::V26_1 | Version::V26_2 | Version::V26_3
                 );
                 self.m.craft_fresh = false;
             }
@@ -2486,7 +2509,14 @@ impl Inventory {
         let worn_k = 39 - usize::from(a);
         match &self.m.player[worn_k] {
             None => Some((hand, worn_k)),
-            Some(_) if !matches!(self.version, Version::V26_1 | Version::V26_2) => None,
+            Some(_)
+                if !matches!(
+                    self.version,
+                    Version::V26_1 | Version::V26_2 | Version::V26_3
+                ) =>
+            {
+                None
+            }
             // Equippable.swapWithEquipmentSlot: FAIL for the same item or a cursed piece.
             Some(w) => (!w.same_item(s)
                 && (creative || self.enchantment_level(w, "binding_curse") == 0))
@@ -2504,7 +2534,10 @@ impl Inventory {
         let Some((hand, worn_k)) = self.use_equip_plan(off_hand, creative) else {
             return false;
         };
-        let modern = matches!(self.version, Version::V26_1 | Version::V26_2);
+        let modern = matches!(
+            self.version,
+            Version::V26_1 | Version::V26_2 | Version::V26_3
+        );
         let worn = self.m.player[worn_k].take();
         let held = self.m.player[hand].take().expect("planned with a stack");
         if !modern {
@@ -2639,6 +2672,10 @@ impl Inventory {
             // no inventory exists for a disabled version
             #[cfg(not(feature = "v26_2"))]
             Version::V26_2 => {}
+            #[cfg(feature = "v26_3")]
+            Version::V26_3 => self.window_items_as::<V263, _>(window_id, items),
+            #[cfg(not(feature = "v26_3"))]
+            Version::V26_3 => {}
         }
     }
 
@@ -2687,7 +2724,7 @@ impl Inventory {
                 self.hotbar_writes[k] = self.hotbar_writes[k].wrapping_add(1);
             }
             touched_grid |= is_grid(lay, l);
-            let clamps = if V == V261 || V == V262 {
+            let clamps = if V == V261 || V == V262 || V == V263 {
                 lay.clamps_26(l)
             } else {
                 lay.clamps(l)

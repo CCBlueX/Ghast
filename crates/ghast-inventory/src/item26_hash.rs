@@ -184,6 +184,11 @@ enum S {
     ExactComponents,
     /// A VarInt-counted collection ghast only hashes when empty (empty map).
     EmptyOnly,
+    /// `ByteBufCodecs.fixedSizeList(n)`: exactly `n` elements, no count -> list.
+    Fixed(usize, &'static S),
+    /// 26.3 `SignText`: four messages, optional four filtered messages, dye color, glowing
+    /// -> `{messages, filtered_messages (unless equal to messages), color, has_glowing_text}`.
+    SignText,
     /// A value ghast does not model: hashing fails when one is present.
     Never,
 }
@@ -466,6 +471,85 @@ static DEATH_PROTECTION: S = S::Rec(&[Field(
     Def::Default(Value::EmptyList),
 )]);
 
+/// 26.3 `ConsumeEffect.CODEC`: `teleport_randomly` gained `directional_particles`.
+static CONSUME_EFFECT_263: S = S::Dispatch(&[
+    (
+        "minecraft:apply_effects",
+        S::Rec(&[
+            Field("effects", S::List(&EFFECT), Def::Required),
+            Field("probability", S::Float, Def::Default(Value::Float(1.0))),
+        ]),
+    ),
+    (
+        "minecraft:remove_effects",
+        S::Rec(&[Field(
+            "effects",
+            S::HolderSet(Reg::MobEffect),
+            Def::Required,
+        )]),
+    ),
+    ("minecraft:clear_all_effects", S::Rec(&[])),
+    (
+        "minecraft:teleport_randomly",
+        S::Rec(&[
+            Field("diameter", S::Float, Def::Default(Value::Float(16.0))),
+            Field(
+                "directional_particles",
+                S::Bool,
+                Def::Default(Value::Bool(true)),
+            ),
+        ]),
+    ),
+    (
+        "minecraft:play_sound",
+        S::Rec(&[Field("sound", SOUND, Def::Required)]),
+    ),
+]);
+
+/// 26.3 `Consumable.CODEC` (over [`CONSUME_EFFECT_263`]).
+static CONSUMABLE_263: S = S::Rec(&[
+    Field("consume_seconds", S::Float, Def::Default(Value::Float(1.6))),
+    Field(
+        "animation",
+        S::Enum(USE_ANIMATION),
+        Def::Default(Value::Name("eat")),
+    ),
+    Field(
+        "sound",
+        SOUND,
+        Def::Default(Value::Name("minecraft:entity.generic.eat")),
+    ),
+    Field(
+        "has_consume_particles",
+        S::Bool,
+        Def::Default(Value::Bool(true)),
+    ),
+    Field(
+        "on_consume_effects",
+        S::List(&CONSUME_EFFECT_263),
+        Def::Default(Value::EmptyList),
+    ),
+]);
+
+/// 26.3 `DeathProtection.CODEC`.
+static DEATH_PROTECTION_263: S = S::Rec(&[Field(
+    "death_effects",
+    S::List(&CONSUME_EFFECT_263),
+    Def::Default(Value::EmptyList),
+)]);
+
+/// 26.3 `ResolvableInt.CODEC`: a constant (`INT` on the wire) or a `context_int_provider` key.
+const RESOLVABLE_INT: S = S::Either(&S::Int, &S::Ident);
+/// 26.3 `ResolvableFloat.CODEC`: a constant or a `context_float_provider` key.
+const RESOLVABLE_FLOAT: S = S::Either(&S::Float, &S::Ident);
+
+/// `SwingAnimation.CODEC` (26.1 / 26.2 `swing_animation`, 26.3 `attack_animation` /
+/// `interact_animation`).
+const SWING_ANIMATION: S = S::Rec(&[
+    Field("type", S::Enum(SWING), Def::Default(Value::Name("whack"))),
+    Field("duration", S::VarInt, Def::Default(Value::Int(6))),
+]);
+
 /// `StatePropertiesPredicate.ValueMatcher.CODEC`: an exact value, or `{min, max}`.
 const STATE_MATCHER: S = S::Either(
     &S::Str,
@@ -597,9 +681,36 @@ const AXOLOTL: &[(i32, &str)] = &[
     (4, "blue"),
 ];
 
-/// The schema of a component type (`None`: not covered).
-/// The schema of component kind `ty`.
-fn schema(ty: i32) -> Option<S> {
+/// The schema of component kind `ty` in version `mv` (`None`: not covered): the rows a
+/// version changed, then the shared rows.
+fn schema(mv: Mv, ty: i32) -> Option<S> {
+    if mv.since_26_3()
+        && let Some(s) = schema_26_3(ty)
+    {
+        return Some(s);
+    }
+    schema_shared(ty)
+}
+
+/// The codecs 26.3 changed.
+fn schema_26_3(ty: i32) -> Option<S> {
+    use Def::Optional as O;
+    Some(match ty {
+        // four optional `ItemStackTemplate`s instead of up to four item ids
+        c::POT_DECORATIONS => S::Rec(&[
+            Field("back", S::Template, O),
+            Field("left", S::Template, O),
+            Field("right", S::Template, O),
+            Field("front", S::Template, O),
+        ]),
+        c::CONSUMABLE => S::Ref(&CONSUMABLE_263),
+        c::DEATH_PROTECTION => S::Ref(&DEATH_PROTECTION_263),
+        _ => return None,
+    })
+}
+
+/// The schema of component kind `ty` shared by every modern version.
+fn schema_shared(ty: i32) -> Option<S> {
     use Def::{Default as D, Optional as O, Required as R};
     Some(match ty {
         c::CUSTOM_DATA | c::BUCKET_ENTITY_DATA => S::Nbt,
@@ -670,10 +781,26 @@ fn schema(ty: i32) -> Option<S> {
         ]),
         c::ENCHANTABLE => S::Rec(&[Field("value", S::VarInt, R)]),
         c::REPAIRABLE => S::Rec(&[Field("items", S::HolderSet(Reg::Item), R)]),
-        c::SWING_ANIMATION => S::Rec(&[
-            Field("type", S::Enum(SWING), D(Value::Name("whack"))),
-            Field("duration", S::VarInt, D(Value::Int(6))),
+        c::SWING_ANIMATION | c::ATTACK_ANIMATION | c::INTERACT_ANIMATION => SWING_ANIMATION,
+        // 26.3 kinds
+        c::BLOCK_TRANSFORMER => S::Reg(Reg::Data("minecraft:block_transformer")),
+        c::VILLAGER_FOOD => S::Rec(&[Field("nutrition", S::VarInt, R)]),
+        c::COMPOSTABLE => S::Rec(&[Field("layers", RESOLVABLE_INT, R)]),
+        c::COOKING_FUEL => S::Rec(&[
+            Field("burn_time", RESOLVABLE_INT, R),
+            Field("speed_multiplier", RESOLVABLE_FLOAT, R),
         ]),
+        c::BREWING_FUEL => S::Rec(&[
+            Field("uses", RESOLVABLE_INT, R),
+            Field("speed_multiplier", RESOLVABLE_FLOAT, R),
+        ]),
+        c::MOB_VISIBILITY => S::Rec(&[
+            Field("targeting_entity_types", S::HolderSet(Reg::EntityType), R),
+            Field("visibility", S::Float, R),
+        ]),
+        c::PROVIDES_POTTERY_PATTERN => S::Reg(Reg::Data("minecraft:decorated_pot_pattern")),
+        c::SIGN_TEXT_FRONT | c::SIGN_TEXT_BACK => S::SignText,
+        c::WAXED => S::Unit,
         c::DYE
         | c::BASE_COLOR
         | c::WOLF_COLLAR
@@ -681,7 +808,8 @@ fn schema(ty: i32) -> Option<S> {
         | c::SHEEP_COLOR
         | c::SHULKER_COLOR
         | c::TROPICAL_FISH_BASE_COLOR
-        | c::TROPICAL_FISH_PATTERN_COLOR => S::Enum(DYE),
+        | c::TROPICAL_FISH_PATTERN_COLOR
+        | c::CUSHION_COLOR => S::Enum(DYE),
         c::DYED_COLOR | c::MAP_COLOR => S::Int,
         c::PROVIDES_BANNER_PATTERNS => S::HolderSet(Reg::Data("minecraft:banner_pattern")),
         c::FOX_VARIANT => S::Enum(FOX),
@@ -1040,6 +1168,33 @@ fn read(s: &S, r: &mut Reader<'_>, mv: Mv, regs: &HashRegistries) -> Option<V> {
             }
             V::List(v)
         }
+        S::Fixed(n, e) => {
+            let mut v = Vec::with_capacity(n);
+            for _ in 0..n {
+                v.push(read(e, r, mv, regs)?);
+            }
+            V::List(v)
+        }
+        S::SignText => {
+            const LINES: S = S::Fixed(4, &S::Text);
+            let messages = read(&LINES, r, mv, regs)?;
+            let filtered = if r.read_bool().ok()? {
+                Some(read(&LINES, r, mv, regs)?)
+            } else {
+                None
+            };
+            let color = read(&S::Enum(DYE), r, mv, regs)?;
+            let glowing = V::Bool(r.read_bool().ok()?);
+            let mut m = Vec::with_capacity(4);
+            // `filteredMessagesForSerialization`: left out when equal to the messages
+            if let Some(f) = filtered.filter(|f| *f != messages) {
+                m.push((V::Str("filtered_messages".into()), f));
+            }
+            m.push((V::Str("messages".into()), messages));
+            m.push((V::Str("color".into()), color));
+            m.push((V::Str("has_glowing_text".into()), glowing));
+            V::Map(m)
+        }
         S::PotItems => {
             let n = r.read_varint().ok()?;
             if !(0..=4).contains(&n) {
@@ -1185,7 +1340,7 @@ fn template(r: &mut Reader<'_>, mv: Mv, regs: &HashRegistries) -> Option<V> {
 /// not covered, or a registry name it needs is unknown).
 #[must_use]
 pub(crate) fn component_hash(ty: i32, value: &Bytes, mv: Mv, regs: &HashRegistries) -> Option<i32> {
-    let s = schema(mv.kind(ty))?;
+    let s = schema(mv, mv.kind(ty))?;
     let mut r = Reader::new(value);
     let v = read(&s, &mut r, mv, regs)?;
     // the whole value must have been understood
@@ -1198,5 +1353,5 @@ pub(crate) fn component_hash(ty: i32, value: &Bytes, mv: Mv, regs: &HashRegistri
 /// Whether ghast can hash component `ty` at all (registry names permitting).
 #[must_use]
 pub(crate) fn hash_covers(mv: Mv, ty: i32) -> bool {
-    schema(mv.kind(ty)).is_some()
+    schema(mv, mv.kind(ty)).is_some()
 }

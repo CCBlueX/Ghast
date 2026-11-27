@@ -9,6 +9,8 @@ fn new_fails_for_a_version_built_without_its_feature() {
         Version::V1_12,
         Version::V1_16_5,
         Version::V26_1,
+        Version::V26_2,
+        Version::V26_3,
     ] {
         match Inventory::new(v) {
             Ok(inv) => {

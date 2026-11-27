@@ -351,6 +351,9 @@ pub(crate) struct World26 {
     pub smithing_base: Vec<i32>,
     pub smithing_template: Vec<i32>,
     pub smithing_addition: Vec<i32>,
+    /// 26.3 `brewing_reagent` / `brewing_input` property sets (empty before 26.3).
+    pub brewing_reagent: Vec<i32>,
+    pub brewing_input: Vec<i32>,
     /// Stonecutter recipe inputs (sorted item ids); `None` when one names a tag.
     pub cutter_inputs: Option<Vec<i32>>,
     /// `hasInfiniteMaterials()` (abilities: instant build) and `isCreative()`.
@@ -372,6 +375,8 @@ impl Default for World26 {
             smithing_base: Vec::new(),
             smithing_template: Vec::new(),
             smithing_addition: Vec::new(),
+            brewing_reagent: Vec::new(),
+            brewing_input: Vec::new(),
             cutter_inputs: Some(Vec::new()),
             creative: false,
             xp_level: None,
@@ -895,6 +900,52 @@ impl Sim26<'_> {
 
     // ---------------------------------------------------------- Slot rules
 
+    /// Furnace `isFuel`: the item's fuel value (26.1 / 26.2 `FuelValues`, an item fact) or, in
+    /// 26.3, whether the stack has the `cooking_fuel` component (a patch can add or remove it).
+    fn fuel(&self, s: &Stack) -> bool {
+        let f = fact(self.mv, s.id, v::FUEL);
+        if self.mv.data_brewing() {
+            has_component(self.mv, s, c::COOKING_FUEL, f)
+        } else {
+            f
+        }
+    }
+
+    /// Brewing `FuelSlot.mayPlaceItem`: blaze powder (an item fact) or, in 26.3, the
+    /// `brewing_fuel` component.
+    fn brew_fuel(&self, s: &Stack) -> bool {
+        let f = fact(self.mv, s.id, v::BREWING_FUEL);
+        if self.mv.data_brewing() {
+            has_component(self.mv, s, c::BREWING_FUEL, f)
+        } else {
+            f
+        }
+    }
+
+    /// Brewing `IngredientsSlot.mayPlace`: `PotionBrewing.isIngredient` (an item fact) or, in
+    /// 26.3, the synced `brewing_reagent` recipe property set.
+    fn brew_ingredient(&self, s: &Stack) -> bool {
+        if self.mv.data_brewing() {
+            has(&self.w.brewing_reagent, s.id)
+        } else {
+            fact(self.mv, s.id, v::BREWING_INGREDIENT)
+        }
+    }
+
+    /// Brewing `PotionSlot.mayPlaceItem` / 26.3 `PotionIngredient.isPotionInput`: the synced
+    /// `brewing_input` recipe property set or the `brewing_potion_inputs` item tag.
+    fn potion_input(&self, s: &Stack) -> bool {
+        if self.mv.data_brewing() {
+            has(&self.w.brewing_input, s.id)
+                || self
+                    .d
+                    .tag(Reg::Item, "brewing_potion_inputs")
+                    .is_some_and(|t| t.contains(&s.id))
+        } else {
+            potion_slot(self.mv, s)
+        }
+    }
+
     /// `Slot.mayPlace`.
     fn may_place(&self, i: usize, s: &Stack) -> R<bool> {
         let mv = self.mv;
@@ -913,10 +964,10 @@ impl Sim26<'_> {
             | Ty::TradeResult => false,
             Ty::CrafterGrid => self.s.crafter_locked & (1 << i) == 0,
             Ty::Shulker => fact(mv, id, v::FITS_CONTAINER),
-            Ty::FurnaceFuel => fact(mv, id, v::FUEL) || is_item(mv, s, "bucket"),
-            Ty::Potion => potion_slot(mv, s),
-            Ty::BrewIngredient => fact(mv, id, v::BREWING_INGREDIENT),
-            Ty::BrewFuel => fact(mv, id, v::BREWING_FUEL),
+            Ty::FurnaceFuel => self.fuel(s) || is_item(mv, s, "bucket"),
+            Ty::Potion => self.potion_input(s),
+            Ty::BrewIngredient => self.brew_ingredient(s),
+            Ty::BrewFuel => self.brew_fuel(s),
             Ty::Lapis => is_item(mv, s, "lapis_lazuli"),
             Ty::Payment => fact(mv, id, v::BEACON_PAYMENT),
             Ty::CombinerIn(k) => match self.kind {
@@ -1009,6 +1060,14 @@ impl Sim26<'_> {
                 _ => true,
             },
             Ty::Fixed => false,
+            // MerchantResultSlot.mayPickup (26.3): the active offer must still be paid for
+            Ty::TradeResult if mv.trade_pickup_checks_payment() => match self.s.trade_active {
+                None => false,
+                Some(o) => {
+                    let (a, b) = (self.c(0), self.c(1));
+                    self.satisfied(o, a, b)? || self.satisfied(o, b, a)?
+                }
+            },
             Ty::CombinerResult if self.kind == Kind::Anvil => {
                 let cost = self.s.anvil_cost;
                 if cost <= 0 {
@@ -2626,7 +2685,7 @@ impl Sim26<'_> {
                     };
                     if has(set, clicked.id) {
                         self.move_to(i, 0, 1, false)?
-                    } else if fact(mv, clicked.id, v::FUEL) {
+                    } else if self.fuel(&clicked) {
                         self.move_to(i, 1, 2, false)?
                     } else if (3..30).contains(&i) {
                         self.move_to(i, 30, 39, false)?
@@ -2641,18 +2700,18 @@ impl Sim26<'_> {
             }
             Kind::Brewing => {
                 if i > 4 {
-                    if fact(mv, clicked.id, v::BREWING_FUEL) {
+                    if self.brew_fuel(&clicked) {
                         if self.move_to(i, 4, 5, false)? {
                             false
-                        } else if fact(mv, clicked.id, v::BREWING_INGREDIENT) {
+                        } else if self.brew_ingredient(&clicked) {
                             // `ingredientSlot.mayPlace(stack) && !moveItemStackTo(3, 4)`: EMPTY
                             self.move_to(i, 3, 4, false)?
                         } else {
                             true
                         }
-                    } else if fact(mv, clicked.id, v::BREWING_INGREDIENT) {
+                    } else if self.brew_ingredient(&clicked) {
                         self.move_to(i, 3, 4, false)?
-                    } else if potion_slot(mv, &clicked) {
+                    } else if self.potion_input(&clicked) {
                         self.move_to(i, 0, 3, false)?
                     } else if (5..32).contains(&i) {
                         self.move_to(i, 32, 41, false)?
@@ -3250,6 +3309,62 @@ mod tests {
             13
         );
         assert_eq!(Frac::ONE.sub(Frac::new(1, 3)).div_int(Frac::new(1, 64)), 42);
+    }
+
+    /// 26.3: fuel and brewing fuel are the stack's components (a patch adds or removes them),
+    /// the ingredient and potion slots read the synced property sets and the potion tag.
+    #[cfg(feature = "v26_3")]
+    #[test]
+    fn data_driven_brewing_and_fuel_26_3() {
+        let mv = Mv::V26_3;
+        let id = |n: &str| v::item_id(mv, n).unwrap();
+        let patched = |item: &str, added: &[(i32, &[u8])], removed: &[i32]| {
+            let added: Vec<(i32, &[u8])> = added.iter().map(|&(k, b)| (mv.wire(k), b)).collect();
+            let removed: Vec<i32> = removed.iter().map(|&k| mv.wire(k)).collect();
+            Stack::new(id(item), 1, 0).with_data(crate::stack::ItemData::Components(Box::new(
+                mv.patch_from_parts(&added, &removed),
+            )))
+        };
+        let mut m = Model::default();
+        let mut scr = Screen26::default();
+        let w = World26 {
+            brewing_reagent: vec![id("nether_wart")],
+            brewing_input: vec![id("potion")],
+            ..World26::default()
+        };
+        let d = Data26::default();
+        let reg = v::HashRegistries::default();
+        let mut sim = Sim26 {
+            kind: Kind::Furnace(Oven::Furnace),
+            m: &mut m,
+            s: &mut scr,
+            w: &w,
+            d: &d,
+            reg: &reg,
+            mv,
+            swings: 0,
+            xp_spent: 0,
+        };
+        // a constant burn time (`ResolvableInt` left: INT) and speed (`ResolvableFloat` left)
+        let fuel_value: &[u8] = &[1, 0, 0, 0, 100, 1, 0x3f, 0x80, 0, 0];
+        assert!(sim.fuel(&Stack::new(id("coal"), 1, 0)));
+        assert!(!sim.fuel(&Stack::new(id("stone"), 1, 0)));
+        assert!(sim.fuel(&patched("stone", &[(c::COOKING_FUEL, fuel_value)], &[])));
+        assert!(!sim.fuel(&patched("coal", &[], &[c::COOKING_FUEL])));
+        assert!(
+            sim.may_place(1, &patched("stone", &[(c::COOKING_FUEL, fuel_value)], &[]))
+                .unwrap()
+        );
+        sim.kind = Kind::Brewing;
+        assert!(sim.brew_fuel(&Stack::new(id("blaze_powder"), 1, 0)));
+        assert!(!sim.brew_fuel(&patched("blaze_powder", &[], &[c::BREWING_FUEL])));
+        assert!(sim.brew_fuel(&patched("stone", &[(c::BREWING_FUEL, fuel_value)], &[])));
+        // the synced sets, not the vanilla facts
+        assert!(sim.brew_ingredient(&Stack::new(id("nether_wart"), 1, 0)));
+        assert!(!sim.brew_ingredient(&Stack::new(id("sugar"), 1, 0)));
+        assert!(sim.potion_input(&Stack::new(id("potion"), 1, 0)));
+        // no tags received: the `brewing_potion_inputs` tag is empty
+        assert!(!sim.potion_input(&Stack::new(id("glass_bottle"), 1, 0)));
     }
 
     #[test]

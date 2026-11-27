@@ -49,6 +49,17 @@ pub(crate) mod g262 {
 mod g262m {
     include!("generated/menus_26_2.rs");
 }
+#[cfg(feature = "v26_3")]
+#[allow(dead_code)]
+pub(crate) mod g263 {
+    use crate::item26::{Equip, Row};
+    include!("generated/items_26_3.rs");
+}
+#[cfg(feature = "v26_3")]
+#[allow(dead_code)]
+mod g263m {
+    include!("generated/menus_26_3.rs");
+}
 
 // The menu fact bits are the same in every version's table (one generator).
 #[cfg(feature = "v26_1")]
@@ -56,8 +67,13 @@ pub(crate) use g261m::{
     BANNER, BEACON_PAYMENT, BREWING_FUEL, BREWING_INGREDIENT, FITS_CONTAINER, FUEL, HAS_DYE,
     HAS_PATTERNS, LOOM_DYE_TAG, LOOM_PATTERN_TAG,
 };
-#[cfg(not(feature = "v26_1"))]
+#[cfg(all(not(feature = "v26_1"), feature = "v26_2"))]
 pub(crate) use g262m::{
+    BANNER, BEACON_PAYMENT, BREWING_FUEL, BREWING_INGREDIENT, FITS_CONTAINER, FUEL, HAS_DYE,
+    HAS_PATTERNS, LOOM_DYE_TAG, LOOM_PATTERN_TAG,
+};
+#[cfg(not(any(feature = "v26_1", feature = "v26_2")))]
+pub(crate) use g263m::{
     BANNER, BEACON_PAYMENT, BREWING_FUEL, BREWING_INGREDIENT, FITS_CONTAINER, FUEL, HAS_DYE,
     HAS_PATTERNS, LOOM_DYE_TAG, LOOM_PATTERN_TAG,
 };
@@ -74,6 +90,21 @@ const _: () = assert!(
         && g261m::HAS_DYE == g262m::HAS_DYE
         && g261m::HAS_PATTERNS == g262m::HAS_PATTERNS
 );
+#[cfg(all(feature = "v26_1", feature = "v26_3"))]
+const _: () = assert!(
+    g261m::FUEL == g263m::FUEL
+        && g261m::BREWING_INGREDIENT == g263m::BREWING_INGREDIENT
+        && g261m::BREWING_FUEL == g263m::BREWING_FUEL
+        && g261m::BEACON_PAYMENT == g263m::BEACON_PAYMENT
+        && g261m::LOOM_DYE_TAG == g263m::LOOM_DYE_TAG
+        && g261m::LOOM_PATTERN_TAG == g263m::LOOM_PATTERN_TAG
+        && g261m::BANNER == g263m::BANNER
+        && g261m::FITS_CONTAINER == g263m::FITS_CONTAINER
+        && g261m::HAS_DYE == g263m::HAS_DYE
+        && g261m::HAS_PATTERNS == g263m::HAS_PATTERNS
+);
+#[cfg(all(feature = "v26_2", feature = "v26_3"))]
+const _: () = assert!(g262m::FUEL == g263m::FUEL && g262m::HAS_PATTERNS == g263m::HAS_PATTERNS);
 
 /// A modern version: which table set the shared code reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -84,6 +115,9 @@ pub(crate) enum Mv {
     /// 26.2 (protocol 776).
     #[cfg(feature = "v26_2")]
     V26_2,
+    /// 26.3 (protocol 777).
+    #[cfg(feature = "v26_3")]
+    V26_3,
 }
 
 /// A generated registry name table (`*_TEXT` + `*_ENDS`).
@@ -124,8 +158,11 @@ impl Mv {
     #[cfg(feature = "v26_1")]
     pub(crate) const ANY: Mv = Mv::V26_1;
     /// Some enabled modern version (a placeholder where the version cannot matter).
-    #[cfg(not(feature = "v26_1"))]
+    #[cfg(all(not(feature = "v26_1"), feature = "v26_2"))]
     pub(crate) const ANY: Mv = Mv::V26_2;
+    /// Some enabled modern version (a placeholder where the version cannot matter).
+    #[cfg(not(any(feature = "v26_1", feature = "v26_2")))]
+    pub(crate) const ANY: Mv = Mv::V26_3;
 
     /// The table set of a version (`None` for the legacy versions and disabled features).
     #[inline]
@@ -135,6 +172,8 @@ impl Mv {
             Version::V26_1 => Some(Mv::V26_1),
             #[cfg(feature = "v26_2")]
             Version::V26_2 => Some(Mv::V26_2),
+            #[cfg(feature = "v26_3")]
+            Version::V26_3 => Some(Mv::V26_3),
             _ => None,
         }
     }
@@ -147,6 +186,8 @@ impl Mv {
             Mv::V26_1 => &g261::ITEM_ROWS,
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => &g262::ITEM_ROWS,
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => &g263::ITEM_ROWS,
         }
     }
 
@@ -158,6 +199,8 @@ impl Mv {
             Mv::V26_1 => g261::ITEM_TEXT,
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => g262::ITEM_TEXT,
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => g263::ITEM_TEXT,
         }
     }
 
@@ -169,6 +212,8 @@ impl Mv {
             Mv::V26_1 => names_of!(g261, n),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => names_of!(g262, n),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => names_of!(g263, n),
         }
     }
 
@@ -192,6 +237,8 @@ impl Mv {
             Mv::V26_1 => &g261m::MENU_FACTS,
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => &g262m::MENU_FACTS,
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => &g263m::MENU_FACTS,
         }
     }
 
@@ -203,6 +250,8 @@ impl Mv {
             Mv::V26_1 => &g261m::REMAINDERS,
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => &g262m::REMAINDERS,
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => &g263m::REMAINDERS,
         }
     }
 
@@ -216,6 +265,11 @@ impl Mv {
             Mv::V26_2 => usize::try_from(k)
                 .ok()
                 .and_then(|k| WIRE_OF_KIND_262.get(k))
+                .map_or(-1, |&w| if w == NONE { -1 } else { i32::from(w) }),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => usize::try_from(k)
+                .ok()
+                .and_then(|k| WIRE_OF_KIND_263.get(k))
                 .map_or(-1, |&w| if w == NONE { -1 } else { i32::from(w) }),
         }
     }
@@ -231,6 +285,11 @@ impl Mv {
                 .ok()
                 .and_then(|t| KIND_OF_WIRE_262.get(t))
                 .map_or(-1, |&k| i32::from(k)),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => usize::try_from(t)
+                .ok()
+                .and_then(|t| KIND_OF_WIRE_263.get(t))
+                .map_or(-1, |&k| i32::from(k)),
         }
     }
 
@@ -241,6 +300,8 @@ impl Mv {
             Mv::V26_1 => ghast_data::v26_1::Block::from_id(i).map(|b| b.name()),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => ghast_data::v26_2::Block::from_id(i).map(|b| b.name()),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => ghast_data::v26_3::Block::from_id(i).map(|b| b.name()),
         }
     }
 
@@ -252,6 +313,8 @@ impl Mv {
             Mv::V26_1 => ItemStack::read(r),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => ItemStack::read_776(r),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => ItemStack::read_777(r),
         }
     }
 
@@ -262,6 +325,8 @@ impl Mv {
             Mv::V26_1 => ghast_protocol::defs::p775::types::SlotComponent::skip(r),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => ghast_protocol::defs::p776::types::SlotComponent::skip(r),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => ghast_protocol::defs::p777::types::SlotComponent::skip(r),
         }
     }
 
@@ -277,6 +342,8 @@ impl Mv {
             Mv::V26_1 => ComponentPatch::read(r, added, removed),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => ComponentPatch::read_776(r, added, removed),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => ComponentPatch::read_777(r, added, removed),
         }
     }
 
@@ -291,6 +358,48 @@ impl Mv {
             Mv::V26_1 => ComponentPatch::from_parts(added, removed),
             #[cfg(feature = "v26_2")]
             Mv::V26_2 => ComponentPatch::from_parts_776(added, removed),
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => ComponentPatch::from_parts_777(added, removed),
+        }
+    }
+
+    /// 26.3 or later (the component codecs 26.3 changed).
+    #[inline]
+    pub(crate) const fn since_26_3(self) -> bool {
+        match self {
+            #[cfg(feature = "v26_1")]
+            Mv::V26_1 => false,
+            #[cfg(feature = "v26_2")]
+            Mv::V26_2 => false,
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => true,
+        }
+    }
+
+    /// Whether the furnace / brewing stand slot rules are data-driven (26.3: fuel and brewing
+    /// fuel are components, the brewing slots read recipe property sets and a tag).
+    #[inline]
+    pub(crate) const fn data_brewing(self) -> bool {
+        self.since_26_3()
+    }
+
+    /// Whether the merchant result slot only allows a pickup while the active offer is still
+    /// paid for by the payment slots (either order); 26.1 / 26.2 allow any pickup.
+    #[inline]
+    pub(crate) const fn trade_pickup_checks_payment(self) -> bool {
+        self.since_26_3()
+    }
+
+    /// Whether an arm swing sends a packet (`swing`); 26.3 swings client-side only.
+    #[inline]
+    pub(crate) const fn swing_packet(self) -> bool {
+        match self {
+            #[cfg(feature = "v26_1")]
+            Mv::V26_1 => true,
+            #[cfg(feature = "v26_2")]
+            Mv::V26_2 => true,
+            #[cfg(feature = "v26_3")]
+            Mv::V26_3 => false,
         }
     }
 
@@ -379,6 +488,12 @@ static KIND_OF_WIRE_262: [u8; g262::COMPONENT_NAMES_ENDS.len()] =
 #[cfg(feature = "v26_2")]
 static WIRE_OF_KIND_262: [u8; kind::KINDS] = wires_of(&KIND_OF_WIRE_262);
 
+#[cfg(feature = "v26_3")]
+static KIND_OF_WIRE_263: [u8; g263::COMPONENT_NAMES_ENDS.len()] =
+    kinds_of(g263::COMPONENT_NAMES_TEXT, &g263::COMPONENT_NAMES_ENDS);
+#[cfg(feature = "v26_3")]
+static WIRE_OF_KIND_263: [u8; kind::KINDS] = wires_of(&KIND_OF_WIRE_263);
+
 #[cfg(all(test, feature = "v26_2"))]
 mod tests {
     use super::*;
@@ -399,5 +514,28 @@ mod tests {
             );
         }
         assert_eq!(Mv::V26_2.kind(111), -1);
+    }
+}
+
+#[cfg(all(test, feature = "v26_3"))]
+mod tests_26_3 {
+    use super::*;
+
+    #[test]
+    fn kinds_26_3() {
+        let n = Mv::V26_3.names(Names::Component).1.len();
+        assert_eq!(n, 122);
+        for t in 0..n as i32 {
+            assert_eq!(Mv::V26_3.wire(Mv::V26_3.kind(t)), t);
+            assert_eq!(
+                Mv::V26_3.name(Names::Component, t as usize),
+                Some(kind::KIND_NAMES[Mv::V26_3.kind(t) as usize])
+            );
+        }
+        assert_eq!(Mv::V26_3.kind(n as i32), -1);
+        // removed in 26.3
+        assert_eq!(Mv::V26_3.wire(kind::SWING_ANIMATION), -1);
+        assert_eq!(Mv::V26_3.wire(kind::MAP_COLOR), -1);
+        assert!(Mv::V26_3.wire(kind::COOKING_FUEL) >= 0);
     }
 }

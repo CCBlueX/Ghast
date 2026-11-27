@@ -23,10 +23,12 @@ pub enum Version {
     V26_1,
     /// 26.2 (protocol 776).
     V26_2,
+    /// 26.3 (protocol 777).
+    V26_3,
 }
 
 /// [`crate::Inventory::new`] for a [`Version`] whose crate feature (`v1_8`, `v1_12`, `v1_16_5`,
-/// `v26_1`, `v26_2`) is off in this build.
+/// `v26_1`, `v26_2`, `v26_3`) is off in this build.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct VersionNotEnabled(pub Version);
@@ -63,7 +65,7 @@ pub(crate) type ArmorIndex = u8;
 
 impl Version {
     /// Whether this crate was built with the version's feature (`v1_8`, `v1_12`, `v1_16_5`,
-    /// `v26_1`, `v26_2`). An [`Inventory`](crate::Inventory) can only be created for enabled versions.
+    /// `v26_1`, `v26_2`, `v26_3`). An [`Inventory`](crate::Inventory) can only be created for enabled versions.
     #[must_use]
     pub const fn is_enabled(self) -> bool {
         match self {
@@ -72,13 +74,14 @@ impl Version {
             Version::V1_16_5 => cfg!(feature = "v1_16_5"),
             Version::V26_1 => cfg!(feature = "v26_1"),
             Version::V26_2 => cfg!(feature = "v26_2"),
+            Version::V26_3 => cfg!(feature = "v26_3"),
         }
     }
 
     /// Whether this is a modern (26.x) version: data components, hashed clicks, no confirms.
     #[must_use]
     pub const fn is_modern(self) -> bool {
-        matches!(self, Version::V26_1 | Version::V26_2)
+        matches!(self, Version::V26_1 | Version::V26_2 | Version::V26_3)
     }
 
     /// Item facts from `ghast-data` (1.8 – 1.16.5; modern items come from the generated tables).
@@ -144,7 +147,7 @@ impl Version {
         match self {
             Version::V1_8 => SUBTYPES_1_8.binary_search(&id).is_ok(),
             Version::V1_12 => SUBTYPES_1_12.binary_search(&id).is_ok(),
-            Version::V1_16_5 | Version::V26_1 | Version::V26_2 => false,
+            Version::V1_16_5 | Version::V26_1 | Version::V26_2 | Version::V26_3 => false,
         }
     }
 
@@ -166,7 +169,7 @@ impl Version {
             && match self {
                 Version::V1_8 | Version::V1_12 => s.damage > 0,
                 Version::V1_16_5 => s.nbt_int("Damage") > 0,
-                Version::V26_1 | Version::V26_2 => damage_26(self, s) > 0,
+                Version::V26_1 | Version::V26_2 | Version::V26_3 => damage_26(self, s) > 0,
             }
     }
 
@@ -185,7 +188,9 @@ impl Version {
                 .then(|| ((s.id - 298) % 4) as u8),
             Version::V1_12 => equipment_1_12(s.id).filter(|&e| e < 4),
             Version::V1_16_5 => self.equipment_1_16(s.id).filter(|&e| e < 4),
-            Version::V26_1 | Version::V26_2 => equip_26(self, s).and_then(|e| e.filter(|&e| e < 4)),
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => {
+                equip_26(self, s).and_then(|e| e.filter(|&e| e < 4))
+            }
         }
     }
 
@@ -198,7 +203,7 @@ impl Version {
         match self {
             Version::V1_8 => self.armor_target(s),
             Version::V1_12 => equipment_1_12(s.id).filter(|_| matches!(s.id, 298..=317 | 443)),
-            Version::V1_16_5 | Version::V26_1 | Version::V26_2 => {
+            Version::V1_16_5 | Version::V26_1 | Version::V26_2 | Version::V26_3 => {
                 let n = self.name(s.id);
                 if n == "carved_pumpkin" || n.ends_with("_skull") || n.ends_with("_head") {
                     None
@@ -222,7 +227,7 @@ impl Version {
             }
             Version::V1_12 => equipment_1_12(s.id) == Some(a),
             Version::V1_16_5 => self.equipment_1_16(s.id) == Some(a),
-            Version::V26_1 | Version::V26_2 => equip_26(self, s) == Some(Some(a)),
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => equip_26(self, s) == Some(Some(a)),
         }
     }
 
@@ -233,7 +238,7 @@ impl Version {
             Version::V1_8 => false,
             Version::V1_12 => equipment_1_12(s.id) == Some(4),
             Version::V1_16_5 => self.equipment_1_16(s.id) == Some(4),
-            Version::V26_1 | Version::V26_2 => equip_26(self, s) == Some(Some(4)),
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => equip_26(self, s) == Some(Some(4)),
         }
     }
 

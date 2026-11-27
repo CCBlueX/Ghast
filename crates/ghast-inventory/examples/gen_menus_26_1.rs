@@ -26,6 +26,10 @@ const FLAGS: &[(&str, &str)] = &[
     ("has_patterns", "HAS_PATTERNS"),
 ];
 
+/// Facts only some versions' vectors carry (appended after [`FLAGS`] when present): 26.3's
+/// potion slot rule (`brewing_input` recipe property set / `brewing_potion_inputs` tag).
+const LATER_FLAGS: &[(&str, &str)] = &[("brewing_potion_input", "BREWING_POTION_INPUT")];
+
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len())
         .step_by(2)
@@ -54,6 +58,12 @@ fn main() {
     flate2::read::GzDecoder::new(std::fs::File::open(&path).unwrap())
         .read_to_string(&mut text)
         .unwrap();
+    let mut all: Vec<(&str, &str)> = FLAGS.to_vec();
+    for &(key, name) in LATER_FLAGS {
+        if text.contains(&format!("\"{key}\"")) {
+            all.push((key, name));
+        }
+    }
     let mut flags: Vec<u16> = Vec::new();
     let mut remainders: Vec<(i32, i32, i32)> = Vec::new();
     for line in text.lines() {
@@ -64,8 +74,8 @@ fn main() {
         let id = v["id"].as_i64().unwrap() as usize;
         assert_eq!(id, flags.len(), "item ids not dense");
         let mut f = 0u16;
-        for (bit, (key, _)) in FLAGS.iter().enumerate() {
-            if v[key].as_bool().unwrap_or(false) {
+        for (bit, (key, _)) in all.iter().enumerate() {
+            if v[*key].as_bool().unwrap_or(false) {
                 f |= 1 << bit;
             }
         }
@@ -94,7 +104,7 @@ fn main() {
          // configuration phase). Do not edit.\n"
     )
     .unwrap();
-    for (bit, (key, name)) in FLAGS.iter().enumerate() {
+    for (bit, (key, name)) in all.iter().enumerate() {
         writeln!(
             out,
             "/// Item fact `{key}`.\npub const {name}: u16 = 1 << {bit};"
@@ -132,10 +142,12 @@ fn main() {
     );
 }
 
-/// `26_2` for an input under `tests/golden/26.2/`, else `26_1` (the output file's suffix).
+/// `26_2` / `26_3` for an input under `tests/golden/26.2/` / `26.3/`, else `26_1` (the output file's suffix).
 fn ver_of(path: &str) -> &'static str {
     if path.contains("26.2") {
         "26_2"
+    } else if path.contains("26.3") {
+        "26_3"
     } else {
         "26_1"
     }

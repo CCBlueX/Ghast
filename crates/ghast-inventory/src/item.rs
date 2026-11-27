@@ -297,7 +297,7 @@ impl Stack {
     pub fn max_damage(&self, v: Version) -> Option<i32> {
         match v {
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::max_damage(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::max_damage(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
             ),
@@ -326,7 +326,7 @@ impl Stack {
             }
             Version::V1_16_5 => self.nbt_int("Damage"),
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::damage_value(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::damage_value(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
             ),
@@ -340,7 +340,7 @@ impl Stack {
     pub fn unbreakable(&self, v: Version) -> bool {
         match v {
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::unbreakable(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::unbreakable(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
             ),
@@ -353,7 +353,7 @@ impl Stack {
     pub fn custom_name(&self, v: Version) -> Option<ItemText> {
         match v {
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::text(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::text(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
                 crate::tables::kind::CUSTOM_NAME,
@@ -371,7 +371,7 @@ impl Stack {
     pub fn lore(&self, v: Version) -> Vec<ItemText> {
         match v {
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::lore(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::lore(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
             )
@@ -411,7 +411,7 @@ impl Stack {
     fn enchants(&self, v: Version, stored: bool) -> Vec<Enchantment> {
         match v {
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::enchantments(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::enchantments(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
                 stored,
@@ -433,7 +433,7 @@ impl Stack {
     pub fn potion(&self, v: Version) -> Option<String> {
         match v {
             #[cfg(modern)]
-            Version::V26_1 | Version::V26_2 => crate::item26::potion(
+            Version::V26_1 | Version::V26_2 | Version::V26_3 => crate::item26::potion(
                 crate::tables::Mv::of(v).unwrap_or(crate::tables::Mv::ANY),
                 self,
             )

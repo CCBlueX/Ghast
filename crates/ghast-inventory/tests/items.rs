@@ -12,13 +12,17 @@ fn id(v: Version, name: &str) -> i32 {
 
 #[test]
 fn item_kinds_on_every_version() {
-    for v in [
+    #[allow(unused_mut)]
+    let mut versions = vec![
         Version::V1_8,
         Version::V1_12,
         Version::V1_16_5,
         Version::V26_1,
         Version::V26_2,
-    ] {
+    ];
+    #[cfg(feature = "v26_3")]
+    versions.push(Version::V26_3);
+    for v in versions {
         for (name, kind) in [
             ("diamond_sword", ItemKind::Sword),
             ("golden_sword", ItemKind::Sword),

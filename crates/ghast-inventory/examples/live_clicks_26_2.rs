@@ -23,3 +23,25 @@ const PROTOCOL: i32 = 776;
 const VILLAGER: i32 = 140;
 
 include!("common/live_clicks_modern.rs");
+
+/// The arm swing the 26.1 / 26.2 client sends with a block use and before a click that drops.
+fn swing(c: &mut Conn) {
+    c.send(&sb::ArmAnimation {
+        hand: sb::ArmAnimationHand(0),
+    });
+}
+
+/// 26.1 / 26.2 answer a teleport with a bare confirm, then the position.
+fn confirm_teleport(c: &mut Conn, pos: &cb::Position) {
+    c.send(&sb::TeleportConfirm {
+        teleport_id: pos.teleport_id,
+    });
+    c.send(&sb::PositionLook {
+        x: pos.x,
+        y: pos.y,
+        z: pos.z,
+        yaw: pos.yaw,
+        pitch: pos.pitch,
+        flags: sb::MovementFlags::ON_GROUND,
+    });
+}

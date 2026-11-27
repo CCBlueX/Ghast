@@ -1,5 +1,5 @@
-// Shared body of the modern live click tools (live_clicks_26_1.rs, live_clicks_26_2.rs define
-// `proto`, V, PROTOCOL and VILLAGER).
+// Shared body of the modern live click tools (live_clicks_26_1.rs, live_clicks_26_2.rs,
+// live_clicks_26_3.rs define `proto`, V, PROTOCOL, VILLAGER, `swing` and `confirm_teleport`).
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -181,17 +181,7 @@ impl Lab {
                 P::Ping(p) => self.c.send(&sb::Pong { id: p.id }),
                 P::Position(pos) => {
                     self.pos = [pos.x, pos.y, pos.z];
-                    self.c.send(&sb::TeleportConfirm {
-                        teleport_id: pos.teleport_id,
-                    });
-                    self.c.send(&sb::PositionLook {
-                        x: pos.x,
-                        y: pos.y,
-                        z: pos.z,
-                        yaw: pos.yaw,
-                        pitch: pos.pitch,
-                        flags: sb::MovementFlags::ON_GROUND,
-                    });
+                    confirm_teleport(&mut self.c, &pos);
                     self.c.send(&sb::PlayerLoaded {});
                 }
                 // a player saved dead joins dead: respawn (a dead player gets no chunks)
@@ -221,9 +211,7 @@ impl Lab {
         // the real client swings its arm for every stack a click drops, before the click
         if let Outgoing::ContainerClick(c) = out {
             for _ in 0..c.swings {
-                self.c.send(&sb::ArmAnimation {
-                    hand: sb::ArmAnimationHand(0),
-                });
+                swing(&mut self.c);
             }
         }
         let raw = self.inv.encode_modern(out).expect("modern packet");
@@ -393,8 +381,8 @@ fn snapshot(inv: &Inventory) -> (Vec<Option<Stack>>, Option<Stack>) {
     )
 }
 
-/// `MENUS=1`: drags, bundles, a crafting table, a furnace, an anvil (combine, rename, take), a
-/// grindstone, a villager's trades, a shulker box and creative clicks (the driver gives the
+/// `MENUS=1`: drags, bundles, a crafting table, a furnace, a brewing stand, an anvil (combine,
+/// rename, take), a grindstone, a villager's trades, a shulker box and creative clicks (the driver gives the
 /// items, places the blocks and summons the villager around the player). A step's
 /// mispredictions are the slots (and the cursor) the server's packets changed after ghast's
 /// prediction; crafting results the server sends after a grid change are not counted (the
@@ -629,9 +617,7 @@ fn menus(lab: &mut Lab) {
             world_border_hit: false,
             sequence: 2,
         });
-        lab.c.send(&sb::ArmAnimation {
-            hand: sb::ArmAnimationHand(0),
-        });
+        swing(&mut lab.c);
         lab.pump(1000);
         match lab.inv.window() {
             Some(w) => {
@@ -666,9 +652,7 @@ fn menus(lab: &mut Lab) {
             location: ghast_protocol::types::LpVec3::from_vec3([0.0, 1.0, 0.0]),
             sneaking: false,
         });
-        lab.c.send(&sb::ArmAnimation {
-            hand: sb::ArmAnimationHand(0),
-        });
+        swing(&mut lab.c);
         lab.pump(1000);
         match lab.inv.window() {
             Some(w) => {
@@ -829,6 +813,83 @@ fn menus(lab: &mut Lab) {
             "furnace: put the bucket down",
             e.map(|slot| Click::Pickup { slot, right: false }),
             &[],
+        );
+        // neither fuel nor smeltable: moves between the main inventory and the hotbar
+        let flint = find(lab, "flint");
+        step(
+            lab,
+            "furnace: quick move flint (stays out)",
+            flint.map(|slot| Click::QuickMove { slot, right: false }),
+            &[],
+        );
+    }
+    // brewing stand (slots 0-2 bottles, 3 ingredient, 4 fuel): shift-click targets by the
+    // synced brewing ingredients and item tags. The stand's own tick takes a blaze powder from
+    // the fuel slot into its fuel counter, so slot 4 is not compared once powder went in.
+    if open(lab, at(-2, 2)) {
+        let powder = find(lab, "blaze_powder");
+        step(
+            lab,
+            "brewing: quick move blaze powder -> fuel",
+            powder.map(|slot| Click::QuickMove { slot, right: false }),
+            &[4],
+        );
+        let wart = find(lab, "nether_wart");
+        step(
+            lab,
+            "brewing: quick move nether wart -> ingredient",
+            wart.map(|slot| Click::QuickMove { slot, right: false }),
+            &[4],
+        );
+        step(
+            lab,
+            "brewing: quick move the ingredient back",
+            Some(Click::QuickMove {
+                slot: 3,
+                right: false,
+            }),
+            &[4],
+        );
+        let potion = find(lab, "potion");
+        step(
+            lab,
+            "brewing: quick move a potion -> bottle",
+            potion.map(|slot| Click::QuickMove { slot, right: false }),
+            &[4],
+        );
+        let bottle = find(lab, "glass_bottle");
+        step(
+            lab,
+            "brewing: quick move glass bottles -> bottles",
+            bottle.map(|slot| Click::QuickMove { slot, right: false }),
+            &[4],
+        );
+        let flint = find(lab, "flint");
+        step(
+            lab,
+            "brewing: quick move flint (stays out)",
+            flint.map(|slot| Click::QuickMove { slot, right: false }),
+            &[4],
+        );
+        for slot in 0..3 {
+            step(
+                lab,
+                "brewing: quick move a bottle back",
+                lab.inv.slot(slot).is_some().then_some(Click::QuickMove {
+                    slot: slot as i16,
+                    right: false,
+                }),
+                &[4],
+            );
+        }
+        step(
+            lab,
+            "brewing: quick move the fuel back",
+            Some(Click::QuickMove {
+                slot: 4,
+                right: false,
+            }),
+            &[4],
         );
     }
     // a screen action that is not a click (rename, trade selection): sent, then compared
@@ -1511,9 +1572,7 @@ fn main() {
         world_border_hit: false,
         sequence: 1,
     });
-    lab.c.send(&sb::ArmAnimation {
-        hand: sb::ArmAnimationHand(0),
-    });
+    swing(&mut lab.c);
     lab.pump(1000);
     match lab.inv.window() {
         Some(w) => println!("opened window {} {:?} \"{}\"", w.id(), w.kind(), w.title()),
