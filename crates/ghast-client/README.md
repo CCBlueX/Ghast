@@ -629,7 +629,7 @@ line per movement step with the input (keys, yaw, pitch, using item) and the inb
 applied before it (teleports — raw packet values with their flags, 26.x with the velocity delta;
 the reply the client sent in `ghast_reply` on 1.8 – 1.16 — our velocity (26.x: exact `motion`),
 abilities, effects, the speed attribute / 26.x attributes), plus ghast's own `state` and packets.
-Replay with `MC=<row> oracle/run.sh replay --in <file>` (row: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2;
+Replay with `MC=<row> oracle/run.sh replay --in <file>` (row: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2, 26.3;
 sub-versions use their row) and compare with `oracle/cache/replay_compare.py`. Not representable
 (`ghast_note` once): block changes after a column was first seen, explosion pushes, gliding and
 entity pushes on 1.12.2, entity collisions and riding on 26.x. 1.12.2 starts at the first tick

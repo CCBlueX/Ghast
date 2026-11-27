@@ -13,11 +13,14 @@
 //! | [`v1_12`] | 1.12.2 (protocol 340; also 1.12.1) | bit-exact against the vanilla oracle |
 //! | [`v1_16_5`] | 1.16.5 (protocol 754; also 1.16.2 – 1.16.4) | bit-exact against the vanilla oracle |
 //! | [`modern`] (`V26_1`) | 26.1 (protocol 775) | bit-exact against the vanilla oracle |
+//! | [`modern`] (`V26_2`) | 26.2 (protocol 776) | bit-exact against the vanilla oracle |
+//! | [`modern`] (`V26_3`) | 26.3 (protocol 777) | bit-exact against the vanilla oracle |
 //!
 //! Code that is generic over versions uses the [`Ruleset`] trait (static dispatch, no runtime
 //! cost).
 //!
-//! [`pick`] is the crosshair target (block, face, hit point, or entity) for 1.16.5 and 26.1.
+//! [`pick`] is the crosshair target (block, face, hit point, or entity) for 1.8.9, 1.12.2,
+//! 1.16.5, 26.1, 26.2 and 26.3.
 //!
 //! ```
 //! # #[cfg(feature = "v1_8")] {

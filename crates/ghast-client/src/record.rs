@@ -1,4 +1,4 @@
-//! Movement recorder (every version: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2 and the rows they
+//! Movement recorder (every version: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2, 26.3 and the rows they
 //! serve): writes a session in the oracle's replay format so vanilla can replay exactly what the
 //! client did (`MC=<version> oracle/run.sh replay --in <file>`).
 //!

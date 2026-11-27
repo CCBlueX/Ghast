@@ -9,7 +9,7 @@
 //! |---|---|---|
 //! | [`V26_1`] | 26.1 (protocol 775) | bit-exact against the vanilla oracle |
 //! | [`V26_2`] | 26.2 (protocol 776) | bit-exact against the vanilla oracle (26.1 + collision restitution) |
-//! | `V26_3` (feature `v26_3`) | 26.3 (protocol 777) | bit-exact against the vanilla oracle for player movement, boats, minecarts and pistons (26.2 + the rule items marked 26.3 on [`Rules`]) |
+//! | [`V26_3`] | 26.3 (protocol 777) | bit-exact against the vanilla oracle for player movement, boats, minecarts and pistons (26.2 + the rule items marked 26.3 on [`Rules`]) |
 //!
 //! Unloaded chunks are handled exactly as the 26.1 client does: gravity stays normal (the client
 //! reports every chunk as present), collision skips unloaded chunks, and the fluid sweep sees no

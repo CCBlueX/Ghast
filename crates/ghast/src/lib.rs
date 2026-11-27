@@ -13,7 +13,7 @@
 //! | `pathfinder` (feature `pathfinder`) | `ghast-pathfinder` | physics-validated A* path planning and following |
 //! | `viewer` (feature `viewer`) | `ghast-viewer` | bot screen: live 3D view in the browser, recordings, replays |
 //!
-//! Supported versions: 1.8.9, 1.12.2 and 1.16.5. See the `afk` and `chat` examples:
+//! Supported versions: 1.8.9, 1.12.2, 1.16.5, 26.1, 26.2 and 26.3. See the `afk` and `chat` examples:
 //!
 //! ```text
 //! cargo run -p ghast --example afk -- --host localhost --port 25565 --username Bot --version 1.8.9
@@ -21,9 +21,11 @@
 //!
 //! ## Features
 //!
-//! Every supported Minecraft version is always compiled in; the version is picked at run time
-//! with [`GameVersion`] (`#[non_exhaustive]`: new versions arrive in patch releases). The
-//! default build has no optional features:
+//! Every supported Minecraft version is a cargo feature (`v1_8`, `v1_12_2`, `v1_16_5`, `v26_1`,
+//! `v26_2`, `v26_3`), all on by default; drop the ones you never connect with to cut compile
+//! time and binary size. The version is picked at run time with [`GameVersion`]
+//! (`#[non_exhaustive]`: new versions arrive in patch releases). Optional features, off by
+//! default:
 //!
 //! - `microsoft`: online-mode servers (Microsoft account login, session-server join; pulls in an
 //!   HTTPS client).

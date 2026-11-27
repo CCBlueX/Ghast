@@ -1,5 +1,5 @@
 //! Drives the pathfinder through the parkour corridor and the maze that
-//! `lab/pathfinder-course.sh` builds on the local 1.8, 1.12, 26.1 or 26.2 lab, then follows an armor stand through
+//! `lab/pathfinder-course.sh` builds on the local 1.8, 1.12, 1.16, 26.1, 26.2 or 26.3 lab, then follows an armor stand through
 //! the maze with `Bot::follow_path`. Server teleports (setbacks) are counted; Grim's flags are
 //! in the server console (`lab/alerts.sh 1.8 --all`).
 //!

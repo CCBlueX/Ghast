@@ -1,8 +1,10 @@
-//! Modern entity tracking: 26.1 (protocol 775) as `v26_1`, 26.2 (protocol 776) as `v26_2`.
+//! Modern entity tracking: 26.1 (protocol 775) as `v26_1`, 26.2 (protocol 776) as `v26_2`,
+//! 26.3 (protocol 777) as `v26_3`.
 //!
-//! Both modules are the same source compiled over their version's protocol and data modules:
+//! The modules are the same source compiled over their version's protocol and data modules:
 //! entity type ids, sizes and the slot codec are that version's; the behaviour below is the
-//! same in both clients (26.2 replays its own golden dump, `tests/golden/26.2/`).
+//! same in all three clients (26.2 and 26.3 replay their own golden dumps,
+//! `tests/golden/26.2/` and `tests/golden/26.3/`).
 //!
 //! The modern client no longer keeps a separate "server position": an entity *is* at
 //! `Entity.position()`, and what a position packet does depends on the type

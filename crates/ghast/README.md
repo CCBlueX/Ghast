@@ -1,6 +1,6 @@
 # ghast
 
-A headless Minecraft Java Edition client / bot library in Rust (1.8.9, 1.12.2 and 1.16.5), built for
+A headless Minecraft Java Edition client / bot library in Rust (1.8.9, 1.12.2, 1.16.5, 26.1, 26.2 and 26.3), built for
 running many light bots: packets nobody needs are dropped before they are decoded, the tick
 loop mirrors vanilla's order exactly, and movement is checked against the real game.
 
@@ -13,7 +13,7 @@ recordings; textures are fetched from Mojang's client jar at run time), `microso
 
 ```sh
 cargo run -p ghast --release --example afk -- --host localhost --port 25565 --username AfkBot --version 1.8.9
-cargo run -p ghast --example chat -- --host localhost --port 25565 --username ChatBot --version 1.16.5
+cargo run -p ghast --example chat -- --host localhost --port 25565 --username ChatBot --version 26.3
 ```
 
 Example options: `--proxy socks5h://user:pass@host:1080`, `--policy except-local|require|prefer|direct`

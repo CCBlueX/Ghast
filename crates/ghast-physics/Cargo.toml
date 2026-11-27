@@ -1,6 +1,6 @@
 [package]
 name = "ghast-physics"
-description = "Vanilla-exact, pure and deterministic player movement for the ghast Minecraft Java Edition client library (1.8.9 first), verified bit for bit against the real game"
+description = "Vanilla-exact, pure and deterministic player movement for the ghast Minecraft Java Edition client library (1.8.9, 1.12.2, 1.16.5, 26.1, 26.2 and 26.3), verified bit for bit against the real game"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
