@@ -1,4 +1,5 @@
-// The shared body of the modern entity tracking replays (`oracle_26_1.rs`, `oracle_26_2.rs`),
+// The shared body of the modern entity tracking replays (`oracle_26_1.rs`, `oracle_26_2.rs`,
+// `oracle_26_3.rs`),
 // included after the version aliases `ver`, `data_v`, `id` and the items `GOLDEN`,
 // `ORDER_RATCHET`, `login`, `world`, `no_collision`.
 
@@ -50,6 +51,16 @@ static ORDER_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsi
 struct Case {
     tracker: Tracker,
     name: String,
+    /// 26.3 dumps: the case's moves carry stepped position paths.
+    stepped: bool,
+    /// `ORACLE_KEEP_GOING`: the first difference (the case is not replayed further).
+    failed: Option<String>,
+}
+
+/// `ORACLE_KEEP_GOING=1`: a difference ends only its case; the replay lists every failing case
+/// (with its first difference) and fails at the end.
+fn keep_going() -> bool {
+    std::env::var_os("ORACLE_KEEP_GOING").is_some()
 }
 
 fn check(t: &Tracker, tick: &Value, label: &str) -> usize {
@@ -202,6 +213,7 @@ fn replay(path: &PathBuf) -> (usize, usize, usize) {
         .unwrap();
     let (mut ticks, mut fields, mut packets) = (0, 0, 0);
     let mut cases: Vec<Case> = Vec::new();
+    let mut failures: Vec<(String, bool, String)> = Vec::new();
     let w = world();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let v: Value = serde_json::from_str(line).unwrap();
@@ -212,7 +224,12 @@ fn replay(path: &PathBuf) -> (usize, usize, usize) {
                     i64::from(ver::SCALE_ATTRIBUTE)
                 );
                 let player = v["player_id"].as_i64().unwrap() as i32;
-                cases.clear();
+                let stepped = v.get("stepped").and_then(Value::as_bool) == Some(true);
+                for c in cases.drain(..) {
+                    if let Some(f) = c.failed {
+                        failures.push((c.name, c.stepped, f));
+                    }
+                }
                 for (name, config) in [
                     ("metadata on", Config::default()),
                     (
@@ -238,27 +255,73 @@ fn replay(path: &PathBuf) -> (usize, usize, usize) {
                     cases.push(Case {
                         tracker: t,
                         name: format!("case {} ({name})", v["case"]),
+                        stepped,
+                        failed: None,
                     });
                 }
             }
             "tick" => {
                 ticks += 1;
                 for c in &mut cases {
-                    for p in v["packets"].as_array().unwrap() {
-                        let pid = packet_id(p[0].as_str().unwrap());
-                        let body = Bytes::from(hex(p[1].as_str().unwrap()));
-                        c.tracker.apply_body(pid, &body).unwrap_or_else(|e| {
-                            panic!("{} tick {}: {} {e:?}", c.name, v["tick"], p[0])
-                        });
-                        packets += 1;
+                    if c.failed.is_some() {
+                        continue;
                     }
-                    let label = format!("{} tick {}", c.name, v["tick"]);
-                    fields += check(&c.tracker, &v, &label);
-                    c.tracker.tick_with(no_collision(&w));
+                    let mut run = || {
+                        let mut n = 0;
+                        for p in v["packets"].as_array().unwrap() {
+                            let pid = packet_id(p[0].as_str().unwrap());
+                            let body = Bytes::from(hex(p[1].as_str().unwrap()));
+                            c.tracker.apply_body(pid, &body).unwrap_or_else(|e| {
+                                panic!("{} tick {}: {} {e:?}", c.name, v["tick"], p[0])
+                            });
+                            n += 1;
+                        }
+                        let label = format!("{} tick {}", c.name, v["tick"]);
+                        let f = check(&c.tracker, &v, &label);
+                        c.tracker.tick_with(no_collision(&w));
+                        (n, f)
+                    };
+                    if keep_going() {
+                        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
+                            Ok((n, f)) => {
+                                packets += n;
+                                fields += f;
+                            }
+                            Err(e) => {
+                                let msg = e
+                                    .downcast_ref::<String>()
+                                    .cloned()
+                                    .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                                    .unwrap_or_default();
+                                c.failed = Some(msg);
+                            }
+                        }
+                    } else {
+                        let (n, f) = run();
+                        packets += n;
+                        fields += f;
+                    }
                 }
             }
             other => panic!("unknown line {other}"),
         }
+    }
+    for c in cases {
+        if let Some(f) = c.failed {
+            failures.push((c.name, c.stepped, f));
+        }
+    }
+    if !failures.is_empty() {
+        let stepped = failures.iter().filter(|f| f.1).count();
+        for (name, _, f) in &failures {
+            let first = f.lines().take(3).collect::<Vec<_>>().join(" | ");
+            eprintln!("FAIL {name}: {first}");
+        }
+        panic!(
+            "{} case runs differ ({} linear, {stepped} stepped)",
+            failures.len(),
+            failures.len() - stepped
+        );
     }
     (ticks, packets, fields)
 }
@@ -266,10 +329,7 @@ fn replay(path: &PathBuf) -> (usize, usize, usize) {
 #[test]
 fn entity_tracking_matches_the_real_client() {
     let path = std::env::var_os("ORACLE_TRACKING").map_or_else(
-        || {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join(GOLDEN)
-        },
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(GOLDEN),
         PathBuf::from,
     );
     if !path.exists() {

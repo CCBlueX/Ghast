@@ -1,5 +1,5 @@
 //! Entity tracking for the ghast Minecraft Java Edition client library (1.8.9, 1.12.2, 1.16.5
-//! 26.1 and 26.2).
+//! 26.1, 26.2 and 26.3).
 //!
 //! [`v1_8::Tracker`] / [`v1_12::Tracker`] / [`v1_16_5::Tracker`] / `v26_1::Tracker` take raw
 //! clientbound play packets
@@ -32,7 +32,8 @@
         feature = "v1_12",
         feature = "v1_16_5",
         feature = "v26_1",
-        feature = "v26_2"
+        feature = "v26_2",
+        feature = "v26_3"
     )),
     allow(dead_code)
 )]
@@ -43,7 +44,8 @@
         feature = "v1_12",
         feature = "v1_16_5",
         feature = "v26_1",
-        feature = "v26_2"
+        feature = "v26_2",
+        feature = "v26_3"
     )),
     allow(unused_imports, unused_variables)
 )]
@@ -55,7 +57,7 @@ mod drawn;
 mod entity;
 #[cfg(any(feature = "v1_8", feature = "v1_12", feature = "v1_16_5"))]
 mod hanging;
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
 mod modern_state;
 mod store;
 #[cfg(feature = "v1_12")]
@@ -78,6 +80,8 @@ mod modern_775 {
     pub(crate) const ERA: crate::entity::Era = crate::entity::Era::V26;
     /// Registry id of `minecraft:scale` in 26.1.
     pub(crate) const SCALE_ATTRIBUTE_ID: i32 = 25;
+    /// 26.3's movement model (see `modern_777`): off.
+    pub(crate) const PATHS: bool = false;
 
     /// A slot with 26.1's component codec.
     #[inline]
@@ -107,6 +111,8 @@ mod modern_776 {
     pub(crate) const ERA: crate::entity::Era = crate::entity::Era::V26_2;
     /// Registry id of `minecraft:scale` in 26.2 (`minecraft:attribute` gained entries before it).
     pub(crate) const SCALE_ATTRIBUTE_ID: i32 = 30;
+    /// 26.3's movement model (see `modern_777`): off.
+    pub(crate) const PATHS: bool = false;
 
     /// A slot with 26.2's component codec.
     #[inline]
@@ -123,6 +129,42 @@ mod modern_776 {
 #[cfg(feature = "v26_2")]
 #[doc(inline)]
 pub use modern_776::tracker as v26_2;
+
+/// The same tracker source for protocol 777 (26.3), with 26.3's movement model switched on
+/// ([`PATHS`](modern_777::PATHS)): relative moves and position syncs carry position paths,
+/// living entities interpolate along a queue of steps (`SteppedInterpolationHandler`), and the
+/// interpolation handlers compare rotations with `==`. Entity data gains the `dye_color`
+/// serializer (id 43).
+#[cfg(feature = "v26_3")]
+#[path = "."]
+mod modern_777 {
+    pub(crate) use ghast_data::v26_3 as data;
+    use ghast_protocol::types::slot::v775::ItemStack;
+    pub(crate) use ghast_protocol::v26_3 as proto;
+
+    /// The entity era this instance stamps.
+    pub(crate) const ERA: crate::entity::Era = crate::entity::Era::V26_3;
+    /// Registry id of `minecraft:scale` in 26.3.
+    pub(crate) const SCALE_ATTRIBUTE_ID: i32 = 30;
+    /// 26.3's movement model: `VecDelta` / `PositionPath` packets, `SteppedInterpolationHandler`
+    /// for living entities, `LinearInterpolationHandler` for the rest, `dye_color` metadata.
+    pub(crate) const PATHS: bool = true;
+
+    /// A slot with 26.3's component codec.
+    #[inline]
+    pub(crate) fn read_stack(
+        r: &mut ghast_protocol::Reader<'_>,
+    ) -> crate::common::R<Option<ItemStack>> {
+        ItemStack::read_777(r)
+    }
+
+    #[allow(clippy::duplicate_mod)]
+    #[path = "v26_1.rs"]
+    pub mod tracker;
+}
+#[cfg(feature = "v26_3")]
+#[doc(inline)]
+pub use modern_777::tracker as v26_3;
 
 pub use entity::{
     EQUIPMENT_SLOTS, Effect, Entity, EntityClass, EntityType, Item, MetaValue, Metadata,

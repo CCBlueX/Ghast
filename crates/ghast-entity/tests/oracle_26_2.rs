@@ -22,7 +22,7 @@ use serde_json::Value;
 /// The golden dump replayed by default.
 const GOLDEN: &str = "../../tests/golden/26.2/entity_tracking.jsonl.gz";
 /// Known tick-order misses (passengers are not placed on their vehicles).
-const ORDER_RATCHET: usize = 150;
+const ORDER_RATCHET: usize = 68;
 
 fn login(player: i32) -> W {
     W::new()

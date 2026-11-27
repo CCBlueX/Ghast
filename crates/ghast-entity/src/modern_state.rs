@@ -23,6 +23,8 @@ pub(crate) mod st {
     /// Living, without the metadata store: the last health the server sent is not above 0
     /// (`isAlive` is false; with the store, `alive` reads the health there).
     pub const DEAD: u8 = 64;
+    /// 26.3: the entity had its first client tick (`Entity.firstTick` is false).
+    pub const TICKED: u8 = 128;
 }
 
 /// The modern client state of an entity (`InterpolationHandler`, `VecDeltaCodec`, size keys),
@@ -143,4 +145,31 @@ impl std::ops::DerefMut for Ext {
     fn deref_mut(&mut self) -> &mut State {
         self.0.get_or_insert_with(|| Box::new(State::EMPTY))
     }
+}
+
+/// One queued step of a 26.3 `SteppedInterpolationHandler`: where the entity is after
+/// `ticks` more ticks, and its rotation there `(yRot, xRot)`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Step {
+    pub(crate) pos: [f64; 3],
+    pub(crate) rot: [f32; 2],
+    pub(crate) ticks: i32,
+}
+
+/// The 26.3 stepped interpolation of a living entity (`SteppedInterpolationHandler`'s queue,
+/// last reached step and pacing), kept by the tracker per entity id beside the entities so the
+/// boxed [`State`] does not grow for the other versions. The end of the path and the last
+/// interpolated pose stay in [`State::target`] / [`State::prev`]. An entry lives from the
+/// interpolation's start until the first entity tick that finds the queue empty (vanilla's
+/// `cancel`); an entry with an empty queue still carries the pacing a new path continues.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Stepped {
+    pub(crate) queue: std::collections::VecDeque<Step>,
+    /// `lastStepPosRot`.
+    pub(crate) last: [f64; 3],
+    pub(crate) last_rot: [f32; 2],
+    /// `currentStepTicks`, `remainingTicks`, `interpolationSpeed`.
+    pub(crate) current: f32,
+    pub(crate) remaining: f32,
+    pub(crate) speed: f32,
 }

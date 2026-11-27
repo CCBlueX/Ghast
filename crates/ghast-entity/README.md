@@ -1,7 +1,7 @@
 # ghast-entity
 
 Entity tracking for the ghast Minecraft Java Edition client library, 1.8.9 (protocol 47),
-1.12.2 (protocol 340), 1.16.5 (protocol 754), 26.1 – 26.1.2 (protocol 775) and 26.2 (protocol 776). It keeps what the vanilla client knows about every entity the server
+1.12.2 (protocol 340), 1.16.5 (protocol 754), 26.1 – 26.1.2 (protocol 775), 26.2 (protocol 776) and 26.3 (protocol 777). It keeps what the vanilla client knows about every entity the server
 announced, parsed by hand straight from the packet bodies.
 
 ```rust
@@ -18,8 +18,9 @@ for e in entities.within([0.5, 64.0, 0.5], 6.0) {
 
 ## API
 
-- `v1_8::Tracker`, `v1_12::Tracker`, `v1_16_5::Tracker`, `v26_1::Tracker`, `v26_2::Tracker`
-  (`v26_2` is the `v26_1` source compiled over the 26.2 protocol and data modules: same API):
+- `v1_8::Tracker`, `v1_12::Tracker`, `v1_16_5::Tracker`, `v26_1::Tracker`, `v26_2::Tracker`,
+  `v26_3::Tracker` (`v26_2` / `v26_3` are the `v26_1` source compiled over the 26.2 / 26.3
+  protocol and data modules: same API):
   - setup and packets: `new(Config)`, `apply(&RawPacket)` / `apply_body(id, &Bytes)` returning
     `Result<Applied, DecodeError>`;
   - packet filter: `wants(id)`, `packet_ids()`;
@@ -146,6 +147,12 @@ body yaw, box, on-ground, pickable, ticking, riding links, item counts, tab list
 ticks) with metadata tracking on and off at 0 diffs; a 500 x 100-tick run
 (`ORACLE_TRACKING=oracle/cache/26.1/tracking/...`): 0 diffs over 8.66 M compared fields.
 `tests/v26_1.rs` runs the vanilla 26.1.2 capture (39 spawns) through the tracker.
+
+26.3 (2026-11-27): `tests/oracle_26_3.rs` replays `tests/golden/26.3/entity_tracking.jsonl.gz`
+(incl. stepped move paths; 2,880 ticks, 11,954 packets) at 0 diffs. What 26.3 changed: relative
+moves and position syncs carry stepped position paths, and living entities interpolate in steps.
+`tests/v26_3.rs` holds the known-answer tests for the 26.3 deltas and runs the vanilla 26.3
+capture through the tracker.
 
 Not modelled on 26.1: client-side physics of non-interpolated entities between packets (items,
 projectiles and experience orbs move on their own), passenger positions (placed on the vehicle

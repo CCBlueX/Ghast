@@ -121,7 +121,7 @@ pub mod meta {
     pub const ITEM: u8 = 8;
 }
 
-/// The bot's entity view on a modern (26.1 / 26.2) connection. Dereferences to the shared [`Entities`].
+/// The bot's entity view on a modern (26.1 – 26.3) connection. Dereferences to the shared [`Entities`].
 #[derive(Clone, Debug)]
 pub struct Tracker {
     store: Entities,
@@ -264,9 +264,53 @@ fn snap_to(e: &mut Entity, p: [f64; 3], y: f32, x: f32) {
     set_xrot(e, x);
 }
 
-/// `Entity.moveOrInterpolateTo(position?, yRot?, xRot?)`.
+/// One step of a 26.3 position path: an absolute position and the ticks to reach it.
+type PathStep = ([f64; 3], i32);
+
+/// The 26.3 stepped interpolations, by entity id (see [`crate::modern_state::Stepped`]).
+type SteppedTable = Fast<i32, crate::modern_state::Stepped>;
+
+/// Rotation equality of the interpolation handler's "same target" test: `Objects.equals` on
+/// boxed floats before 26.3, `PositionAndRotation.is` (`==`) since.
 #[inline]
-fn move_or_interpolate(e: &mut Entity, p: Option<[f64; 3]>, y: Option<f32>, x: Option<f32>) {
+fn same_rot(a: f32, b: f32) -> bool {
+    if super::PATHS { a == b } else { same_f32(a, b) }
+}
+
+/// `Mth.rotLerp(float, float, float)`.
+#[inline]
+fn rot_lerp_f32(a: f32, from: f32, to: f32) -> f32 {
+    from + a * wrap_f32(to - from)
+}
+
+/// `Math.max(float, float)` (NaN wins).
+#[inline]
+fn jmax_f32(a: f32, b: f32) -> f32 {
+    if a.is_nan() || a > b { a } else { b }
+}
+
+/// `true` when entity type `td` interpolates with 26.3's `SteppedInterpolationHandler`
+/// (living entities with an interpolation handler).
+#[inline]
+fn stepped_type(td: Option<&EntityTypeData>) -> bool {
+    super::PATHS && td.is_some_and(|t| t.is_living() && t.interpolation.is_some_and(|n| n > 0))
+}
+
+/// `Entity.moveOrInterpolateTo(position?, yRot?, xRot?)`. `path`: the steps of a 26.3 stepped
+/// position path ending at `p` (empty: a linear one).
+#[inline]
+fn move_or_interpolate(
+    e: &mut Entity,
+    table: &mut SteppedTable,
+    p: Option<[f64; 3]>,
+    path: &[PathStep],
+    y: Option<f32>,
+    x: Option<f32>,
+) {
+    if stepped_type(e.m.td) {
+        return stepped_interpolate_to(e, table, p, path, y, x);
+    }
+    let _ = (table, path);
     // One borrow of the boxed state for the whole update.
     let m = &mut *e.m;
     match m.td.and_then(|t| t.interpolation) {
@@ -280,8 +324,8 @@ fn move_or_interpolate(e: &mut Entity, p: Option<[f64; 3]>, y: Option<f32>, x: O
                 m.set_flag(st::HAS_PREV, false);
                 snap_to(e, p, y, x);
             } else if !active
-                || !same_f32(m.target_rot[0], y)
-                || !same_f32(m.target_rot[1], x)
+                || !same_rot(m.target_rot[0], y)
+                || !same_rot(m.target_rot[1], x)
                 || !(0..3).all(|i| same_f64(m.target[i], p[i]))
             {
                 m.steps = n;
@@ -304,6 +348,181 @@ fn move_or_interpolate(e: &mut Entity, p: Option<[f64; 3]>, y: Option<f32>, x: O
             }
         }
     }
+}
+
+/// 26.3 `AbstractInterpolationHandler.interpolateTo` with `SteppedInterpolationHandler`'s
+/// `startInterpolating`: the path's steps join the entity's queue, each with the ticks it takes
+/// (a linear path or an unchanged end: one step of the type's update interval); a turn is spread
+/// over a stepped path by its tick counts. Out of line: only 26.3 living entities get here.
+#[inline(never)]
+fn stepped_interpolate_to(
+    e: &mut Entity,
+    table: &mut SteppedTable,
+    p: Option<[f64; 3]>,
+    path: &[PathStep],
+    y: Option<f32>,
+    x: Option<f32>,
+) {
+    let n = e.m.td.and_then(|t| t.interpolation).unwrap_or(0);
+    let m = &mut *e.m;
+    let active = m.steps > 0;
+    let end = p.unwrap_or(if active { m.target } else { e.pos });
+    let y = y.unwrap_or(if active { m.target_rot[0] } else { e.yaw });
+    let x = x.unwrap_or(if active { m.target_rot[1] } else { e.pitch });
+    if active
+        && same_rot(m.target_rot[0], y)
+        && same_rot(m.target_rot[1], x)
+        && (0..3).all(|i| same_f64(m.target[i], end[i]))
+    {
+        return;
+    }
+    let q = table
+        .entry(e.id)
+        .or_insert_with(|| crate::modern_state::Stepped {
+            speed: 1.0,
+            ..Default::default()
+        });
+    if !active {
+        // setStartingPoint.
+        q.last = e.pos;
+        q.last_rot = [e.yaw, e.pitch];
+        q.current = 1.0;
+    }
+    let mut add = |pos: [f64; 3], rot: [f32; 2], ticks: i32| {
+        q.queue
+            .push_back(crate::modern_state::Step { pos, rot, ticks });
+        q.remaining += ticks as f32;
+    };
+    let same_end = (0..3).all(|i| same_f64(m.target[i], end[i]));
+    if same_end || path.is_empty() {
+        add(end, [y, x], i32::from(n));
+    } else if m.target_rot[0] == y && m.target_rot[1] == x {
+        for &(pos, ticks) in path {
+            add(pos, [y, x], ticks);
+        }
+    } else {
+        let total = path.iter().fold(0i32, |t, s| t.wrapping_add(s.1));
+        let mut offset = 0i32;
+        let from = m.target_rot;
+        for &(pos, ticks) in path {
+            offset = offset.wrapping_add(ticks);
+            let a = offset as f32 / total as f32;
+            let ry = rot_lerp_f32(a, from[0], y);
+            let rx = from[1] + a * (x - from[1]);
+            add(pos, [ry, rx], ticks);
+        }
+    }
+    m.target = end;
+    m.target_rot = [y, x];
+    m.steps = 1;
+    // setLastPositionAndRotation.
+    m.prev = e.pos;
+    m.prev_rot = [e.pitch, e.yaw];
+    m.set_flag(st::HAS_PREV, true);
+}
+
+/// One 26.3 `SteppedInterpolationHandler` tick (`AbstractInterpolationHandler.interpolate`):
+/// an entity with an empty queue drops its entry (`cancel`); otherwise the queue follows moves
+/// made since the last step, the entity moves along the current step, and the pace adapts to
+/// the ticks still queued.
+#[inline(never)]
+fn stepped_tick(
+    e: &mut Entity,
+    table: &mut SteppedTable,
+    no_collision: &mut impl FnMut(&Entity, [f64; 6]) -> bool,
+) {
+    let Some(q) = table.get_mut(&e.id) else {
+        return;
+    };
+    if q.queue.is_empty() {
+        table.remove(&e.id);
+        e.m.steps = 0;
+        return;
+    }
+    let n = e.m.td.and_then(|t| t.interpolation).unwrap_or(1);
+    // adjustInterpolationTargetFromDeltas.
+    let d = [
+        e.pos[0] - e.m.prev[0],
+        e.pos[1] - e.m.prev[1],
+        e.pos[2] - e.m.prev[2],
+    ];
+    if d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > f64::from(1.0e-5_f32) {
+        let t = e.m.target;
+        let moved = [t[0] + d[0], t[1] + d[1], t[2] + d[2]];
+        let bb = dimensions(e).map(|dm| {
+            let b = dm.bounding_box(moved[0], moved[1], moved[2]);
+            [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z]
+        });
+        if bb.is_none_or(|bb| no_collision(&*e, bb)) {
+            let add = |p: &mut [f64; 3]| {
+                for i in 0..3 {
+                    p[i] += d[i];
+                }
+            };
+            add(&mut e.m.target);
+            for s in &mut q.queue {
+                add(&mut s.pos);
+            }
+            add(&mut q.last);
+        }
+    }
+    let dy = e.yaw - e.m.prev_rot[1];
+    let dx = e.pitch - e.m.prev_rot[0];
+    let turn = |r: &mut [f32; 2]| {
+        r[0] += dy;
+        r[1] += dx;
+    };
+    turn(&mut e.m.target_rot);
+    for s in &mut q.queue {
+        turn(&mut s.rot);
+    }
+    turn(&mut q.last_rot);
+    // doInterpolate: getNewPositionAndRotation.
+    let (pos, rot) = loop {
+        let Some(s) = q.queue.front().copied() else {
+            break (e.m.target, e.m.target_rot);
+        };
+        let offset = s.ticks as f32;
+        if q.current < offset {
+            let a = q.current / offset;
+            let lerp = |from: f64, to: f64| from + f64::from(a) * (to - from);
+            break (
+                [
+                    lerp(q.last[0], s.pos[0]),
+                    lerp(q.last[1], s.pos[1]),
+                    lerp(q.last[2], s.pos[2]),
+                ],
+                [
+                    rot_lerp_f32(a, q.last_rot[0], s.rot[0]),
+                    q.last_rot[1] + a * (s.rot[1] - q.last_rot[1]),
+                ],
+            );
+        }
+        q.current -= offset;
+        q.last = s.pos;
+        q.last_rot = s.rot;
+        q.queue.pop_front();
+    };
+    e.pos = pos;
+    set_yrot(e, rot[0] % 360.0);
+    set_xrot(e, rot[1] % 360.0);
+    // advance(getRelativeTickSpeed() = 1 at 20 ticks per second).
+    let steps = f32::from(n);
+    let target_speed = jmax_f32(q.remaining / steps, 1.0);
+    q.speed += (1.0 / steps) * (target_speed - q.speed);
+    let mut ticks = 1.0_f32;
+    if ticks * q.speed < q.remaining {
+        ticks *= q.speed;
+    } else {
+        ticks = q.remaining;
+        q.speed = 1.0;
+    }
+    q.current += ticks;
+    q.remaining -= ticks;
+    e.m.steps = u8::from(!q.queue.is_empty());
+    e.m.prev = e.pos;
+    e.m.prev_rot = [e.pitch, e.yaw];
+    e.m.set_flag(st::HAS_PREV, true);
 }
 
 /// `true` when the bot (`me`) steers `e` (a boat whose first passenger is the bot).
@@ -439,6 +658,11 @@ impl Tracker {
     /// The chunk that decides an entity's tick list membership: a passenger sits where its root
     /// vehicle puts it (`positionRider`; the tracker keeps a passenger's own last packet position).
     fn member_chunk(&self, e: &Entity) -> u64 {
+        // `ClientLevel.tickPassenger` only positions passengers that tick already: one that does
+        // not stays in its own section.
+        if e.vehicle().is_some() && !self.order.contains_key(&e.id) {
+            return chunk_of(e.pos);
+        }
         let mut root = e;
         for _ in 0..16 {
             match root.vehicle().and_then(|v| self.store.map.get(&v)) {
@@ -666,7 +890,19 @@ impl Tracker {
     /// along, but only if `no_collision(entity, box)` says the entity's box at the moved target
     /// (`[min_x, min_y, min_z, max_x, max_y, max_z]`) is free (`Level.noCollision`: blocks,
     /// collidable entities, world border).
-    pub fn tick_with(&mut self, mut no_collision: impl FnMut(&Entity, [f64; 6]) -> bool) {
+    pub fn tick_with(&mut self, no_collision: impl FnMut(&Entity, [f64; 6]) -> bool) {
+        self.tick_in(no_collision, |_| None);
+    }
+
+    /// [`Tracker::tick_with`] with the world's beds (`sleep_height` as in
+    /// [`Tracker::apply_body_in`]): since 26.3 a living entity's first tick wakes it up
+    /// (`LivingEntity.stopSleeping`: standing pose, no sleeping position) when its sleeping
+    /// position has no bed. Before 26.3 `sleep_height` is not called.
+    pub fn tick_in(
+        &mut self,
+        mut no_collision: impl FnMut(&Entity, [f64; 6]) -> bool,
+        mut sleep_height: impl FnMut([i32; 3]) -> Option<f64>,
+    ) {
         // The full membership re-check, only when packets were applied since the last one.
         if std::mem::take(&mut self.order_dirty) {
             self.refresh_order();
@@ -720,7 +956,8 @@ impl Tracker {
             }
             let c = !carrying.is_empty() && carrying.contains(&e.id);
             let before = chunk_of(e.pos);
-            tick_entity(e, c, &mut no_collision);
+            let side = (&mut self.store.stepped, &mut self.store.sleeping);
+            tick_entity(e, side, &mut sleep_height, c, &mut no_collision);
             if chunk_of(e.pos) != before {
                 moved.push(e.id);
                 moved_vehicle |= !e.passengers().is_empty();
@@ -750,7 +987,8 @@ impl Tracker {
             && !e.m.flag(st::SETTLED)
             && (e.is_player() || self.chunks.contains_key(&chunk_of(e.pos)))
         {
-            tick_entity(e, false, &mut no_collision);
+            let side = (&mut self.store.stepped, &mut self.store.sleeping);
+            tick_entity(e, side, &mut |_| None, false, &mut no_collision);
         }
         if !self.early.contains(&id) {
             self.early.push(id);
@@ -789,6 +1027,25 @@ impl Tracker {
     /// # Errors
     /// See [`Tracker::apply`].
     pub fn apply_body(&mut self, packet_id: i32, body: &Bytes) -> Result<Applied, DecodeError> {
+        self.apply_body_in(packet_id, body, &mut |_| None)
+    }
+
+    /// [`Tracker::apply_body`] with the world's beds: `sleep_height(bed)` is the sleep height of
+    /// the bed block at `bed` (`AbstractBedBlock.getSleepHeight`: the top of its shape, 0.5625 for
+    /// a bed), `None` when there is no bed there. Since 26.3 a sleeping position moves a living
+    /// entity onto the bed (`y + height + 0.125`) only when a bed is there, and its first tick
+    /// wakes it up when none is (see [`Tracker::tick_in`]); [`Tracker::apply_body`] assumes no
+    /// beds. Before 26.3 the client puts the entity at `y + 0.6875` without looking, and
+    /// `sleep_height` is not called.
+    ///
+    /// # Errors
+    /// See [`Tracker::apply`].
+    pub fn apply_body_in(
+        &mut self,
+        packet_id: i32,
+        body: &Bytes,
+        sleep_height: &mut dyn FnMut([i32; 3]) -> Option<f64>,
+    ) -> Result<Applied, DecodeError> {
         if !self.wants(packet_id) {
             return Ok(Applied::NotEntityPacket);
         }
@@ -806,7 +1063,7 @@ impl Tracker {
         )
         .then(|| Reader::new(body).read_varint().ok())
         .flatten();
-        let out = self.apply_inner(packet_id, body);
+        let out = self.apply_inner(packet_id, body, sleep_height);
         self.order_dirty = true;
         if let Some(eid) = mover {
             self.refresh_one(eid);
@@ -830,7 +1087,12 @@ impl Tracker {
         }
     }
 
-    fn apply_inner(&mut self, packet_id: i32, body: &Bytes) -> Result<Applied, DecodeError> {
+    fn apply_inner(
+        &mut self,
+        packet_id: i32,
+        body: &Bytes,
+        sleep_height: &mut dyn FnMut([i32; 3]) -> Option<f64>,
+    ) -> Result<Applied, DecodeError> {
         let r = &mut Reader::new(body);
         let ticking = (&self.chunks, &self.ghosts);
         let s = &mut self.store;
@@ -912,7 +1174,12 @@ impl Tracker {
                 let now = self.store.map.get(&eid).map(|e| e.uuid);
                 match slot {
                     TickSlot::Ghost(id) => {
-                        // A refused spawn: its id's slot (kept if already a member).
+                        // A refused spawn: its id's slot (kept if already a member). An entity
+                        // it replaced left the tick list first (`ClientLevel.removeEntity`), so
+                        // the ghost then enters at the end.
+                        if old.is_some() {
+                            self.order.remove(&id);
+                        }
                         self.ghosts.insert(id, ());
                         self.start_ticking(id);
                     }
@@ -988,7 +1255,7 @@ impl Tracker {
                     }
                 }
             }
-            id::ENTITY_METADATA => metadata(s, r)?,
+            id::ENTITY_METADATA => metadata(s, r, sleep_height)?,
             id::ENTITY_UPDATE_ATTRIBUTES => attributes(s, r)?,
             id::ENTITY_EQUIPMENT => {
                 let eid = r.read_varint()?;
@@ -1181,12 +1448,28 @@ fn rotate_if_necessary(base: f32, target: f32, max: f32) -> f32 {
 /// body / head turn (`tickHeadTurn`: `BodyRotationControl.clientTick`).
 fn tick_entity(
     e: &mut Entity,
+    (table, sleeping): (&mut SteppedTable, &mut Fast<i32, [i32; 3]>),
+    sleep_height: &mut dyn FnMut([i32; 3]) -> Option<f64>,
     carrying_mob: bool,
     no_collision: &mut impl FnMut(&Entity, [f64; 6]) -> bool,
 ) {
     let old = e.pos;
-    if e.m.steps > 0 {
+    // 26.3 living entities: an entry outlives its queue by one tick (vanilla's `cancel`).
+    let queued = super::PATHS && !table.is_empty() && table.contains_key(&e.id);
+    if queued {
+        stepped_tick(e, table, no_collision);
+    } else if e.m.steps > 0 {
         step(e, no_collision);
+    }
+    if super::PATHS && !e.m.flag(st::TICKED) {
+        e.m.set_flag(st::TICKED, true);
+        if !sleeping.is_empty()
+            && let Some(bed) = sleeping.remove(&e.id)
+            && e.m.flag(st::SLEEPING)
+            && sleep_height(bed).is_none()
+        {
+            wake_up(e);
+        }
     }
     if e.m.head_steps > 0 {
         let a = 1.0 / f64::from(e.m.head_steps);
@@ -1198,8 +1481,10 @@ fn tick_entity(
         e.m.set_flag(st::SETTLED, true);
         return;
     };
-    let mut settled =
-        e.m.steps == 0 && e.m.head_steps == 0 && !(t.id == data::ITEM && e.m.item_count <= 0);
+    let mut settled = e.m.steps == 0
+        && e.m.head_steps == 0
+        && !(t.id == data::ITEM && e.m.item_count <= 0)
+        && !(queued && table.contains_key(&e.id));
     if t.flags & (type_flags::MOB | type_flags::DEFAULT_BODY)
         == (type_flags::MOB | type_flags::DEFAULT_BODY)
     {
@@ -1255,6 +1540,20 @@ fn tick_entity(
     e.m.set_flag(st::SETTLED, settled);
 }
 
+/// 26.3 `LivingEntity.stopSleeping` without a bed (the first tick of an entity whose sleeping
+/// position has no bed block): standing pose, no sleeping position.
+#[inline(never)]
+fn wake_up(e: &mut Entity) {
+    e.m.set_flag(st::SLEEPING, false);
+    e.m.pose = 0;
+    if !e.meta.is_empty() {
+        e.meta.set(meta::POSE, MetaValue::Pose(0));
+        e.meta.set(meta::SLEEPING_POS, MetaValue::OptBlockPos(None));
+    }
+    let d = compute_dims(e);
+    e.m.set_dims(d);
+}
+
 /// The tab-list part of `Player.tick` for a remote player: the entity caches its tab-list
 /// object on first use; spectators and passengers are never on the ground. Out of line: the
 /// tick loop over all entities only pays the player check.
@@ -1294,9 +1593,14 @@ fn step(e: &mut Entity, no_collision: &mut impl FnMut(&Entity, [f64; 6]) -> bool
         ];
         let t = e.m.target;
         let moved = [t[0] + d[0], t[1] + d[1], t[2] + d[2]];
-        // Adding +0.0 changes nothing (but -0.0): skip the collision test then.
-        let noop = (0..3).all(|i| moved[i].to_bits() == t[i].to_bits());
-        if !noop {
+        // Before 26.3 any delta moves the target; adding +0.0 changes nothing (but -0.0): skip
+        // the collision test then. 26.3 ignores deltas with `lengthSqr() <= 1.0E-5F`.
+        let skip = if super::PATHS {
+            d[0] * d[0] + d[1] * d[1] + d[2] * d[2] <= f64::from(1.0e-5_f32)
+        } else {
+            (0..3).all(|i| moved[i].to_bits() == t[i].to_bits())
+        };
+        if !skip {
             let bb = dimensions(e).map(|dm| {
                 let b = dm.bounding_box(moved[0], moved[1], moved[2]);
                 [b.min_x, b.min_y, b.min_z, b.max_x, b.max_y, b.max_z]
@@ -1420,21 +1724,80 @@ fn spawn(s: &mut Entities, r: &mut Reader<'_>, chunks: &Fast<u64, ()>) -> R<(App
     ))
 }
 
+/// 26.3 `VecDelta.read` after the packed properties VarInt: three shorts (`steps == 0`) or
+/// `steps` chained deltas, each a VarInt tick count and three shorts relative to the previous
+/// step (the first to `base`). Returns the end position; the steps land in `path` only when
+/// `keep` (a stepped interpolation needs them).
+fn read_vec_delta(
+    r: &mut Reader<'_>,
+    steps: u32,
+    base: [f64; 3],
+    keep: bool,
+    path: &mut Vec<PathStep>,
+) -> R<[f64; 3]> {
+    if steps == 0 {
+        return Ok(decode_delta(
+            base,
+            [r.read_i16()?, r.read_i16()?, r.read_i16()?],
+        ));
+    }
+    if steps as usize > r.remaining() / 7 {
+        return Err(DecodeError::Invalid("entity move: more steps than bytes"));
+    }
+    let mut p = base;
+    for _ in 0..steps {
+        let ticks = r.read_varint()?;
+        p = decode_delta(p, [r.read_i16()?, r.read_i16()?, r.read_i16()?]);
+        if keep {
+            path.push((p, ticks));
+        }
+    }
+    Ok(p)
+}
+
 #[inline]
 fn relative(s: &mut Entities, r: &mut Reader<'_>, pos: bool, look: bool) -> R<bool> {
     let eid = r.read_varint()?;
-    let d = if pos {
-        [r.read_i16()?, r.read_i16()?, r.read_i16()?]
+    // 26.3: a packed `on_ground | steps << 1` VarInt leads a position change, a look-only
+    // packet has its on-ground flag first.
+    let props = if super::PATHS && pos {
+        Some(r.read_varint()? as u32)
     } else {
-        [0; 3]
+        None
+    };
+    let early_ground = if super::PATHS && !pos {
+        Some(r.read_bool()?)
+    } else {
+        None
+    };
+    let mut path: Vec<PathStep> = Vec::new();
+    // Before 26.3 (and for a linear 26.3 delta): the three shorts.
+    let (d, stepped) = match props {
+        Some(p) if p >> 1 != 0 => ([0; 3], Some(p >> 1)),
+        _ if pos => ([r.read_i16()?, r.read_i16()?, r.read_i16()?], None),
+        _ => ([0; 3], None),
+    };
+    let me = s.self_id;
+    let end = match stepped {
+        Some(n) => {
+            let target = s.map.get(&eid).filter(|_| Some(eid) != me);
+            let (b, keep) = target.map_or(([0.0; 3], false), |e| {
+                (base(e), stepped_type(e.m.td) && !controlled(me, e))
+            });
+            Some(read_vec_delta(r, n, b, keep, &mut path)?)
+        }
+        None => None,
     };
     let rot = if look {
         Some((angle(r.read_i8()?), angle(r.read_i8()?)))
     } else {
         None
     };
-    let on_ground = r.read_bool()?;
-    let me = s.self_id;
+    let on_ground = match (props, early_ground) {
+        (Some(p), _) => p & 1 != 0,
+        (None, Some(g)) => g,
+        (None, None) => r.read_bool()?,
+    };
     if Some(eid) == me {
         return Ok(false);
     }
@@ -1443,18 +1806,28 @@ fn relative(s: &mut Entities, r: &mut Reader<'_>, pos: bool, look: bool) -> R<bo
         return Ok(false);
     };
     let ctl = controlled(me, e);
-    let m = &mut *e.m;
+    let p = if pos {
+        end.unwrap_or_else(|| decode_delta(base(e), d))
+    } else {
+        base(e)
+    };
     if ctl {
-        set_base(e, decode_delta(base(e), d));
+        set_base(e, p);
         return Ok(true);
     }
-    m.set_flag(st::SETTLED, false);
+    e.m.set_flag(st::SETTLED, false);
     if pos {
-        let p = decode_delta(base(e), d);
         set_base(e, p);
-        move_or_interpolate(e, Some(p), rot.map(|r| r.0), rot.map(|r| r.1));
+        move_or_interpolate(
+            e,
+            &mut s.stepped,
+            Some(p),
+            &path,
+            rot.map(|r| r.0),
+            rot.map(|r| r.1),
+        );
     } else if let Some((y, x)) = rot {
-        move_or_interpolate(e, None, Some(y), Some(x));
+        move_or_interpolate(e, &mut s.stepped, None, &[], Some(y), Some(x));
     }
     e.on_ground = on_ground;
     stamp_move(e, now);
@@ -1483,7 +1856,30 @@ fn sync(
     (chunks, ghosts): (&Fast<u64, ()>, &Fast<i32, ()>),
 ) -> R<bool> {
     let eid = r.read_varint()?;
-    let (p, _, y, x) = pmr(r)?;
+    let mut path: Vec<PathStep> = Vec::new();
+    let (p, y, x) = if super::PATHS {
+        // 26.3: a `PositionPath` (no velocity): type 1 = stepped, any other id = linear.
+        let p = if r.read_varint()? == 1 {
+            let n = r.read_varint()?;
+            if n <= 0 {
+                // `Stepped(List)` takes the last step's position.
+                return Err(DecodeError::Invalid("entity position sync: empty path"));
+            }
+            let n = r.check_count(i64::from(n), 25)?;
+            let mut end = [0.0; 3];
+            for _ in 0..n {
+                end = [r.read_f64()?, r.read_f64()?, r.read_f64()?];
+                path.push((end, r.read_varint()?));
+            }
+            end
+        } else {
+            [r.read_f64()?, r.read_f64()?, r.read_f64()?]
+        };
+        (p, r.read_f32()?, r.read_f32()?)
+    } else {
+        let (p, _, y, x) = pmr(r)?;
+        (p, y, x)
+    };
     let on_ground = r.read_bool()?;
     let me = s.self_id;
     if Some(eid) == me {
@@ -1501,7 +1897,7 @@ fn sync(
         let ticking =
             e.is_player() || chunks.contains_key(&chunk_of(e.pos)) || ghosts.contains_key(&eid);
         if ticking && !far {
-            move_or_interpolate(e, Some(p), Some(y), Some(x));
+            move_or_interpolate(e, &mut s.stepped, Some(p), &path, Some(y), Some(x));
         } else {
             snap_to(e, p, y, x);
         }
@@ -1553,7 +1949,7 @@ fn teleport(s: &mut Entities, r: &mut Reader<'_>) -> R<bool> {
         set_yrot(e, y);
         set_xrot(e, x);
     } else {
-        move_or_interpolate(e, Some(p), Some(y), Some(x));
+        move_or_interpolate(e, &mut s.stepped, Some(p), &[], Some(y), Some(x));
     }
     e.velocity = v;
     e.on_ground = on_ground;
@@ -1723,6 +2119,8 @@ fn read_value(
             MetaValue::Pose(p)
         }
         21..=32 | 35..=38 | 42 => MetaValue::Enum(ty as u8, r.read_varint()?),
+        // 26.3: `dye_color`.
+        43 if super::PATHS => MetaValue::Enum(ty as u8, r.read_varint()?),
         39 => MetaValue::Vector3([r.read_f32()?, r.read_f32()?, r.read_f32()?]),
         40 => MetaValue::Quaternion([r.read_f32()?, r.read_f32()?, r.read_f32()?, r.read_f32()?]),
         15 | 16 | 17 | 33 | 34 | 41 => {
@@ -1776,7 +2174,11 @@ fn skip_complex(r: &mut Reader<'_>, ty: u32) -> R<()> {
     Ok(())
 }
 
-fn metadata(s: &mut Entities, r: &mut Reader<'_>) -> R<bool> {
+fn metadata(
+    s: &mut Entities,
+    r: &mut Reader<'_>,
+    sleep_height: &mut dyn FnMut([i32; 3]) -> Option<f64>,
+) -> R<bool> {
     let eid = r.read_varint()?;
     let Some(e) = s.map.get(&eid) else {
         return Ok(false);
@@ -1845,7 +2247,29 @@ fn metadata(s: &mut Entities, r: &mut Reader<'_>) -> R<bool> {
         }
         if let Some(b) = keys.bed {
             e.m.set_flag(st::SLEEPING, b.is_some());
-            if let Some(b) = b {
+            if super::PATHS {
+                // 26.3 LivingEntity.setPosToBed: only onto a bed block; the first tick checks
+                // the bed again (and wakes the entity up without one).
+                match b {
+                    Some(b) => {
+                        if let Some(h) = sleep_height(b) {
+                            e.pos = [
+                                f64::from(b[0]) + 0.5,
+                                f64::from(b[1]) + h + 0.125,
+                                f64::from(b[2]) + 0.5,
+                            ];
+                        }
+                        if !e.m.flag(st::TICKED) {
+                            s.sleeping.insert(eid, b);
+                        }
+                    }
+                    None => {
+                        if !s.sleeping.is_empty() {
+                            s.sleeping.remove(&eid);
+                        }
+                    }
+                }
+            } else if let Some(b) = b {
                 // LivingEntity.setPosToBed.
                 e.pos = [
                     f64::from(b[0]) + 0.5,

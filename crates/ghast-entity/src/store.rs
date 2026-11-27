@@ -372,6 +372,13 @@ pub struct Entities {
     pub(crate) order_seq: u32,
     /// Scratch for the entities that changed sections in a tick.
     pub(crate) order_scratch: Vec<(u32, i32, [i32; 3])>,
+    /// 26.3: the stepped interpolations of living entities, by id (empty for other versions).
+    #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+    pub(crate) stepped: Fast<i32, crate::modern_state::Stepped>,
+    /// 26.3: the sleeping positions of living entities, by id (only kept until the entity's
+    /// first tick checks its bed; empty for other versions).
+    #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+    pub(crate) sleeping: Fast<i32, [i32; 3]>,
 }
 
 impl Entities {
@@ -584,6 +591,13 @@ impl Entities {
         }
         let me = self.self_id.and_then(|id| self.map.remove(&id));
         self.map.clear();
+        #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+        {
+            self.stepped.clear();
+            shrink_map(&mut self.stepped);
+            self.sleeping.clear();
+            shrink_map(&mut self.sleeping);
+        }
         self.lerping = 0;
         shrink_map(&mut self.map);
         if let Some(mut me) = me {
@@ -629,6 +643,8 @@ impl Entities {
             Era::V26 => crate::v26_1::vanilla_size(e),
             #[cfg(feature = "v26_2")]
             Era::V26_2 => crate::v26_2::vanilla_size(e),
+            #[cfg(feature = "v26_3")]
+            Era::V26_3 => crate::v26_3::vanilla_size(e),
             #[allow(unreachable_patterns)]
             _ => None,
         };
@@ -869,6 +885,14 @@ impl Entities {
         if self.map.contains_key(&id) {
             self.unlink(id);
         }
+        #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+        if !self.stepped.is_empty() {
+            self.stepped.remove(&id);
+        }
+        #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+        if !self.sleeping.is_empty() {
+            self.sleeping.remove(&id);
+        }
         let cap = self.map.capacity();
         if let Some(old) = self.map.insert(id, e) {
             self.forget_lerp(&old);
@@ -882,6 +906,14 @@ impl Entities {
             return false;
         }
         self.unlink(id);
+        #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+        if !self.stepped.is_empty() {
+            self.stepped.remove(&id);
+        }
+        #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+        if !self.sleeping.is_empty() {
+            self.sleeping.remove(&id);
+        }
         if let Some(e) = self.map.remove(&id) {
             self.forget_lerp(&e);
             self.event(Event::Removed { id, ty: e.ty });
@@ -1082,9 +1114,9 @@ mod tests {
         // 0.3.0 – 0.4.3: 232 bytes. Riding, leash and effects sit behind one pointer, the
         // metadata is an exact-size block (pointer + length); the 26.x state is boxed.
         // 0.4.8: + 8 bytes, the pointer to the client view's drawn state and clocks.
-        let modern = cfg!(any(feature = "v26_1", feature = "v26_2"));
+        let modern = cfg!(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"));
         assert!(n <= if modern { 176 } else { 168 }, "{n}");
-        #[cfg(any(feature = "v26_1", feature = "v26_2"))]
+        #[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
         {
             let b = std::mem::size_of::<crate::modern_state::State>();
             eprintln!("size_of::<modern_state::State>() = {b} (heap, 26.x entities only)");
