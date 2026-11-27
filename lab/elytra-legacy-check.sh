@@ -14,7 +14,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-1.16}"; shift || true
 runs=${*:-plain wall water}
 BOT=${BOT:-GhastBot10}
-bin="$here/../target/release/examples/elytra_flight"
+bin="$EXAMPLES/elytra_flight"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --example elytra_flight" >&2; exit 2; }
 case "$VER" in
   1.12) rockets_item=fireworks; chest="replaceitem entity $BOT slot.armor.chest elytra"; glass=glass; grassb=grass

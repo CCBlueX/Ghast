@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regression check: joining with the saved position floating above the ground.
-#   ./airborne-join.sh <1.8|1.12|1.16|26.1|26.2> [runs, default 5]
+#   ./airborne-join.sh <1.8|1.12|1.16|26.1|26.2|26.3> [runs, default 5]
 # Each run uses a fresh offline name: it logs in, stands on a block placed at (21, 4, 21), logs
 # out, the block is removed while it is offline, and it logs in again 1 block above the grass
 # (the bot then falls on its first ticks). Passes when Grim flagged nothing during all runs.
@@ -12,7 +12,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"
 runs=${2:-5}
-afk="$here/../target/release/examples/afk"
+afk="$EXAMPLES/afk"
 [ -x "$afk" ] || { echo "build the afk example first: cargo build -p ghast --release --example afk" >&2; exit 2; }
 started=0
 if ! lab_pid >/dev/null; then "$here/start.sh" "$VER"; started=1; fi

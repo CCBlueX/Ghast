@@ -13,7 +13,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-1.16}"
 BOT=${BOT:-GhastBot11}
-bin="$here/../target/release/examples/entity_probe"
+bin="$EXAMPLES/entity_probe"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --example entity_probe" >&2; exit 2; }
 con() { "$here/console.sh" "$VER" "$@"; }
 q() { con "$@" >/dev/null; }

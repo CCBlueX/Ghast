@@ -7,17 +7,17 @@
 #   ./online-26.1.sh
 # Runs the bot twice: signed (must pass: no kick, chat logged as secure, 0 Grim flags) and with
 # --unsigned (control: the server must refuse its chat). Everything lives in the git-ignored
-# lab/servers/online-<26.1|26.2>/ (LAB_VER=26.2); the server and the stand-in are stopped by PID at the end.
+# lab/servers/online-<26.1|26.2|26.3>/ (LAB_VER=26.2 / 26.3); the server and the stand-in are stopped by PID at the end.
 # Needs: cargo build -p ghast --release --features microsoft --example online_chat
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
-lab_select "${LAB_VER:-26.1}"   # LAB_VER=26.2: Paper 26.2
+lab_select "${LAB_VER:-26.1}"   # LAB_VER=26.2 / 26.3: Paper 26.2 / 26.3
 LAB26="$DIR"
 D="$SERVERS/online-$VER"
 PORT=25627; SVC=25700
 BOT=${BOT:-GhastBot}
 HEAP=${ONLINE_HEAP:-640M}
-bin="$here/../target/release/examples/online_chat"
+bin="$EXAMPLES/online_chat"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --features microsoft --example online_chat" >&2; exit 2; }
 if ps -eo args | grep -E '[j]ava .*(paper-|velocity-)' >/dev/null; then
   echo "another lab server is running; stop it first" >&2; exit 3
@@ -60,7 +60,8 @@ PIDS+=("$!")
 cd "$D"
 [ -p console.in ] || { rm -f console.in; mkfifo console.in; }
 mkdir -p logs; : > logs/stdout.txt
-hosts="-Dminecraft.api.session.host=http://127.0.0.1:$SVC -Dminecraft.api.services.host=http://127.0.0.1:$SVC -Dminecraft.api.profiles.host=http://127.0.0.1:$SVC"
+# 26.1 / 26.2 authlib reads the three host properties, 26.3 authlib only the discovery document.
+hosts="-Dminecraft.api.session.host=http://127.0.0.1:$SVC -Dminecraft.api.services.host=http://127.0.0.1:$SVC -Dminecraft.api.profiles.host=http://127.0.0.1:$SVC -Dminecraft.api.discovery.host=http://127.0.0.1:$SVC/discovery"
 setsid nohup bash -c 'exec 3<>console.in; exec "$0" -Xms128M -Xmx'"$HEAP"' -XX:+UseG1GC -Dfile.encoding=UTF-8 '"$hosts"' -jar '"$PAPER_JAR"' nogui <&3' \
   "$JAVA" >> logs/stdout.txt 2>&1 < /dev/null &
 PIDS+=("$!")

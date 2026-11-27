@@ -10,7 +10,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"
 url=${2:-http://127.0.0.1:9/lab-pack.zip}
-ex="$LAB_ROOT/../target/release/examples/afk"
+ex="$EXAMPLES/afk"
 [ -x "$ex" ] || { echo "build the example first: cargo build --release -p ghast --example afk" >&2; exit 2; }
 "$here/stop.sh" "$VER" >/dev/null 2>&1 || true
 LAB_PROPS="resource-pack=$url ${LAB_PROPS:-}" "$here/start.sh" "$VER" || exit 1

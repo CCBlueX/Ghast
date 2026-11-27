@@ -6,23 +6,27 @@
 # (different dimension_type registry data, so the bot must re-sync the registries on every switch).
 # Passes when every switch completed, Grim flagged nothing on either backend and the bot's resident
 # memory did not grow from the second join to the last one (more than 15 %).
-# Everything lives in lab/servers/proxy-<26.1|26.2>/ (git-ignored; LAB_VER=26.2 for the 26.2 set); the three servers are started for the
+# Everything lives in lab/servers/proxy-<26.1|26.2|26.3>/ (git-ignored; LAB_VER=26.2 / 26.3 for those sets); the three servers are started for the
 # run and stopped again by PID. Needs ~1.6 GB free memory and no other lab running.
 # Env: SWITCH_HEAP (backend heap, default 512M), BOT (default GhastBot6), KEEP=1 (leave them running).
 # Needs the example: cargo build -p ghast --release --example server_switch
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 switches=${1:-10}
-lab_select "${LAB_VER:-26.1}"   # Paper 26.1.2 (LAB_VER=26.2: Paper 26.2) + Grim 2.3.74, Java 25
+lab_select "${LAB_VER:-26.1}"   # Paper 26.1.2 (LAB_VER=26.2 / 26.3: Paper 26.2 / 26.3) + Grim 2.3.74, Java 25
 LAB26="$DIR"
 P="$SERVERS/proxy-$VER"
 VEL_JAR=velocity-3.5.1-615.jar
 VEL_SHA=b4e3164df5377346854dc6cb9e6a78022b1946ff69e89676313f5f6f1c6f0fb3
+if [ "$VER" = 26.3 ]; then # Velocity 3.5.1 stops at 26.2; 4.3.1 (stable) knows 26.3
+  VEL_JAR=velocity-4.3.1-45.jar
+  VEL_SHA=0844bcabdcdb4f5b875906fd4c3365bc1bb76918e42bc595ed88ad195258dd75
+fi
 VEL_URL="https://fill-data.papermc.io/v1/objects/$VEL_SHA/$VEL_JAR"
 VEL_PORT=25629; A_PORT=25631; B_PORT=25632
 HEAP=${SWITCH_HEAP:-512M}
 BOT=${BOT:-GhastBot6}
-bin="$here/../target/release/examples/server_switch"
+bin="$EXAMPLES/server_switch"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --example server_switch" >&2; exit 2; }
 
 # One lab set at a time (other agents start servers too): refuse when any lab JVM runs.

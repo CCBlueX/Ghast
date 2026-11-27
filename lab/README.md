@@ -28,8 +28,8 @@ read Java 21 direct buffers on x86_64 (every connection is reset with "Unable to
 1.8 survival join spawns are fuzzed by up to 5 blocks (hard-coded in 1.8); use `reset-field.sh 1.8 --tp`.
 
 ```
-./start.sh 1.8|1.12|1.16|26.1|26.2   # idempotent; first run downloads + creates the world (restarts once to move the spawn chunks)
-./stop.sh 1.8|1.12|1.16|26.1|26.2|all  # console "stop" (saves), SIGTERM/SIGKILL fallback
+./start.sh 1.8|1.12|1.16|26.1|26.2|26.3   # idempotent; first run downloads + creates the world (restarts once to move the spawn chunks)
+./stop.sh 1.8|1.12|1.16|26.1|26.2|26.3|all  # console "stop" (saves), SIGTERM/SIGKILL fallback
 ./console.sh 1.8 "list" "tp GhastBot 0.5 4 0.5"   # prints the log lines produced; no args = one command per stdin line
 ./alerts.sh 1.8              # follow Grim flags/setbacks/kicks; --all = all such lines in latest.log; --count = flags per player+check
 ./reset-field.sh 1.8 [--tp] [--fly]   # rules (time 6000, clear weather, no ticks) + rebuild the test pad
@@ -37,10 +37,13 @@ read Java 21 direct buffers on x86_64 (every connection is reset with "Unable to
 ./airborne-join.sh 26.1 [5]  # regression: log in 1 block above the ground N times, PASS = 0 Grim flags (any lab)
 LAB_GRIM_JAR=<jar in servers/dl> ./start.sh 26.1   # run another Grim build instead of the pinned one (cross-checks)
 ./slime-drops.sh [26.2] [2]  # idle drops onto slime (8/12/20/30) and a bed; PASS = 0 flags except the expected Grim
-                             # Simulation on the 26.2 20-block drop (corner case 3, vanilla-exact)
+                             # Simulation on the 26.2 / 26.3 20-block drop (corner case 3, vanilla-exact)
+./spots-26.3.sh [26.3] [2] [3]  # 26.3 blocks: idle drops onto a shelf_mushroom / straw_bed / bed (8, 14, 20), then the
+                             # movement course across a line of poplar signs, open gates / doors and straw beds; PASS = 0 flags
+TP_EVERY=2.3 ./dig-place.sh 26.3   # dig-place with a server teleport onto the bot every 2.3 s (lands during held digs)
 ./transfer.sh                # 26.1: /transfer the bot back to the lab twice (--follow-transfers), PASS = both followed, 0 flags
 ./entities.sh [crowd|horse|villager|border|teams|boat|cart]  # 26.1 with summoned NoAI mobs (the lab spawns none): crowd + boat with entity tracking on/off, horse inventory, villager trade, shrinking world border, two bots with and without a collisionRule-never team; PASS = screens confirmed, 0 flags
-./predict.sh 1.8|1.12|1.16|26.1|26.2  # block predictions (block_probe example): breaks / placements the server refuses
+./predict.sh 1.8|1.12|1.16|26.1|26.2|26.3  # block predictions (block_probe example): breaks / placements the server refuses
                              # (spawn-protection=16, a non-op account) and accepts (an op), a broken waterlogged block,
                              # a block a repeating command block puts back every tick, drop / swap hands; prints the bot's
                              # view after each action, the server's block and the Grim flags. PASS = bot == server, 0 flags
@@ -54,27 +57,45 @@ LAB_GRIM_JAR=<jar in servers/dl> ./start.sh 26.1   # run another Grim build inst
 LAB_PROPS="key=value ..." ./start.sh 26.1   # server.properties overrides for one start (e.g. spawn-protection=16)
 ./proxy-switch.sh [10]       # 26.1 reconfiguration: Velocity + two backends, N /server switches (own server set, see below)
 ./online-26.1.sh             # 26.1 online mode + signed chat against a local account stand-in (own server, see below)
+# examples without a script (any 26.x lab, an opped bot):
+#   dimension_tour [--tall]    nether, overworld, end (and a data-pack ghast:tall), death in the nether:
+#                              at every stop the final pose == the server's `data get entity` Pos / Dimension
+#   step_edge [--grim-compat]  bunny hops over the soul sand strip into the grass edge (force_step_position case)
+#   soak                       ends standing still and compares its final pose with the server's Pos
 ```
 
 **26.x labs**: `26.1` is Paper 26.1.2 build 74 on `127.0.0.1:25626`, `26.2` is Paper 26.2 build 135
-(sha256-pinned) on `127.0.0.1:25634`, both with Grim 2.3.74 and Java 25, the same pad. The
-26.x-only scripts (`elytra.sh`, `riptide.sh`, `entities.sh`, `transfer.sh`, `proxy-switch.sh`,
-`online-26.1.sh`) run on 26.1 by default and on 26.2 with `LAB_VER=26.2`; the others take the
-version as their first argument.
+on `127.0.0.1:25634`, `26.3` is Paper 26.3 build 263 on `127.0.0.1:25636` (all sha256-pinned), each
+with Grim 2.3.74 and Java 25, the same pad. The 26.x-only scripts (`elytra.sh`, `riptide.sh`,
+`entities.sh`, `transfer.sh`) run on 26.1 by default and on 26.2 / 26.3 with `LAB_VER=26.2` /
+`LAB_VER=26.3` (`proxy-switch.sh`, `online-26.1.sh` too); the others take the version as
+their first argument.
+
+Known Paper 26.3 log noise: a join more than 10 blocks from x/y/z 0 logs "moved too quickly!" with
+the absolute position (a few times, then normal). 26.3's `accept_teleportation` runs the movement
+check against the listener's first-tick reference, still (0, 0, 0) because Paper handles packets
+between ticks; vanilla handles them before the connection tick and never logs it. The real client
+triggers it too: the real client's join sequence (oracle `joins`: the teleport confirm as soon as the
+position arrives, `client_tick_end` every 50 ms, `player_loaded` + a position-and-look packet once
+loaded), replayed with `GHAST_VANILLA_JOIN=1` and the `ghast-protocol` example `login_26_3`, logged
+it on 3 of 8 first joins at 600, 4, 600 (ghast's client: 4 of 8; a burst in the join second, then
+nothing). It is a race between the join and Paper's tick, not a ghast bug; Grim flags nothing.
 
 Server sets with their own directories (each counts as the one lab set that may run; the scripts
 refuse to start while another lab JVM runs and stop their servers by PID at the end):
 
-- `proxy-switch.sh` — `servers/proxy-26.1/` (`LAB_VER=26.2`: `servers/proxy-26.2/`, Paper 26.2 backends): Velocity 3.5.1 build 615 (sha256-pinned) on
+- `proxy-switch.sh` — `servers/proxy-26.1/` (`LAB_VER=26.2` / `26.3`: `servers/proxy-26.2/` / `proxy-26.3/`, Paper 26.2 / 26.3 backends): Velocity 3.5.1 build 615 (26.3: Velocity 4.3.1 build 45, the first line that knows 26.3; both sha256-pinned) on
   `127.0.0.1:25629`, modern forwarding, backends `a` (`:25631`, vanilla overworld y -64..319) and
   `b` (`:25632`, a data pack overworld y -128..383, so the registries differ between them), both
   Paper 26.1.2 + Grim 2.3.74, `SWITCH_HEAP` (default 512M) each. The `server_switch` example walks,
   sends `/server a|b`, logs each backend's floor and its resident memory. PASS = every switch done,
   0 Grim flags on both backends, memory not growing by more than 15 % from the 2nd join to the last.
-- `online-26.1.sh` — `servers/online-26.1/` (`LAB_VER=26.2`: `servers/online-26.2/`) on `127.0.0.1:25627`: Paper 26.1.2 + Grim with
+- `online-26.1.sh` — `servers/online-26.1/` (`LAB_VER=26.2` / `26.3`: `servers/online-26.2/` / `online-26.3/`) on `127.0.0.1:25627`: Paper 26.1.2 + Grim with
   `online-mode=true` and `enforce-secure-profile=true`; its account services are
   `fake-session-server.py` on `127.0.0.1:25700` (authlib's `-Dminecraft.api.session.host`,
-  `services.host`, `profiles.host`; needs the Python `cryptography` module). The stand-in accepts
+  `services.host`, `profiles.host` up to 26.2; 26.3's authlib only reads
+  `-Dminecraft.api.discovery.host`, a document naming every endpoint, which the stand-in serves
+  at `/discovery`; needs the Python `cryptography` module). The stand-in accepts
   the access token `fake:<profile id>`, records `join`, answers `hasJoined`, serves its own signing
   key at `/publickeys` and issues profile key pairs at `/player/certificates`. The `online_chat`
   example (feature `microsoft`) logs in through it, chats and runs `/say`, `/me`, `/msg`; a second

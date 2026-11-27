@@ -16,7 +16,7 @@ GRIM_JAR=grimac-bukkit-2.3.73.jar
 GRIM_URL=https://cdn.modrinth.com/data/LJNGWSvH/versions/1FIGlM6Q/grimac-bukkit-2.3.73.jar
 GRIM_SHA=a095331a8ba47286b27bdb9b51f0d35ae4a227632a2c50b25cedba85439f1810
 
-# lab_select <1.8|1.12|1.16|26.1|26.2|1.12.1|1.16.2|1.16.3|1.16.4>: sets VER, GAME (the client's version
+# lab_select <1.8|1.12|1.16|26.1|26.2|26.3|1.12.1|1.16.2|1.16.3|1.16.4>: sets VER, GAME (the client's version
 # name), FAMILY, DIR, PORT, PAPER_JAR, PAPER_URL, PAPER_SHA, JAVA, GRIM_*
 lab_select() {
   VANILLA_SERVER_SHA1=""; PATCHED_JAR=""
@@ -76,7 +76,15 @@ lab_select() {
       GRIM_JAR=grimac-bukkit-2.3.74.jar
       GRIM_URL=https://cdn.modrinth.com/data/LJNGWSvH/versions/baDrVvfo/grimac-bukkit-2.3.74.jar
       GRIM_SHA=3ac71c0b6ef8ab586c1dd3ab4c0b3254394ef39d048e4985efb2898b9fef628c ;;
-    *) echo "usage: $(basename "$0") <1.8|1.12|1.16|26.1|26.2|1.12.1|1.16.2|1.16.3|1.16.4> ..." >&2; exit 2 ;;
+    26.3|263)
+      # Protocol 777 (26.3): Paper 26.3 build 263 (stable), Java 25; Grim 2.3.74 lists 26.3.
+      VER=26.3; PORT=25636; JAVA_MAJOR=25; JAVA_FLAGS=""
+      PAPER_JAR=paper-26.3-263.jar
+      PAPER_SHA=949a1b05063d5bfd9ca324509d1d4726f2051e5bc81bc5f6f5d96f56f3a6e392
+      GRIM_JAR=grimac-bukkit-2.3.74.jar
+      GRIM_URL=https://cdn.modrinth.com/data/LJNGWSvH/versions/baDrVvfo/grimac-bukkit-2.3.74.jar
+      GRIM_SHA=3ac71c0b6ef8ab586c1dd3ab4c0b3254394ef39d048e4985efb2898b9fef628c ;;
+    *) echo "usage: $(basename "$0") <1.8|1.12|1.16|26.1|26.2|26.3|1.12.1|1.16.2|1.16.3|1.16.4> ..." >&2; exit 2 ;;
   esac
   PAPER_URL="https://fill-data.papermc.io/v1/objects/$PAPER_SHA/$PAPER_JAR"
   DIR="$SERVERS/$VER"

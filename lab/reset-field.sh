@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-apply world rules and rebuild the test pad: ./reset-field.sh <1.8|1.12|1.16|26.1|26.2> [--tp] [--fly]
+# Re-apply world rules and rebuild the test pad: ./reset-field.sh <1.8|1.12|1.16|26.1|26.2|26.3> [--tp] [--fly]
 #   --tp   teleport $LAB_BOT (default GhastBot) to the spawn pad 0.5 4 0.5
 #   --fly  /fly $LAB_BOT on
 # Superflat: bedrock y0, dirt y1-2, grass y3; players stand at y=4. Pad x -16..47, z -16..47 (spawn chunks).

@@ -14,7 +14,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"; shift || true
 phases=${*:-afk course dig chest}
-ex="$here/../target/release/examples"
+ex="$EXAMPLES"
 for b in afk movement_course dig_place inventory_probe; do
   [ -x "$ex/$b" ] || { echo "build it first: cargo build -p ghast --release --example $b" >&2; exit 2; }
 done

@@ -8,7 +8,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-1.16}"
-ex="$LAB_ROOT/../target/release/examples/entity_probe"
+ex="$EXAMPLES/entity_probe"
 [ -x "$ex" ] || { echo "build the example first: cargo build --release -p ghast --example entity_probe" >&2; exit 2; }
 BOT=GhastBot13
 q() { "$here/console.sh" "$VER" "$@" >/dev/null; }

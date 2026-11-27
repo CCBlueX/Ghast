@@ -2,12 +2,12 @@
 # Joining while already dead (1.16 / 26.x): the bot dies with the death screen on, logs out dead, and
 # logs in again with the immediate-respawn rule on: it must ask to respawn by itself (vanilla's screen
 # check) and be alive afterwards. PASS = "Health" > 0 on the server, 0 Grim flags.
-#   ./join-dead.sh <1.16|26.1|26.2>
+#   ./join-dead.sh <1.16|26.1|26.2|26.3>
 # Needs: cargo build --release -p ghast --example block_probe (it never respawns by itself)
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-26.1}"
-ex="$LAB_ROOT/../target/release/examples/block_probe"
+ex="$EXAMPLES/block_probe"
 run() { PROBE_MODE=swap PROBE_WAIT=200 PROBE_TRIES=1 timeout -s TERM 60 "$ex" --host 127.0.0.1 --port "$PORT" \
   --username "$BOT" --version "$GAME" --minutes 0.3 -v 2> "$1"; }
 BOT=GhastBot13

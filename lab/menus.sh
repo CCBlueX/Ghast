@@ -21,7 +21,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"; shift || true
 BOT=${BOT:-GhastBot3}
-bin="$here/../target/release/examples/menu_probe"
+bin="$EXAMPLES/menu_probe"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --example menu_probe" >&2; exit 2; }
 case "$FAMILY" in
   1.8)  all="villager brewing enchant beacon furnace horse"; others='@e[type=!Player]' ;;

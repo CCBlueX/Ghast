@@ -5,8 +5,10 @@ tests without real accounts. Never use it outside 127.0.0.1.
   fake-session-server.py <port>
 
 Endpoints (the paths of the real services; the server finds them through authlib's
--Dminecraft.api.session.host / services.host / profiles.host properties, the client through
-ghast-auth's Endpoints::with_base_url):
+-Dminecraft.api.session.host / services.host / profiles.host properties (26.1, 26.2) or, from
+26.3 on, through the discovery document at -Dminecraft.api.discovery.host=<base>/discovery;
+the client through ghast-auth's Endpoints::with_base_url):
+  GET  /discovery                       server (26.3+ authlib): where the endpoints below are
   POST /session/minecraft/join          client: {accessToken, selectedProfile, serverId} -> 204
   GET  /session/minecraft/hasJoined     server: ?username=&serverId=[&ip=] -> the profile, or 204
   GET  /session/minecraft/profile/<id>  server: the profile (no properties)
@@ -113,6 +115,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, certificates(prof))
         if u.path.startswith("/minecraft/profile/lookup"):
             return self.reply(200, [])
+        if u.path == "/profiles/minecraft":  # 26.3+ authlib: getManyByName
+            return self.reply(200, {"profiles": []})
         return self.reply(404)
 
     def do_GET(self):
@@ -128,11 +132,30 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith("/session/minecraft/profile/"):
             prof = u.path.rsplit("/", 1)[-1]
             return self.reply(200, {"id": prof, "name": "", "properties": []})
+        if u.path == "/discovery":
+            return self.reply(200, discovery(self.headers.get("Host", "127.0.0.1")))
         if u.path == "/publickeys":
             k = {"publicKey": base64.b64encode(SERVICES_DER).decode()}
             return self.reply(200, {"profilePropertyKeys": [k], "playerCertificateKeys": [k],
                                     "authenticationKeys": [k]})
         return self.reply(404)
+
+
+def discovery(host):
+    """26.3+ authlib's discovery document (DiscoveryResponse): the endpoints by service."""
+    base = "http://" + host
+    def eps(**kv):
+        return {"endpoints": {k: {"uri": base + v, "validUris": []} for k, v in kv.items()}}
+    return {"environment": "lab", "product": "minecraft", "discovery": {
+        "product": "minecraft",
+        "authentication": eps(getPublicKeys="/publickeys"),
+        "session": eps(join="/session/minecraft/join", verify="/session/minecraft/hasJoined",
+                       getProfileById="/session/minecraft/profile/{profileId}"),
+        "player": eps(getCertificates="/player/certificates"),
+        "profiles": eps(getManyByName="/profiles/minecraft",
+                        getByName="/minecraft/profile/lookup/name/{name}"),
+        "telemetry": eps(),
+    }}
 
 
 def main():

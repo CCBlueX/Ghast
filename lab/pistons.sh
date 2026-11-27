@@ -7,7 +7,7 @@
 # difference. More teleports than a quiet run are setbacks: Grim's, or on 1.12 the server's own
 # "moved wrongly" correction after its piston moved the player (logged as a WARN).
 #
-#   ./pistons.sh <1.8|1.12|1.16|26.1|26.2> [layout ...]      default: all layouts
+#   ./pistons.sh <1.8|1.12|1.16|26.1|26.2|26.3> [layout ...]      default: all layouts
 #
 # Layouts (all on the test pad, z -14 .. -6):
 #   up up-sticky                standing on a piston facing up (sticky: on the block it pushes and pulls)
@@ -28,7 +28,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"; shift
-case "$FAMILY" in 1.8|1.12|1.16|26.1|26.2) ;; *) echo "pistons.sh: 1.8, 1.12, 1.16, 26.1 or 26.2" >&2; exit 2 ;; esac
+case "$FAMILY" in 1.8|1.12|1.16|26.1|26.2|26.3) ;; *) echo "pistons.sh: 1.8, 1.12, 1.16, 26.1, 26.2 or 26.3" >&2; exit 2 ;; esac
 # Block states in commands (1.16 and 26.x) instead of data values.
 states() { [ "$FAMILY" = 1.16 ] || is_modern; }
 bin="$EXAMPLES/piston_probe"
@@ -92,7 +92,9 @@ layout() {
                setup=("setblock 2 $y $z $(st $P 5)" "setblock 4 3 $z $(st $P 1)")
                local stand=armor_stand n1='{CustomName:"gm1"}' n2='{CustomName:"gm2"}'
                [ "$FAMILY" = 1.8 ] && stand=ArmorStand
-               states && { n1="{CustomName:'\"gm1\"'}"; n2="{CustomName:'\"gm2\"'}"; }
+               # 1.16: CustomName is a JSON string; 26.x reads a text component (a plain SNBT string;
+               # the 1.16 form would name the stand with the quotes).
+               [ "$FAMILY" = 1.16 ] && { n1="{CustomName:'\"gm1\"'}"; n2="{CustomName:'\"gm2\"'}"; }
                after=("summon $stand 3.5 4 $zc $n1" "summon $stand 4.5 4 $zc $n2"); named=(gm1 gm2)
                on=("setblock 1 $y $z $RB" "setblock 4 2 $z $RB"); off=("setblock 1 $y $z minecraft:air" "setblock 4 2 $z minecraft:dirt")
                tp="3.5 4 -7.5 180 20"; track=1 ;;

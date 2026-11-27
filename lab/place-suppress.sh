@@ -10,7 +10,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-}"
-ex="$LAB_ROOT/../target/release/examples/block_probe"
+ex="$EXAMPLES/block_probe"
 [ -x "$ex" ] || { echo "build the probe first" >&2; exit 2; }
 BOT=GhastBot13
 q() { "$here/console.sh" "$VER" "$@" >/dev/null; }

@@ -3,14 +3,14 @@
 # with a jump press in the air, glides with a slow turn, boosts with firework rockets, dives and
 # lands. Passes when it glided, landed and Grim flagged nothing.
 #   ./elytra.sh [rockets, default 2]
-# Starts the 26.1 lab (LAB_VER=26.2: the 26.2 one) if it is not running and stops it again in that case.
+# Starts the 26.1 lab (LAB_VER=26.2 or 26.3: that one) if it is not running and stops it again in that case.
 # Needs: cargo build -p ghast --release --example elytra_flight
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
-lab_select "${LAB_VER:-26.1}"   # LAB_VER=26.2 for the 26.2 lab
+lab_select "${LAB_VER:-26.1}"   # LAB_VER=26.2 / 26.3 for those labs
 rockets=${1:-2}
 BOT=${BOT:-GhastBot10}
-bin="$here/../target/release/examples/elytra_flight"
+bin="$EXAMPLES/elytra_flight"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --example elytra_flight" >&2; exit 2; }
 started=0
 if ! lab_pid >/dev/null; then "$here/start.sh" "$VER"; started=1; fi

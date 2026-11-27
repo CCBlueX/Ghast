@@ -17,7 +17,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; . "$here/common.sh"
 lab_select "${1:-1.16}"; shift || true
 BOT=${BOT:-GhastBot11}
-bin="$here/../target/release/examples/entity_probe"
+bin="$EXAMPLES/entity_probe"
 [ -x "$bin" ] || { echo "build it first: cargo build -p ghast --release --example entity_probe" >&2; exit 2; }
 case "$FAMILY" in
   1.8)  scenes=${*:-water ice lily snow wall}; boat=Boat; others='@e[type=!Player]'
