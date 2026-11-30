@@ -293,7 +293,7 @@ impl FrameDecoder {
     }
 
     /// Splits off the next raw frame (length prefix removed).
-    fn next_frame(&mut self) -> Result<Option<Bytes>, FrameError> {
+    pub fn next_frame(&mut self) -> Result<Option<Bytes>, FrameError> {
         let head = &self.buf[..self.buf.len().min(3)];
         let (len, n) = match read_varint_prefix(head) {
             Ok(Some(v)) => v,
@@ -340,7 +340,7 @@ impl FrameDecoder {
     }
 
     /// Turns a frame into a packet, or `None` if the filter drops it.
-    fn unpack(&mut self, frame: Bytes) -> Result<Option<RawPacket>, FrameError> {
+    pub fn unpack(&mut self, frame: Bytes) -> Result<Option<RawPacket>, FrameError> {
         if !self.compression {
             return self.split_id(frame);
         }
@@ -534,6 +534,22 @@ impl FrameEncoder {
         self.frame_scratch()
     }
 
+    pub fn write_frame(&mut self, frame: &[u8]) -> Result<(), EncodeError> {
+        if frame.len() > MAX_FRAME_LEN {
+            return Err(EncodeError::LengthOverflow {
+                len: frame.len(),
+                max: MAX_FRAME_LEN,
+            });
+        }
+        let start = self.out.len();
+        self.out.put_varint(frame.len() as i32);
+        self.out.put_slice(frame);
+        if let Some(e) = &mut self.encryptor {
+            e.encrypt(&mut self.out[start..]);
+        }
+        Ok(())
+    }
+
     fn frame_scratch(&mut self) -> Result<(), EncodeError> {
         let start = self.out.len();
         let len = self.scratch.len();
@@ -691,6 +707,49 @@ mod tests {
             (Some(1), Some(key), f),
         ] {
             roundtrip(t, s, filt);
+        }
+    }
+
+    #[test]
+    fn relayed_frames_reach_the_far_side_unchanged() {
+        let key = [5u8; 16];
+        let watched = PacketFilter::none().with(4);
+        for threshold in [None, Some(64)] {
+            let mut origin = FrameEncoder::new();
+            let mut inbound = FrameDecoder::new();
+            let mut outbound = FrameEncoder::new();
+            let mut far = FrameDecoder::new();
+            if let Some(t) = threshold {
+                origin.set_compression(t);
+                inbound.set_compression(t);
+                far.set_compression(t);
+            }
+            outbound.enable_encryption(&key);
+            far.enable_encryption(&key);
+            inbound.set_filter(watched);
+            let packets: Vec<RawPacket> = (0..40)
+                .map(|i| {
+                    let body: Vec<u8> = (0..(i * 53) % 500).map(|j| (j * 3 + i) as u8).collect();
+                    RawPacket::new(i % 7, Bytes::from(body))
+                })
+                .collect();
+            for p in &packets {
+                origin.write_raw(p).unwrap();
+            }
+            inbound.push(&origin.take());
+            let mut seen = Vec::new();
+            while let Some(frame) = inbound.next_frame().unwrap() {
+                outbound.write_frame(&frame).unwrap();
+                seen.extend(inbound.unpack(frame).unwrap());
+            }
+            far.push(&outbound.take());
+            let mut got = Vec::new();
+            while let Some(p) = far.next_packet().unwrap() {
+                got.push(p);
+            }
+            assert_eq!(got, packets);
+            let want: Vec<RawPacket> = packets.into_iter().filter(|p| p.id == 4).collect();
+            assert_eq!(seen, want);
         }
     }
 
