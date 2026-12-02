@@ -9,6 +9,7 @@ types per protocol version, framing, compression, encryption, NBT. No game logic
 | `v1_12_1` (feature `v1_12_2`) | Protocol 338 (1.12.1): the 1.12.2 definitions except the keep-alive packets (VarInt ids, as in 1.8) |
 | `v1_12_2` (feature `v1_12_2`) | Protocol 340 (1.12.2) |
 | `v1_16_5` (feature `v1_16_5`) | Protocol 754 (1.16.4 – 1.16.5); also the layout of 751 (1.16.2) and 753 (1.16.3), which have table rows but no module of their own: write the handshake with their number |
+| `v1_17`, `v1_17_1`, `v1_18_1`, `v1_18_2` (a feature of the same name each, none on by default) | Protocols 755 to 758 (1.17 – 1.18.2), the packet layer only; 1.18 shares the `v1_18_1` module |
 | `v1_19`, `v1_19_2`, `v1_19_3`, `v1_19_4` (a feature of the same name each, none on by default) | Protocols 759 to 762 (1.19 – 1.19.4), the packet layer only |
 | `v1_20_1`, `v1_20_2`, `v1_20_4`, `v1_20_6` (a feature of the same name each, none on by default) | Protocols 763 to 766 (1.20 – 1.20.6), the packet layer only; the configuration state from `v1_20_2` on |
 | `v1_21_1`, `v1_21_3`, `v1_21_4`, `v1_21_5`, `v1_21_8`, `v1_21_10`, `v1_21_11` (a feature of the same name each, none on by default) | Protocols 767 to 774 (1.21 – 1.21.11), the packet layer only: no data, world, entity or client support. 771 (1.21.6) has a table row and the `v1_21_8` module |

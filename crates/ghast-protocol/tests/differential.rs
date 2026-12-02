@@ -600,3 +600,29 @@ fn v1_16_5_semantic_values() {
     ];
     semantic("1.16.5", cases);
 }
+
+macro_rules! before_configuration {
+    ($($feature:literal $v:ident $version:literal),* $(,)?) => {$(
+        #[cfg(feature = $feature)]
+        mod $v {
+            use super::*;
+
+            #[test]
+            fn rust_to_node() {
+                super::rust_to_node($version, &version_sets!($v));
+            }
+
+            #[test]
+            fn node_to_rust() {
+                super::node_to_rust($version, &version_sets!($v));
+            }
+        }
+    )*};
+}
+
+before_configuration!(
+    "v1_17" v1_17 "1.17",
+    "v1_17_1" v1_17_1 "1.17.1",
+    "v1_18_1" v1_18_1 "1.18.1",
+    "v1_18_2" v1_18_2 "1.18.2",
+);

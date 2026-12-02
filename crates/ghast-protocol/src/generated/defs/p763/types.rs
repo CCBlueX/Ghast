@@ -32,7 +32,9 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,7 +50,9 @@ pub struct ParticleDataCase2 {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +79,9 @@ pub struct ParticleDataCase15 {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -390,7 +396,9 @@ pub struct EntityMetadataEntry {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// Named type `chunkBlockEntity`.
 #[derive(Debug, Clone, PartialEq)]
@@ -411,7 +419,9 @@ pub struct ChunkBlockEntity {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl Decode for ChunkBlockEntity {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -437,7 +447,9 @@ impl Decode for ChunkBlockEntity {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl Encode for ChunkBlockEntity {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -470,7 +482,9 @@ impl Encode for ChunkBlockEntity {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ChunkBlockEntity {

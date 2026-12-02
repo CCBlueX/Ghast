@@ -21,7 +21,7 @@ lab_release() {
   while read -r v port java build sha vanilla; do
     [ "$v" = "$1" ] || continue
     VER=$v; PORT=$port; JAVA_MAJOR=$java; JAVA_FLAGS="-DPaper.IgnoreJavaVersion=true"; FAMILY=release
-    PAPER_JAR=paper-${v%.0}-$build.jar; PAPER_SHA=$sha; VANILLA_SERVER_SHA1=$vanilla
+    PAPER_JAR=paper-${v%.0}-$build.jar; PAPER_SHA=$sha; VANILLA_SERVER_SHA1=${vanilla#-}
     [ -z "$vanilla" ] || PATCHED_JAR=cache/patched_${v%.0}.jar
     return 0
   done < "$LAB_ROOT/releases.txt"

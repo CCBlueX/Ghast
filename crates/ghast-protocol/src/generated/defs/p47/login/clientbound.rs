@@ -46,7 +46,11 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// `disconnect` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -75,7 +79,11 @@ pub struct Disconnect<const V: i32> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Decode for Disconnect<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -106,7 +114,11 @@ impl<const V: i32> Decode for Disconnect<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Encode for Disconnect<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -135,7 +147,11 @@ impl<const V: i32> Encode for Disconnect<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Disconnect<V> {
@@ -157,7 +173,11 @@ impl<const V: i32> Generate for Disconnect<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// `encryption_begin` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -179,7 +199,11 @@ pub struct EncryptionBegin<const V: i32> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Decode for EncryptionBegin<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -205,7 +229,11 @@ impl<const V: i32> Decode for EncryptionBegin<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Encode for EncryptionBegin<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -225,7 +253,11 @@ impl<const V: i32> Encode for EncryptionBegin<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for EncryptionBegin<V> {
@@ -309,7 +341,11 @@ impl<const V: i32> Generate for Success<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// `compress` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -338,7 +374,11 @@ pub struct Compress<const V: i32> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Decode for Compress<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -369,7 +409,11 @@ impl<const V: i32> Decode for Compress<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Encode for Compress<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -398,7 +442,11 @@ impl<const V: i32> Encode for Compress<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Compress<V> {

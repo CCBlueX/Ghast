@@ -26,7 +26,11 @@
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 pub mod handshaking;
 #[cfg(any(
@@ -50,7 +54,11 @@ pub mod handshaking;
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 pub mod login;
 #[cfg(any(
@@ -74,7 +82,11 @@ pub mod login;
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 pub mod play;
 #[cfg(any(
@@ -98,7 +110,11 @@ pub mod play;
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 pub mod status;
 #[cfg(any(
@@ -117,6 +133,10 @@ pub mod status;
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 pub mod types;

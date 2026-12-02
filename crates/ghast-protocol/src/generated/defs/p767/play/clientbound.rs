@@ -2744,7 +2744,11 @@ impl<const V: i32> Generate for WorldBorderLerpSize<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// `spawn_position` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2767,7 +2771,11 @@ pub struct SpawnPosition<const V: i32> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Decode for SpawnPosition<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2794,7 +2802,11 @@ impl<const V: i32> Decode for SpawnPosition<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Encode for SpawnPosition<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -2816,7 +2828,11 @@ impl<const V: i32> Encode for SpawnPosition<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for SpawnPosition<V> {

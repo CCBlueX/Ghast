@@ -25,7 +25,13 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(
+    feature = "v1_16_5",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
+))]
 /// `success` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Success<const V: i32> {
@@ -34,7 +40,13 @@ pub struct Success<const V: i32> {
     /// `username`
     pub username: ByteString,
 }
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(
+    feature = "v1_16_5",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
+))]
 impl<const V: i32> Decode for Success<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -47,7 +59,13 @@ impl<const V: i32> Decode for Success<V> {
         })
     }
 }
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(
+    feature = "v1_16_5",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
+))]
 impl<const V: i32> Encode for Success<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_uuid(&(*self).uuid);
@@ -55,7 +73,13 @@ impl<const V: i32> Encode for Success<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(
+    feature = "v1_16_5",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
+))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Success<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -89,7 +113,11 @@ impl<const V: i32> Generate for Success<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 /// `login_plugin_request` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -120,7 +148,11 @@ pub struct LoginPluginRequest<const V: i32> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Decode for LoginPluginRequest<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -155,7 +187,11 @@ impl<const V: i32> Decode for LoginPluginRequest<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 impl<const V: i32> Encode for LoginPluginRequest<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -184,7 +220,11 @@ impl<const V: i32> Encode for LoginPluginRequest<V> {
     feature = "v1_19",
     feature = "v1_19_2",
     feature = "v1_19_3",
-    feature = "v1_19_4"
+    feature = "v1_19_4",
+    feature = "v1_17",
+    feature = "v1_17_1",
+    feature = "v1_18_1",
+    feature = "v1_18_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for LoginPluginRequest<V> {

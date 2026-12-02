@@ -72,8 +72,9 @@ with Grim 2.3.74 and Java 25, the same pad. The 26.x-only scripts (`elytra.sh`, 
 their first argument.
 
 **Release labs**: `releases.txt` lists further Paper servers, one release a line: lab name (the
-game version), port, Java major, Paper build, its sha256, and for builds whose Paperclip needs it
-the sha1 of Mojang's server jar.
+game version), port, Java major, Paper build, its sha256, and a sixth field for builds whose
+Paperclip cannot start the server on a current Java: `-` starts the patched server jar it writes
+instead, a sha1 also hands it Mojang's server jar with that hash first.
 `./start.sh 1.21.4` starts one like any other lab (offline mode, `-Xmx896M`, a directory and port of
 its own); these have default terrain, no Grim and no lab plugin. `./join.sh [name ...]` (default:
 all of them) starts each in turn, runs the `ghast-protocol` example `join` against it for
