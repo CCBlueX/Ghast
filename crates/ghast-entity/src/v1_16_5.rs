@@ -749,7 +749,7 @@ fn shrink_item(e: &mut Entity, amount: i32) -> bool {
 fn encode(x: f64) -> i64 {
     let d = x * 4096.0;
     let l = d as i64;
-    if d < l as f64 { l - 1 } else { l }
+    if d < l as f64 { l.saturating_sub(1) } else { l }
 }
 
 #[inline]
@@ -1053,4 +1053,17 @@ pub(crate) fn dims_with(
         return Some(b);
     }
     Some(base)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn axis_of_out_of_range_positions_does_not_overflow() {
+        assert_eq!(encode(f64::NEG_INFINITY), i64::MIN);
+        assert_eq!(encode(-1e300), i64::MIN);
+        assert_eq!(encode(-0.1), -410);
+        assert!(axis(f64::NEG_INFINITY, 5).is_finite());
+    }
 }
