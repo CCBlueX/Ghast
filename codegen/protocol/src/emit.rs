@@ -1544,6 +1544,9 @@ fn put_count(p: Prim, len: &str) -> String {
         Prim::I16 => format!("w.put_i16(crate::codec::count_i16({len})?);"),
         Prim::I32 => format!("w.put_i32(crate::codec::count_i32({len})?);"),
         Prim::U8 => format!("w.put_u8(crate::codec::count_u8({len})?);"),
+        Prim::U16 => format!(
+            "w.put_u16(u16::try_from({len}).map_err(|_| EncodeError::LengthOverflow {{ len: {len}, max: 65535 }})?);"
+        ),
         other => panic!("unsupported count type {other:?}"),
     }
 }

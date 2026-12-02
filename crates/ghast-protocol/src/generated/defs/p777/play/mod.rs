@@ -5,7 +5,7 @@
 
 //! Definitions of the play state.
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 pub mod clientbound;
 #[cfg(feature = "v26_3")]
 pub mod serverbound;

@@ -1,0 +1,31 @@
+{
+ "protocols": [767, 768, 769, 770],
+ "base": "1.21.1, 1.21.3, 1.21.4, 1.21.5",
+ "doc": "Serverbound configuration packets of 1.21 - 1.21.5 as the server's --reports packets.json lists them: ids 0x00 to 0x07. minecraft-data also lists custom_report_details and server_links there, which are clientbound only.",
+ "ops": [
+  {
+   "op": "remove",
+   "path": "/configuration/toServer/types/packet/1/0/type/1/mappings/0x08",
+   "expect": "custom_report_details",
+   "why": "packets.json of the 1.21.1, 1.21.3, 1.21.4 and 1.21.5 servers has no serverbound configuration packet with id 8; minecraft:custom_report_details is clientbound"
+  },
+  {
+   "op": "remove",
+   "path": "/configuration/toServer/types/packet/1/0/type/1/mappings/0x09",
+   "expect": "server_links",
+   "why": "packets.json of the 1.21.1, 1.21.3, 1.21.4 and 1.21.5 servers has no serverbound configuration packet with id 9; minecraft:server_links is clientbound"
+  },
+  {
+   "op": "remove",
+   "path": "/configuration/toServer/types/packet/1/1/type/1/fields/custom_report_details",
+   "expect": "packet_common_custom_report_details",
+   "why": "the packet is gone from the serverbound set"
+  },
+  {
+   "op": "remove",
+   "path": "/configuration/toServer/types/packet/1/1/type/1/fields/server_links",
+   "expect": "packet_common_server_links",
+   "why": "the packet is gone from the serverbound set"
+  }
+ ]
+}

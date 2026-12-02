@@ -25,11 +25,33 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct ServerLinkType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl ServerLinkType {
     /// `bug_report`
     pub const BUG_REPORT: Self = Self(0);
@@ -68,7 +90,18 @@ impl ServerLinkType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for ServerLinkType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -431,7 +464,18 @@ impl std::fmt::Debug for SlotComponentType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PreviousMessages {
@@ -441,7 +485,18 @@ pub struct PreviousMessages {
     pub signature: Option<Bytes>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChatSessionPublicKey {
@@ -453,7 +508,18 @@ pub struct ChatSessionPublicKey {
     pub key_signature: Bytes,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChatSession {
@@ -463,11 +529,25 @@ pub struct ChatSession {
     pub public_key: crate::defs::p775::types::ChatSessionPublicKey,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SoundSource(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SoundSource {
     /// `master`
     pub const MASTER: Self = Self(0);
@@ -509,7 +589,14 @@ impl SoundSource {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SoundSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -519,11 +606,23 @@ impl std::fmt::Debug for SoundSource {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct DebugSubscriptionDataType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl DebugSubscriptionDataType {
     /// `DedicatedServerTickTime`
     pub const DEDICATED_SERVER_TICK_TIME: Self = Self(0);
@@ -580,7 +679,13 @@ impl DebugSubscriptionDataType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for DebugSubscriptionDataType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -590,7 +695,17 @@ impl std::fmt::Debug for DebugSubscriptionDataType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArmorTrimMaterialOverrideArmorAssets {
@@ -600,7 +715,14 @@ pub struct ArmorTrimMaterialOverrideArmorAssets {
     pub value: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ArmorTrimMaterial`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArmorTrimMaterial {
@@ -611,7 +733,14 @@ pub struct ArmorTrimMaterial {
     /// `description`
     pub description: AnonNbt,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ArmorTrimMaterial {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -643,7 +772,14 @@ impl Decode for ArmorTrimMaterial {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ArmorTrimMaterial {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).asset_base)?;
@@ -656,7 +792,14 @@ impl Encode for ArmorTrimMaterial {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ArmorTrimMaterial {
     fn generate(g: &mut Gen) -> Self {
@@ -687,7 +830,15 @@ impl Generate for ArmorTrimMaterial {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ArmorTrimPattern`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArmorTrimPattern {
@@ -698,7 +849,15 @@ pub struct ArmorTrimPattern {
     /// `decal`
     pub decal: bool,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ArmorTrimPattern {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -713,7 +872,15 @@ impl Decode for ArmorTrimPattern {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ArmorTrimPattern {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).asset_id)?;
@@ -722,7 +889,15 @@ impl Encode for ArmorTrimPattern {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ArmorTrimPattern {
     fn generate(g: &mut Gen) -> Self {
@@ -739,7 +914,18 @@ impl Generate for ArmorTrimPattern {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `BannerPattern`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BannerPattern {
@@ -748,7 +934,18 @@ pub struct BannerPattern {
     /// `translationKey`
     pub translation_key: ByteString,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for BannerPattern {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -761,7 +958,18 @@ impl Decode for BannerPattern {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for BannerPattern {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).asset_id)?;
@@ -769,7 +977,18 @@ impl Encode for BannerPattern {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for BannerPattern {
     fn generate(g: &mut Gen) -> Self {
@@ -784,7 +1003,17 @@ impl Generate for BannerPattern {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `BannerPatternLayer`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BannerPatternLayer {
@@ -793,7 +1022,17 @@ pub struct BannerPatternLayer {
     /// `colorId`
     pub color_id: i32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for BannerPatternLayer {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -815,7 +1054,17 @@ impl Decode for BannerPatternLayer {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for BannerPatternLayer {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         match &(*self).pattern {
@@ -834,7 +1083,17 @@ impl Encode for BannerPatternLayer {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for BannerPatternLayer {
     fn generate(g: &mut Gen) -> Self {
@@ -1126,7 +1385,13 @@ impl Generate for DataComponentMatchers {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugStructureInfoPieces {
@@ -1138,7 +1403,13 @@ pub struct DebugStructureInfoPieces {
     pub is_start: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `DebugStructureInfo`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugStructureInfo {
@@ -1149,7 +1420,13 @@ pub struct DebugStructureInfo {
     /// `pieces`
     pub pieces: Vec<crate::defs::p775::types::DebugStructureInfoPieces>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for DebugStructureInfo {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1183,7 +1460,13 @@ impl Decode for DebugStructureInfo {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for DebugStructureInfo {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).bounding_box_min.write(w, PositionLayout::Xzy)?;
@@ -1197,7 +1480,13 @@ impl Encode for DebugStructureInfo {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for DebugStructureInfo {
     fn generate(g: &mut Gen) -> Self {
@@ -1230,7 +1519,13 @@ impl Generate for DebugStructureInfo {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueBees {
@@ -1244,7 +1539,13 @@ pub struct DebugSubscriptionEventValueBees {
     pub blacklisted_hives: Vec<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueBrains {
@@ -1278,7 +1579,13 @@ pub struct DebugSubscriptionEventValueBrains {
     pub potential_pois: Vec<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueBreezes {
@@ -1288,7 +1595,13 @@ pub struct DebugSubscriptionEventValueBreezes {
     pub jump_target: Option<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueGoalSelectors {
@@ -1310,7 +1623,13 @@ pub struct DebugSubscriptionEventValueEntityPaths {
     pub max_node_distance: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueEntityBlockIntersections {
@@ -1318,7 +1637,13 @@ pub struct DebugSubscriptionEventValueEntityBlockIntersections {
     pub id: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueBeeHives {
@@ -1332,7 +1657,13 @@ pub struct DebugSubscriptionEventValueBeeHives {
     pub sedated: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValuePois {
@@ -1344,7 +1675,13 @@ pub struct DebugSubscriptionEventValuePois {
     pub free_ticket_count: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueRedstoneWireOrientations {
@@ -1352,7 +1689,13 @@ pub struct DebugSubscriptionEventValueRedstoneWireOrientations {
     pub index: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueRaids {
@@ -1360,7 +1703,13 @@ pub struct DebugSubscriptionEventValueRaids {
     pub positions: Vec<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueStructures {
@@ -1368,7 +1717,13 @@ pub struct DebugSubscriptionEventValueStructures {
     pub structures: Vec<crate::defs::p775::types::DebugStructureInfo>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueGameEventListeners {
@@ -1376,7 +1731,13 @@ pub struct DebugSubscriptionEventValueGameEventListeners {
     pub listener_radius: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueNeighborUpdates {
@@ -1384,7 +1745,13 @@ pub struct DebugSubscriptionEventValueNeighborUpdates {
     pub pos: BlockPos,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueGameEvents {
@@ -2203,7 +2570,13 @@ impl Generate for DebugSubscriptionEvent {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadBees {
@@ -2217,7 +2590,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadBees {
     pub blacklisted_hives: Vec<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadBrains {
@@ -2251,7 +2630,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadBrains {
     pub potential_pois: Vec<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadBreezes {
@@ -2261,7 +2646,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadBreezes {
     pub jump_target: Option<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadGoalSelectorsGoals {
@@ -2273,7 +2664,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadGoalSelectorsGoals {
     pub name: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadGoalSelectors {
@@ -2292,7 +2689,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadEntityPaths {
     pub max_node_distance: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadEntityBlockIntersections {
@@ -2300,7 +2703,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadEntityBlockIntersections {
     pub id: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadBeeHives {
@@ -2314,7 +2723,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadBeeHives {
     pub sedated: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadPois {
@@ -2326,7 +2741,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadPois {
     pub free_ticket_count: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadRedstoneWireOrientations {
@@ -2334,7 +2755,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadRedstoneWireOrientations {
     pub index: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadRaids {
@@ -2342,7 +2769,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadRaids {
     pub positions: Vec<BlockPos>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadStructures {
@@ -2350,7 +2783,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadStructures {
     pub structures: Vec<crate::defs::p775::types::DebugStructureInfo>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadGameEventListeners {
@@ -2358,7 +2797,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadGameEventListeners {
     pub listener_radius: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadNeighborUpdates {
@@ -2366,7 +2811,13 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadNeighborUpdates {
     pub pos: BlockPos,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadGameEvents {
@@ -2589,7 +3040,18 @@ impl Generate for DebugSubscriptionUpdate {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `EntityMetadataPaintingVariant`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityMetadataPaintingVariant {
@@ -2604,7 +3066,18 @@ pub struct EntityMetadataPaintingVariant {
     /// `author`
     pub author: Option<AnonNbt>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for EntityMetadataPaintingVariant {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -2631,7 +3104,18 @@ impl Decode for EntityMetadataPaintingVariant {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for EntityMetadataPaintingVariant {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_i32((*self).width);
@@ -2654,7 +3138,18 @@ impl Encode for EntityMetadataPaintingVariant {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for EntityMetadataPaintingVariant {
     fn generate(g: &mut Gen) -> Self {
@@ -2675,7 +3170,13 @@ impl Generate for EntityMetadataPaintingVariant {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `GameProfile`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameProfile {
@@ -2686,7 +3187,13 @@ pub struct GameProfile {
     /// `properties`
     pub properties: Vec<crate::defs::p775::types::GameProfileProperty>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for GameProfile {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -2711,7 +3218,13 @@ impl Decode for GameProfile {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for GameProfile {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_uuid(&(*self).uuid);
@@ -2723,7 +3236,13 @@ impl Encode for GameProfile {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for GameProfile {
     fn generate(g: &mut Gen) -> Self {
@@ -2749,7 +3268,13 @@ impl Generate for GameProfile {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `GameProfileProperty`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameProfileProperty {
@@ -2760,7 +3285,13 @@ pub struct GameProfileProperty {
     /// `signature`
     pub signature: Option<ByteString>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for GameProfileProperty {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -2779,7 +3310,13 @@ impl Decode for GameProfileProperty {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for GameProfileProperty {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).name)?;
@@ -2794,7 +3331,13 @@ impl Encode for GameProfileProperty {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for GameProfileProperty {
     fn generate(g: &mut Gen) -> Self {
@@ -2856,7 +3399,18 @@ impl Generate for GameRule {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `GlobalPos`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GlobalPos {
@@ -2865,7 +3419,18 @@ pub struct GlobalPos {
     /// `location`
     pub location: BlockPos,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for GlobalPos {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -2878,7 +3443,18 @@ impl Decode for GlobalPos {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for GlobalPos {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).dimension_name)?;
@@ -2886,7 +3462,18 @@ impl Encode for GlobalPos {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for GlobalPos {
     fn generate(g: &mut Gen) -> Self {
@@ -3065,7 +3652,17 @@ impl Generate for HashedSlot {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `InstrumentData`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct InstrumentData {
@@ -3078,7 +3675,17 @@ pub struct InstrumentData {
     /// `description`
     pub description: AnonNbt,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for InstrumentData {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3102,7 +3709,17 @@ impl Decode for InstrumentData {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for InstrumentData {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         match &(*self).sound_event {
@@ -3123,7 +3740,17 @@ impl Encode for InstrumentData {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for InstrumentData {
     fn generate(g: &mut Gen) -> Self {
@@ -3260,7 +3887,18 @@ impl Generate for ItemBlockPredicate {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemBlockPropertyValueTrue {
@@ -3268,7 +3906,18 @@ pub struct ItemBlockPropertyValueTrue {
     pub exact_value: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemBlockPropertyValueFalse {
@@ -3278,7 +3927,18 @@ pub struct ItemBlockPropertyValueFalse {
     pub max_value: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Switch on `isExactMatch`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemBlockPropertyValue {
@@ -3290,7 +3950,18 @@ pub enum ItemBlockPropertyValue {
     Other,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemBlockProperty`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemBlockProperty {
@@ -3301,7 +3972,18 @@ pub struct ItemBlockProperty {
     /// `value`
     pub value: crate::defs::p775::types::ItemBlockPropertyValue,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemBlockProperty {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3332,7 +4014,18 @@ impl Decode for ItemBlockProperty {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemBlockProperty {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).name)?;
@@ -3360,7 +4053,18 @@ impl Encode for ItemBlockProperty {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemBlockProperty {
     fn generate(g: &mut Gen) -> Self {
@@ -3393,7 +4097,18 @@ impl Generate for ItemBlockProperty {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemBookPage`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemBookPage {
@@ -3402,7 +4117,18 @@ pub struct ItemBookPage {
     /// `filteredContent`
     pub filtered_content: Option<ByteString>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemBookPage {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3419,7 +4145,18 @@ impl Decode for ItemBookPage {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemBookPage {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).content)?;
@@ -3433,7 +4170,18 @@ impl Encode for ItemBookPage {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemBookPage {
     fn generate(g: &mut Gen) -> Self {
@@ -3448,11 +4196,31 @@ impl Generate for ItemBookPage {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct ItemConsumeEffectType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl ItemConsumeEffectType {
     /// `apply_effects`
     pub const APPLY_EFFECTS: Self = Self(0);
@@ -3476,7 +4244,17 @@ impl ItemConsumeEffectType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for ItemConsumeEffectType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -3486,7 +4264,17 @@ impl std::fmt::Debug for ItemConsumeEffectType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemConsumeEffectBodyApplyEffects {
@@ -3496,7 +4284,17 @@ pub struct ItemConsumeEffectBodyApplyEffects {
     pub probability: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemConsumeEffectBodyRemoveEffects {
@@ -3504,7 +4302,16 @@ pub struct ItemConsumeEffectBodyRemoveEffects {
     pub effects: HolderSet,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemConsumeEffectBodyTeleportRandomly {
@@ -3512,7 +4319,17 @@ pub struct ItemConsumeEffectBodyTeleportRandomly {
     pub diameter: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemConsumeEffectBodyPlaySound {
@@ -3520,7 +4337,16 @@ pub struct ItemConsumeEffectBodyPlaySound {
     pub sound: Holder<crate::defs::p775::types::ItemSoundEvent>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemConsumeEffectBody {
@@ -3538,7 +4364,16 @@ pub enum ItemConsumeEffectBody {
     Other,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemConsumeEffect`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemConsumeEffect {
@@ -3547,7 +4382,16 @@ pub struct ItemConsumeEffect {
     /// Anonymous switch
     pub body: crate::defs::p775::types::ItemConsumeEffectBody,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemConsumeEffect {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3609,7 +4453,16 @@ impl Decode for ItemConsumeEffect {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemConsumeEffect {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).r#type.0);
@@ -3672,7 +4525,16 @@ impl Encode for ItemConsumeEffect {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemConsumeEffect {
     fn generate(g: &mut Gen) -> Self {
@@ -3739,7 +4601,18 @@ impl Generate for ItemConsumeEffect {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemEffectDetail`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemEffectDetail {
@@ -3756,7 +4629,18 @@ pub struct ItemEffectDetail {
     /// `hiddenEffect`
     pub hidden_effect: Option<Box<crate::defs::p775::types::ItemEffectDetail>>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemEffectDetail {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3783,7 +4667,18 @@ impl Decode for ItemEffectDetail {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemEffectDetail {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).amplifier);
@@ -3801,7 +4696,18 @@ impl Encode for ItemEffectDetail {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemEffectDetail {
     fn generate(g: &mut Gen) -> Self {
@@ -3830,11 +4736,33 @@ impl Generate for ItemEffectDetail {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct ItemFireworkExplosionShape(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl ItemFireworkExplosionShape {
     /// `small_ball`
     pub const SMALL_BALL: Self = Self(0);
@@ -3858,7 +4786,18 @@ impl ItemFireworkExplosionShape {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for ItemFireworkExplosionShape {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -3868,7 +4807,18 @@ impl std::fmt::Debug for ItemFireworkExplosionShape {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemFireworkExplosion`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemFireworkExplosion {
@@ -3883,7 +4833,18 @@ pub struct ItemFireworkExplosion {
     /// `hasTwinkle`
     pub has_twinkle: bool,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemFireworkExplosion {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3922,7 +4883,18 @@ impl Decode for ItemFireworkExplosion {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemFireworkExplosion {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).shape.0);
@@ -3939,7 +4911,18 @@ impl Encode for ItemFireworkExplosion {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemFireworkExplosion {
     fn generate(g: &mut Gen) -> Self {
@@ -3978,7 +4961,18 @@ impl Generate for ItemFireworkExplosion {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemPotionEffect`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemPotionEffect {
@@ -3987,7 +4981,18 @@ pub struct ItemPotionEffect {
     /// `details`
     pub details: crate::defs::p775::types::ItemEffectDetail,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemPotionEffect {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4000,7 +5005,18 @@ impl Decode for ItemPotionEffect {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemPotionEffect {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).id);
@@ -4008,7 +5024,18 @@ impl Encode for ItemPotionEffect {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemPotionEffect {
     fn generate(g: &mut Gen) -> Self {
@@ -4023,7 +5050,18 @@ impl Generate for ItemPotionEffect {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemSoundEvent`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemSoundEvent {
@@ -4032,7 +5070,18 @@ pub struct ItemSoundEvent {
     /// `fixedRange`
     pub fixed_range: Option<f32>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemSoundEvent {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4049,7 +5098,18 @@ impl Decode for ItemSoundEvent {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemSoundEvent {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).sound_name)?;
@@ -4063,7 +5123,18 @@ impl Encode for ItemSoundEvent {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemSoundEvent {
     fn generate(g: &mut Gen) -> Self {
@@ -4228,7 +5299,18 @@ impl Generate for ItemStackTemplate {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ItemWrittenBookPage`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ItemWrittenBookPage {
@@ -4237,7 +5319,18 @@ pub struct ItemWrittenBookPage {
     /// `filteredContent`
     pub filtered_content: Option<AnonNbt>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ItemWrittenBookPage {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4250,7 +5343,18 @@ impl Decode for ItemWrittenBookPage {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ItemWrittenBookPage {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).content.write(w);
@@ -4258,7 +5362,18 @@ impl Encode for ItemWrittenBookPage {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemWrittenBookPage {
     fn generate(g: &mut Gen) -> Self {
@@ -4273,7 +5388,18 @@ impl Generate for ItemWrittenBookPage {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `JukeboxSongData`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JukeboxSongData {
@@ -4286,7 +5412,18 @@ pub struct JukeboxSongData {
     /// `comparatorOutput`
     pub comparator_output: i32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for JukeboxSongData {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4310,7 +5447,18 @@ impl Decode for JukeboxSongData {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for JukeboxSongData {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         match &(*self).sound_event {
@@ -4331,7 +5479,18 @@ impl Encode for JukeboxSongData {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for JukeboxSongData {
     fn generate(g: &mut Gen) -> Self {
@@ -4357,7 +5516,12 @@ impl Generate for JukeboxSongData {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 /// Named type `KineticWeaponCondition`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct KineticWeaponCondition {
@@ -4368,7 +5532,12 @@ pub struct KineticWeaponCondition {
     /// `minRelativeSpeed`
     pub min_relative_speed: f32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 impl Decode for KineticWeaponCondition {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4383,7 +5552,12 @@ impl Decode for KineticWeaponCondition {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 impl Encode for KineticWeaponCondition {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).max_duration_ticks);
@@ -4392,7 +5566,12 @@ impl Encode for KineticWeaponCondition {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for KineticWeaponCondition {
     fn generate(g: &mut Gen) -> Self {
@@ -4409,11 +5588,23 @@ impl Generate for KineticWeaponCondition {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct NodeType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl NodeType {
     /// `blocked`
     pub const BLOCKED: Self = Self(0);
@@ -4500,7 +5691,13 @@ impl NodeType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for NodeType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -4510,7 +5707,13 @@ impl std::fmt::Debug for NodeType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `Node`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
@@ -4527,7 +5730,13 @@ pub struct Node {
     /// `f`
     pub f: f32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Node {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4548,7 +5757,13 @@ impl Decode for Node {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Node {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).position.encode(w)?;
@@ -4560,7 +5775,13 @@ impl Encode for Node {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Node {
     fn generate(g: &mut Gen) -> Self {
@@ -4590,7 +5811,13 @@ impl Generate for Node {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `PartialResolvableProfile`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartialResolvableProfile {
@@ -4601,7 +5828,13 @@ pub struct PartialResolvableProfile {
     /// `properties`
     pub properties: Vec<crate::defs::p775::types::GameProfileProperty>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for PartialResolvableProfile {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -4634,7 +5867,13 @@ impl Decode for PartialResolvableProfile {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for PartialResolvableProfile {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         match &(*self).name {
@@ -4658,7 +5897,13 @@ impl Encode for PartialResolvableProfile {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for PartialResolvableProfile {
     fn generate(g: &mut Gen) -> Self {
@@ -5058,7 +6303,17 @@ impl std::fmt::Debug for ParticleType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataDust {
@@ -5068,7 +6323,17 @@ pub struct ParticleDataDust {
     pub scale: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataDustColorTransition {
@@ -5080,11 +6345,33 @@ pub struct ParticleDataDustColorTransition {
     pub scale: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct ParticleDataVibrationPositionType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl ParticleDataVibrationPositionType {
     /// `block`
     pub const BLOCK: Self = Self(0);
@@ -5099,7 +6386,18 @@ impl ParticleDataVibrationPositionType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for ParticleDataVibrationPositionType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -5109,7 +6407,18 @@ impl std::fmt::Debug for ParticleDataVibrationPositionType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataVibrationPositionEntity {
@@ -5119,7 +6428,18 @@ pub struct ParticleDataVibrationPositionEntity {
     pub entity_eye_height: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Switch on `positionType`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParticleDataVibrationPosition {
@@ -5131,7 +6451,18 @@ pub enum ParticleDataVibrationPosition {
     Other,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataVibration {
@@ -5143,7 +6474,16 @@ pub struct ParticleDataVibration {
     pub ticks: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataTrail {
@@ -5155,7 +6495,13 @@ pub struct ParticleDataTrail {
     pub duration: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataDragonBreath {
@@ -5163,7 +6509,13 @@ pub struct ParticleDataDragonBreath {
     pub power: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataEffect {
@@ -5173,7 +6525,13 @@ pub struct ParticleDataEffect {
     pub power: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataInstantEffect {
@@ -5894,11 +7252,23 @@ impl Generate for PathDebugData {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct PlayerSkinPatchModel(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl PlayerSkinPatchModel {
     /// `wide`
     pub const WIDE: Self = Self(0);
@@ -5913,7 +7283,13 @@ impl PlayerSkinPatchModel {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for PlayerSkinPatchModel {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -5923,7 +7299,13 @@ impl std::fmt::Debug for PlayerSkinPatchModel {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `PlayerSkinPatch`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlayerSkinPatch {
@@ -5936,7 +7318,13 @@ pub struct PlayerSkinPatch {
     /// `model`
     pub model: Option<crate::defs::p775::types::PlayerSkinPatchModel>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for PlayerSkinPatch {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -5971,7 +7359,13 @@ impl Decode for PlayerSkinPatch {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for PlayerSkinPatch {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         match &(*self).body {
@@ -6005,7 +7399,13 @@ impl Encode for PlayerSkinPatch {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for PlayerSkinPatch {
     fn generate(g: &mut Gen) -> Self {
@@ -6033,11 +7433,23 @@ impl Generate for PlayerSkinPatch {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct ResolvableProfileType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl ResolvableProfileType {
     /// `partial`
     pub const PARTIAL: Self = Self(0);
@@ -6052,7 +7464,13 @@ impl ResolvableProfileType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for ResolvableProfileType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6062,7 +7480,13 @@ impl std::fmt::Debug for ResolvableProfileType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ResolvableProfileBody {
@@ -6074,7 +7498,13 @@ pub enum ResolvableProfileBody {
     Other,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `ResolvableProfile`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvableProfile {
@@ -6085,7 +7515,13 @@ pub struct ResolvableProfile {
     /// `skinPatch`
     pub skin_patch: crate::defs::p775::types::PlayerSkinPatch,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ResolvableProfile {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -6110,7 +7546,13 @@ impl Decode for ResolvableProfile {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ResolvableProfile {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).r#type.0);
@@ -6137,7 +7579,13 @@ impl Encode for ResolvableProfile {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ResolvableProfile {
     fn generate(g: &mut Gen) -> Self {
@@ -6168,7 +7616,13 @@ impl Generate for ResolvableProfile {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `RespawnData`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RespawnData {
@@ -6179,7 +7633,13 @@ pub struct RespawnData {
     /// `pitch`
     pub pitch: f32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for RespawnData {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -6194,7 +7654,13 @@ impl Decode for RespawnData {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for RespawnData {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).global_pos.encode(w)?;
@@ -6203,7 +7669,13 @@ impl Encode for RespawnData {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for RespawnData {
     fn generate(g: &mut Gen) -> Self {
@@ -6448,7 +7920,12 @@ impl Slot {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataUseEffects {
@@ -6460,11 +7937,33 @@ pub struct SlotComponentDataUseEffects {
     pub speed_multiplier: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataRarity(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SlotComponentDataRarity {
     /// `common`
     pub const COMMON: Self = Self(0);
@@ -6485,7 +7984,18 @@ impl SlotComponentDataRarity {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SlotComponentDataRarity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6495,7 +8005,18 @@ impl std::fmt::Debug for SlotComponentDataRarity {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataEnchantmentsEnchantments {
@@ -6505,7 +8026,15 @@ pub struct SlotComponentDataEnchantmentsEnchantments {
     pub level: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataEnchantments {
@@ -6513,7 +8042,18 @@ pub struct SlotComponentDataEnchantments {
     pub enchantments: Vec<crate::defs::p775::types::SlotComponentDataEnchantmentsEnchantments>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataStoredEnchantmentsEnchantments {
@@ -6523,7 +8063,15 @@ pub struct SlotComponentDataStoredEnchantmentsEnchantments {
     pub level: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataStoredEnchantments {
@@ -6548,11 +8096,27 @@ pub struct SlotComponentDataCanBreak {
     pub predicates: Vec<crate::defs::p775::types::ItemBlockPredicate>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataAttributeModifiersOperation(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SlotComponentDataAttributeModifiersOperation {
     /// `add`
     pub const ADD: Self = Self(0);
@@ -6570,7 +8134,15 @@ impl SlotComponentDataAttributeModifiersOperation {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SlotComponentDataAttributeModifiersOperation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6584,11 +8156,27 @@ impl std::fmt::Debug for SlotComponentDataAttributeModifiersOperation {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataAttributeModifiersSlot(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SlotComponentDataAttributeModifiersSlot {
     /// `any`
     pub const ANY: Self = Self(0);
@@ -6630,7 +8218,15 @@ impl SlotComponentDataAttributeModifiersSlot {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SlotComponentDataAttributeModifiersSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6640,11 +8236,25 @@ impl std::fmt::Debug for SlotComponentDataAttributeModifiersSlot {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataAttributeModifiersDisplayType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SlotComponentDataAttributeModifiersDisplayType {
     /// `default`
     pub const DEFAULT: Self = Self(0);
@@ -6662,7 +8272,14 @@ impl SlotComponentDataAttributeModifiersDisplayType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SlotComponentDataAttributeModifiersDisplayType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6676,7 +8293,14 @@ impl std::fmt::Debug for SlotComponentDataAttributeModifiersDisplayType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataAttributeModifiersDisplay {
@@ -6686,7 +8310,14 @@ pub struct SlotComponentDataAttributeModifiersDisplay {
     pub component: Option<AnonNbt>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataAttributeModifiers {
@@ -6704,7 +8335,17 @@ pub struct SlotComponentDataAttributeModifiers {
     pub display: crate::defs::p775::types::SlotComponentDataAttributeModifiersDisplay,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataCustomModelData {
@@ -6718,7 +8359,15 @@ pub struct SlotComponentDataCustomModelData {
     pub colors: Vec<i32>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataTooltipDisplay {
@@ -6728,7 +8377,15 @@ pub struct SlotComponentDataTooltipDisplay {
     pub hidden_components: Vec<i32>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataBlocksAttacksDamageReductions {
@@ -6742,7 +8399,15 @@ pub struct SlotComponentDataBlocksAttacksDamageReductions {
     pub factor: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataBlocksAttacksItemDamage {
@@ -6775,7 +8440,17 @@ pub struct SlotComponentDataBlocksAttacks {
     pub disable_sound: Option<Holder<crate::defs::p775::types::ItemSoundEvent>>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataFood {
@@ -6787,11 +8462,27 @@ pub struct SlotComponentDataFood {
     pub can_always_eat: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataConsumableAnimation(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SlotComponentDataConsumableAnimation {
     /// `none`
     pub const NONE: Self = Self(0);
@@ -6833,7 +8524,15 @@ impl SlotComponentDataConsumableAnimation {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SlotComponentDataConsumableAnimation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6843,7 +8542,14 @@ impl std::fmt::Debug for SlotComponentDataConsumableAnimation {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataConsumable {
@@ -6859,7 +8565,17 @@ pub struct SlotComponentDataConsumable {
     pub effects: Vec<crate::defs::p775::types::ItemConsumeEffect>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataUseCooldown {
@@ -6877,7 +8593,18 @@ pub struct SlotComponentDataDamageResistant {
     pub types: HolderSet,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataToolRules {
@@ -6889,7 +8616,15 @@ pub struct SlotComponentDataToolRules {
     pub correct_drop_for_blocks: Option<bool>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataTool {
@@ -6903,7 +8638,15 @@ pub struct SlotComponentDataTool {
     pub can_destroy_blocks_in_creative: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataWeapon {
@@ -6913,7 +8656,12 @@ pub struct SlotComponentDataWeapon {
     pub disable_blocking_for_seconds: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataAttackRange {
@@ -6931,11 +8679,27 @@ pub struct SlotComponentDataAttackRange {
     pub mob_factor: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataEquippableSlot(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl SlotComponentDataEquippableSlot {
     /// `main_hand`
     pub const MAIN_HAND: Self = Self(0);
@@ -6968,7 +8732,15 @@ impl SlotComponentDataEquippableSlot {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for SlotComponentDataEquippableSlot {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -6978,7 +8750,14 @@ impl std::fmt::Debug for SlotComponentDataEquippableSlot {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataEquippable {
@@ -7006,7 +8785,17 @@ pub struct SlotComponentDataEquippable {
     pub shearing_sound: Holder<crate::defs::p775::types::ItemSoundEvent>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataRepairable {
@@ -7014,7 +8803,16 @@ pub struct SlotComponentDataRepairable {
     pub items: HolderSet,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataDeathProtection {
@@ -7022,7 +8820,12 @@ pub struct SlotComponentDataDeathProtection {
     pub effects: Vec<crate::defs::p775::types::ItemConsumeEffect>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataPiercingWeapon {
@@ -7036,7 +8839,12 @@ pub struct SlotComponentDataPiercingWeapon {
     pub hit_sound: Option<Holder<crate::defs::p775::types::ItemSoundEvent>>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataKineticWeapon {
@@ -7060,11 +8868,11 @@ pub struct SlotComponentDataKineticWeapon {
     pub hit_sound: Option<Holder<crate::defs::p775::types::ItemSoundEvent>>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v1_21_11"))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct SlotComponentDataSwingAnimationType(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v1_21_11"))]
 impl SlotComponentDataSwingAnimationType {
     /// `none`
     pub const NONE: Self = Self(0);
@@ -7082,7 +8890,7 @@ impl SlotComponentDataSwingAnimationType {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v1_21_11"))]
 impl std::fmt::Debug for SlotComponentDataSwingAnimationType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -7092,7 +8900,7 @@ impl std::fmt::Debug for SlotComponentDataSwingAnimationType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v1_21_11"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataSwingAnimation {
@@ -7189,7 +8997,18 @@ pub struct SlotComponentDataBundleContents {
     pub contents: Vec<crate::defs::p775::types::ItemStackTemplate>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataPotionContents {
@@ -7203,7 +9022,18 @@ pub struct SlotComponentDataPotionContents {
     pub custom_name: Option<ByteString>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataSuspiciousStewEffectsEffects {
@@ -7213,7 +9043,18 @@ pub struct SlotComponentDataSuspiciousStewEffectsEffects {
     pub duration: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataSuspiciousStewEffects {
@@ -7221,7 +9062,18 @@ pub struct SlotComponentDataSuspiciousStewEffects {
     pub effects: Vec<crate::defs::p775::types::SlotComponentDataSuspiciousStewEffectsEffects>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataWritableBookContent {
@@ -7229,7 +9081,18 @@ pub struct SlotComponentDataWritableBookContent {
     pub pages: Vec<crate::defs::p775::types::ItemBookPage>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataWrittenBookContent {
@@ -7247,7 +9110,14 @@ pub struct SlotComponentDataWrittenBookContent {
     pub resolved: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataTrim {
@@ -7257,7 +9127,13 @@ pub struct SlotComponentDataTrim {
     pub pattern: Holder<crate::defs::p775::types::ArmorTrimPattern>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataEntityData {
@@ -7267,7 +9143,13 @@ pub struct SlotComponentDataEntityData {
     pub data: AnonNbt,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataBlockEntityData {
@@ -7277,7 +9159,13 @@ pub struct SlotComponentDataBlockEntityData {
     pub data: AnonNbt,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataLodestoneTracker {
@@ -7287,7 +9175,18 @@ pub struct SlotComponentDataLodestoneTracker {
     pub tracked: bool,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataFireworks {
@@ -7297,7 +9196,17 @@ pub struct SlotComponentDataFireworks {
     pub explosions: Vec<crate::defs::p775::types::ItemFireworkExplosion>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataBannerPatterns {
@@ -7305,7 +9214,17 @@ pub struct SlotComponentDataBannerPatterns {
     pub layers: Vec<crate::defs::p775::types::BannerPatternLayer>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataPotDecorations {
@@ -7321,7 +9240,17 @@ pub struct SlotComponentDataContainer {
     pub contents: Vec<Option<crate::defs::p775::types::ItemStackTemplate>>,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataBlockStateProperties {
@@ -7331,7 +9260,17 @@ pub struct SlotComponentDataBlockStateProperties {
     pub value: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlotComponentDataBlockState {
@@ -12864,7 +14803,18 @@ impl Generate for UntrustedSlotComponent {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `chunkBlockEntity`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChunkBlockEntity {
@@ -12879,7 +14829,18 @@ pub struct ChunkBlockEntity {
     /// `nbtData`
     pub nbt_data: Option<AnonNbt>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for ChunkBlockEntity {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -12899,7 +14860,18 @@ impl Decode for ChunkBlockEntity {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for ChunkBlockEntity {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         {
@@ -12926,7 +14898,18 @@ impl Encode for ChunkBlockEntity {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ChunkBlockEntity {
     fn generate(g: &mut Gen) -> Self {
@@ -12947,7 +14930,14 @@ impl Generate for ChunkBlockEntity {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct CommandNodeFlags {
@@ -12965,11 +14955,21 @@ pub struct CommandNodeFlags {
     pub command_node_type: u8,
 }
 
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct CommandNodeExtraNodeDataCase2Parser(pub i32);
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl CommandNodeExtraNodeDataCase2Parser {
     /// `brigadier:bool`
     pub const BRIGADIER_BOOL: Self = Self(0);
@@ -13149,7 +15149,12 @@ impl CommandNodeExtraNodeDataCase2Parser {
         }
     }
 }
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for CommandNodeExtraNodeDataCase2Parser {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -13159,7 +15164,18 @@ impl std::fmt::Debug for CommandNodeExtraNodeDataCase2Parser {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNodeExtraNodeDataCase2PropertiesTime {
@@ -13167,7 +15183,18 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesTime {
     pub min: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNodeExtraNodeDataCase2PropertiesResourceOrTagKey {
@@ -13175,7 +15202,18 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesResourceOrTagKey {
     pub registry: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNodeExtraNodeDataCase2PropertiesResourceKey {
@@ -13183,7 +15221,15 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesResourceKey {
     pub registry: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNodeExtraNodeDataCase2PropertiesResourceSelector {
@@ -13191,7 +15237,14 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesResourceSelector {
     pub registry: ByteString,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Switch on `parser`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandNodeExtraNodeDataCase2Properties {
@@ -13311,7 +15364,12 @@ pub enum CommandNodeExtraNodeDataCase2Properties {
     Other,
 }
 
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNodeExtraNodeDataCase2 {
@@ -13325,7 +15383,12 @@ pub struct CommandNodeExtraNodeDataCase2 {
     pub suggestion_type: Option<ByteString>,
 }
 
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Switch on `flags/command_node_type`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandNodeExtraNodeData {
@@ -13339,7 +15402,12 @@ pub enum CommandNodeExtraNodeData {
     Other,
 }
 
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `command_node`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNode {
@@ -13352,7 +15420,12 @@ pub struct CommandNode {
     /// `extraNodeData`
     pub extra_node_data: crate::defs::p775::types::CommandNodeExtraNodeData,
 }
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for CommandNode {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -13538,7 +15611,12 @@ impl Decode for CommandNode {
         })
     }
 }
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for CommandNode {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         {
@@ -13659,7 +15737,12 @@ impl Encode for CommandNode {
         Ok(())
     }
 }
-#[cfg(feature = "v26_1")]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for CommandNode {
     fn generate(g: &mut Gen) -> Self {
@@ -14003,7 +16086,18 @@ impl std::fmt::Debug for EntityMetadataEntryType {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityMetadataEntryValueRotations {
@@ -14015,7 +16109,18 @@ pub struct EntityMetadataEntryValueRotations {
     pub roll: f32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityMetadataEntryValueVillagerData {
@@ -14027,11 +16132,21 @@ pub struct EntityMetadataEntryValueVillagerData {
     pub level: i32,
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct EntityMetadataEntryValueHumanoidArm(pub i32);
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 impl EntityMetadataEntryValueHumanoidArm {
     /// `left`
     pub const LEFT: Self = Self(0);
@@ -14046,7 +16161,12 @@ impl EntityMetadataEntryValueHumanoidArm {
         }
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_11"
+))]
 impl std::fmt::Debug for EntityMetadataEntryValueHumanoidArm {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -15032,7 +17152,13 @@ impl Generate for EntityMetadataEntry {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `game_profile_name_prop`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameProfileNameProp {
@@ -15041,7 +17167,13 @@ pub struct GameProfileNameProp {
     /// `properties`
     pub properties: Vec<crate::defs::p775::types::GameProfileProperty>,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for GameProfileNameProp {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15064,7 +17196,13 @@ impl Decode for GameProfileNameProp {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for GameProfileNameProp {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).name)?;
@@ -15075,7 +17213,13 @@ impl Encode for GameProfileNameProp {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for GameProfileNameProp {
     fn generate(g: &mut Gen) -> Self {
@@ -15099,7 +17243,18 @@ impl Generate for GameProfileNameProp {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `packedChunkPos`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PackedChunkPos {
@@ -15108,7 +17263,18 @@ pub struct PackedChunkPos {
     /// `x`
     pub x: i32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for PackedChunkPos {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15118,7 +17284,18 @@ impl Decode for PackedChunkPos {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for PackedChunkPos {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_i32((*self).z);
@@ -15126,7 +17303,18 @@ impl Encode for PackedChunkPos {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for PackedChunkPos {
     fn generate(g: &mut Gen) -> Self {
@@ -15138,7 +17326,18 @@ impl Generate for PackedChunkPos {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `vec2f`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec2f {
@@ -15147,7 +17346,18 @@ pub struct Vec2f {
     /// `y`
     pub y: f32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Vec2f {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15157,7 +17367,18 @@ impl Decode for Vec2f {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Vec2f {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_f32((*self).x);
@@ -15165,7 +17386,18 @@ impl Encode for Vec2f {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec2f {
     fn generate(g: &mut Gen) -> Self {
@@ -15177,7 +17409,18 @@ impl Generate for Vec2f {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `vec3f`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec3f {
@@ -15188,7 +17431,18 @@ pub struct Vec3f {
     /// `z`
     pub z: f32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Vec3f {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15203,7 +17457,18 @@ impl Decode for Vec3f {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Vec3f {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_f32((*self).x);
@@ -15212,7 +17477,18 @@ impl Encode for Vec3f {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3f {
     fn generate(g: &mut Gen) -> Self {
@@ -15229,7 +17505,18 @@ impl Generate for Vec3f {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `vec3f64`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec3f64 {
@@ -15240,7 +17527,18 @@ pub struct Vec3f64 {
     /// `z`
     pub z: f64,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Vec3f64 {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15255,7 +17553,18 @@ impl Decode for Vec3f64 {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Vec3f64 {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_f64((*self).x);
@@ -15264,7 +17573,18 @@ impl Encode for Vec3f64 {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3f64 {
     fn generate(g: &mut Gen) -> Self {
@@ -15281,7 +17601,15 @@ impl Generate for Vec3f64 {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `vec3i`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec3i {
@@ -15292,7 +17620,15 @@ pub struct Vec3i {
     /// `z`
     pub z: i32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Vec3i {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15307,7 +17643,15 @@ impl Decode for Vec3i {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Vec3i {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).x);
@@ -15316,7 +17660,15 @@ impl Encode for Vec3i {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3i {
     fn generate(g: &mut Gen) -> Self {
@@ -15333,7 +17685,13 @@ impl Generate for Vec3i {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `vec3i32`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec3i32 {
@@ -15344,7 +17702,13 @@ pub struct Vec3i32 {
     /// `z`
     pub z: i32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Vec3i32 {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15359,7 +17723,13 @@ impl Decode for Vec3i32 {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Vec3i32 {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_i32((*self).x);
@@ -15368,7 +17738,13 @@ impl Encode for Vec3i32 {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3i32 {
     fn generate(g: &mut Gen) -> Self {
@@ -15385,7 +17761,18 @@ impl Generate for Vec3i32 {
     }
 }
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 /// Named type `vec4f`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec4f {
@@ -15398,7 +17785,18 @@ pub struct Vec4f {
     /// `w`
     pub w: f32,
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Decode for Vec4f {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -15415,7 +17813,18 @@ impl Decode for Vec4f {
         })
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 impl Encode for Vec4f {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_f32((*self).x);
@@ -15425,7 +17834,18 @@ impl Encode for Vec4f {
         Ok(())
     }
 }
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec4f {
     fn generate(g: &mut Gen) -> Self {

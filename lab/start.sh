@@ -10,7 +10,7 @@ if p=$(lab_pid); then echo "lab $VER already running (pid $p, 127.0.0.1:$PORT)";
 mkdir -p "$DIR/plugins" "$DL"
 JAVA="$(java_home "$JAVA_MAJOR")/bin/java"; JDK21="$(java_home 21)"
 fetch "$PAPER_URL" "$DL/$PAPER_JAR" "$PAPER_SHA"
-fetch "$GRIM_URL" "$DL/$GRIM_JAR" "$GRIM_SHA"
+[ "$FAMILY" = release ] || fetch "$GRIM_URL" "$DL/$GRIM_JAR" "$GRIM_SHA"
 ln -sf "$DL/$PAPER_JAR" "$DIR/$PAPER_JAR"
 # Old Paperclip builds (1.12.1) fetch the vanilla server from a retired URL: hand it Mojang's own jar.
 if [ -n "${VANILLA_SERVER_SHA1:-}" ] && [ ! -f "$DIR/cache/mojang_$GAME.jar" ]; then
@@ -19,6 +19,7 @@ if [ -n "${VANILLA_SERVER_SHA1:-}" ] && [ ! -f "$DIR/cache/mojang_$GAME.jar" ]; 
   echo "$VANILLA_SERVER_SHA1  $DIR/cache/mojang_$GAME.jar.part" | sha1sum -c --quiet
   mv "$DIR/cache/mojang_$GAME.jar.part" "$DIR/cache/mojang_$GAME.jar"
 fi
+if [ "$FAMILY" != release ]; then
 # LAB_GRIM_JAR=<file in lab/servers/dl>: run that Grim build instead of the pinned one (cross-checks
 # against a newer build); exactly one Grim jar is left in plugins/.
 grim=${LAB_GRIM_JAR:-$GRIM_JAR}
@@ -38,12 +39,12 @@ build_plugin() {
     local api="$SERVERS/1.8/cache/patched_1.8.8.jar"
     if [ ! -f "$api" ]; then
       mkdir -p "$SERVERS/1.8"; fetch "https://fill-data.papermc.io/v1/objects/7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86/paper-1.8.8-445.jar" "$DL/paper-1.8.8-445.jar" 7ff6d2cec671ef0d95b3723b5c92890118fb882d73b7f8fa0a2cd31d97c55f86
-      (cd "$SERVERS/1.8" && "$JDK21/bin/java" -Dpaperclip.patchonly=true -jar "$DL/paper-1.8.8-445.jar" >/dev/null)
+      (cd "$SERVERS/1.8" && "$JDK21/bin/java" -Xmx"$LAB_HEAP" -Dpaperclip.patchonly=true -jar "$DL/paper-1.8.8-445.jar" >/dev/null)
     fi
     rm -rf "$B/$name"; mkdir -p "$B/$name"
-    "$JDK21/bin/javac" -nowarn -Xlint:-options --release 8 -encoding UTF-8 -cp "$api" -d "$B/$name" $(find "$src/src" -name '*.java')
+    "$JDK21/bin/javac" -J-Xmx"$LAB_HEAP" -nowarn -Xlint:-options --release 8 -encoding UTF-8 -cp "$api" -d "$B/$name" $(find "$src/src" -name '*.java')
     find "$src" -maxdepth 1 -name '*.yml' -exec cp {} "$B/$name/" \;
-    (cd "$B/$name" && "$JDK21/bin/jar" cf "$B/$name.jar" .)
+    (cd "$B/$name" && "$JDK21/bin/jar" -J-Xmx"$LAB_HEAP" cf "$B/$name.jar" .)
     echo "$h" > "$B/$name.hash"
   fi
   cp -f "$B/$name.jar" "$DIR/plugins/$name.jar"
@@ -60,12 +61,14 @@ fi
 mkdir -p "$DIR/plugins/GhastLabFly"
 { printf '# Players that get allowFlight automatically on join / respawn / world or gamemode change.\nauto-fly:\n'
   for n in $LAB_FLY; do printf '  - %s\n' "$n"; done; } > "$DIR/plugins/GhastLabFly/config.yml"
+fi
 
 echo "eula=true" > "$DIR/eula.txt"
 cp "$here/templates/server-$FAMILY.properties" "$DIR/server.properties"
 # A sub-version server of a family: its own port and motd.
 if [ "$FAMILY" != "$VER" ]; then
-  sed -i -e "s/^server-port=.*/server-port=$PORT/" -e "s/^motd=.*/motd=ghast lab $GAME (Paper + GrimAC)/" "$DIR/server.properties"
+  with="Paper + GrimAC"; [ "$FAMILY" != release ] || with=Paper
+  sed -i -e "s/^server-port=.*/server-port=$PORT/" -e "s/^motd=.*/motd=ghast lab $GAME ($with)/" "$DIR/server.properties"
 fi
 # LAB_PROPS="key=value ...": per-run overrides of the template (e.g. spawn-protection=16).
 for kv in ${LAB_PROPS:-}; do
@@ -94,7 +97,7 @@ had_grim_cfg=0; grim_cfg >/dev/null && had_grim_cfg=1
 cd "$DIR"
 launch=$PAPER_JAR
 if [ -n "${PATCHED_JAR:-}" ]; then
-  [ -f "$PATCHED_JAR" ] || "$JAVA" -Dpaperclip.patchonly=true -jar "$PAPER_JAR" > /dev/null 2>&1 || true
+  [ -f "$PATCHED_JAR" ] || "$JAVA" -Xmx"$LAB_HEAP" -Dpaperclip.patchonly=true -jar "$PAPER_JAR" > /dev/null 2>&1 || true
   [ -f "$PATCHED_JAR" ] || { echo "Paperclip wrote no $PATCHED_JAR" >&2; exit 1; }
   launch=$PATCHED_JAR
 fi
@@ -108,7 +111,7 @@ echo $! > server.pid
 for _ in $(seq 1 180); do
   if grep -qa 'Done (' logs/stdout.txt; then
     if [ "$had_grim_cfg" = 0 ] && [ "$(grim_cfg)" = patched ]; then "$here/console.sh" "$VER" "grim reload" >/dev/null || true; fi
-    if [ "$fresh" = 1 ]; then
+    if [ "$fresh" = 1 ] && [ "$FAMILY" != release ]; then
       # new world: move the spawn (and so the always-loaded spawn chunks) to the test pad at 0,0, then restart
       "$here/console.sh" "$VER" "setworldspawn 0 4 0" >/dev/null; "$here/stop.sh" "$VER" >/dev/null; exec "$here/start.sh" "$VER"
     fi

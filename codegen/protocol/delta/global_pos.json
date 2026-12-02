@@ -1,0 +1,38 @@
+{
+ "protocols": [767, 768, 769, 770, 772],
+ "base": "1.21.1, 1.21.3, 1.21.4, 1.21.5, 1.21.8",
+ "doc": "The optional global position of entity metadata as the server writes it: a dimension name and a block position. minecraft-data has only the name before pc/1.21.9, where it adds the GlobalPos type used here.",
+ "ops": [
+  {
+   "op": "add",
+   "path": "/types/GlobalPos",
+   "value": [
+    "container",
+    [
+     {
+      "name": "dimensionName",
+      "type": "string"
+     },
+     {
+      "name": "location",
+      "type": "position"
+     }
+    ]
+   ],
+   "why": "GlobalPos.STREAM_CODEC is StreamCodec.composite(ResourceKey.streamCodec(Registries.DIMENSION), BlockPos.STREAM_CODEC): the definition minecraft-data has from pc/1.21.9 on"
+  },
+  {
+   "op": "replace",
+   "path": "/types/entityMetadataEntry/1/2/type/1/fields/optional_global_pos",
+   "expect": [
+    "option",
+    "string"
+   ],
+   "value": [
+    "option",
+    "GlobalPos"
+   ],
+   "why": "EntityDataSerializers.OPTIONAL_GLOBAL_POS is GlobalPos.STREAM_CODEC made optional, so a block position follows the dimension name (checked in the 1.21.1, 1.21.3, 1.21.4, 1.21.5 and 1.21.8 server jars)"
+  }
+ ]
+}

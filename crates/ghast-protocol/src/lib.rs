@@ -7,8 +7,9 @@
 //! - [`types`], [`nbt`], [`chat`]: hand-written shared types — [`BlockPos`] with the
 //!   per-version bit layout, slots, lazily parsed NBT ([`nbt::RawNbt`]), chat JSON.
 //! - Generated packet modules per protocol version (`v1_8` = protocol 47, `v1_12_1` = 338,
-//!   `v1_12_2` = 340, `v1_16_5` = 754, `v26_1` = 775, `v26_2` = 776, `v26_3` = 777), each with typed
-//!   packets, one enum per state
+//!   `v1_12_2` = 340, `v1_16_5` = 754, `v26_1` = 775, `v26_2` = 776, `v26_3` = 777, and one per
+//!   other release protocol behind a feature of its own that is off by default, such as
+//!   `v1_21_4` = 769), each with typed packets, one enum per state
 //!   and direction, and id constants. The definitions themselves live once in [`defs`]
 //!   and are shared by every version whose code for them is identical. A [`Version`]
 //!   marker type ties a version's packet sets together so a version-agnostic layer can be
@@ -83,6 +84,28 @@ pub mod v26_2;
 #[cfg(feature = "v26_3")]
 #[path = "generated/v26_3/mod.rs"]
 pub mod v26_3;
+
+#[cfg(feature = "v1_21_1")]
+#[path = "generated/v1_21_1/mod.rs"]
+pub mod v1_21_1;
+#[cfg(feature = "v1_21_10")]
+#[path = "generated/v1_21_10/mod.rs"]
+pub mod v1_21_10;
+#[cfg(feature = "v1_21_11")]
+#[path = "generated/v1_21_11/mod.rs"]
+pub mod v1_21_11;
+#[cfg(feature = "v1_21_3")]
+#[path = "generated/v1_21_3/mod.rs"]
+pub mod v1_21_3;
+#[cfg(feature = "v1_21_4")]
+#[path = "generated/v1_21_4/mod.rs"]
+pub mod v1_21_4;
+#[cfg(feature = "v1_21_5")]
+#[path = "generated/v1_21_5/mod.rs"]
+pub mod v1_21_5;
+#[cfg(feature = "v1_21_8")]
+#[path = "generated/v1_21_8/mod.rs"]
+pub mod v1_21_8;
 
 pub use codec::{Decode, Encode, McWrite, Reader};
 pub use error::{DecodeError, EncodeError, FrameError};

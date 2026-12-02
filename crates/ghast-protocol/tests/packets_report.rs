@@ -1,14 +1,16 @@
-//! Packet ids of protocols 775, 776 and 777 against the vanilla server's own report.
+//! Packet ids of protocols 767 to 777 against the vanilla server's own report.
 //!
 //! `tests/data/packets_<N>.tsv` pairs every (state, direction, id) of the server's
-//! `--reports` `packets.json` (26.1.2 for 775, 26.2 for 776, 26.3 for 777) with the name used by the
+//! `--reports` `packets.json` (26.1.2 for 775, 26.2 for 776, 26.3 for 777, the newest release of
+//! each 1.21 protocol for 767 to 774) with the name used by the
 //! generated code (see `codegen/protocol/src/report.rs`). These tests check the generated
 //! packet sets against that table: same ids, same names, nothing missing on either side.
 //!
 //! When the report itself is in the git-ignored cache
 //! (`.cache/mojang/26.1.2/reports/reports/packets.json`,
 //! `.cache/mojang/26.2/generated/reports/packets.json`,
-//! `.cache/mojang/26.3/generated/reports/packets.json`, made by
+//! `.cache/mojang/26.3/generated/reports/packets.json`,
+//! `.cache/mojang/<release>/generated/reports/packets.json` for the 1.21 releases, made by
 //! `java -DbundlerMainClass=net.minecraft.data.Main -jar server.jar --reports`), the table
 //! is also checked against it.
 
@@ -218,4 +220,46 @@ version!(
     v26_3,
     "data/packets_777.tsv",
     "/../../.cache/mojang/26.3/generated/reports/packets.json"
+);
+version!(
+    "v1_21_1",
+    v1_21_1,
+    "data/packets_767.tsv",
+    "/../../.cache/mojang/1.21.1/generated/reports/packets.json"
+);
+version!(
+    "v1_21_3",
+    v1_21_3,
+    "data/packets_768.tsv",
+    "/../../.cache/mojang/1.21.3/generated/reports/packets.json"
+);
+version!(
+    "v1_21_4",
+    v1_21_4,
+    "data/packets_769.tsv",
+    "/../../.cache/mojang/1.21.4/generated/reports/packets.json"
+);
+version!(
+    "v1_21_5",
+    v1_21_5,
+    "data/packets_770.tsv",
+    "/../../.cache/mojang/1.21.5/generated/reports/packets.json"
+);
+version!(
+    "v1_21_8",
+    v1_21_8,
+    "data/packets_772.tsv",
+    "/../../.cache/mojang/1.21.8/generated/reports/packets.json"
+);
+version!(
+    "v1_21_10",
+    v1_21_10,
+    "data/packets_773.tsv",
+    "/../../.cache/mojang/1.21.10/generated/reports/packets.json"
+);
+version!(
+    "v1_21_11",
+    v1_21_11,
+    "data/packets_774.tsv",
+    "/../../.cache/mojang/1.21.11/generated/reports/packets.json"
 );

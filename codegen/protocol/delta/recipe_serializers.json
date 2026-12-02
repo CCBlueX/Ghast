@@ -1,0 +1,69 @@
+{
+ "protocols": [766, 767],
+ "base": "1.20.6, 1.21.1",
+ "doc": "Recipe serializer ids of 1.20.5 - 1.21.1 as the server registers them. minecraft-data pc/1.20.5 and pc/1.21.1 still list crafting_special_banneraddpattern, which these versions do not have, so every id from 11 on is one too high there.",
+ "ops": [
+  {
+   "op": "replace",
+   "path": "/play/toClient/types/packet_declare_recipes/1/0/type/1/type/1/1/type/1/mappings",
+   "expect": {
+    "0": "minecraft:crafting_shaped",
+    "1": "minecraft:crafting_shapeless",
+    "2": "minecraft:crafting_special_armordye",
+    "3": "minecraft:crafting_special_bookcloning",
+    "4": "minecraft:crafting_special_mapcloning",
+    "5": "minecraft:crafting_special_mapextending",
+    "6": "minecraft:crafting_special_firework_rocket",
+    "7": "minecraft:crafting_special_firework_star",
+    "8": "minecraft:crafting_special_firework_star_fade",
+    "9": "minecraft:crafting_special_tippedarrow",
+    "10": "minecraft:crafting_special_bannerduplicate",
+    "11": "minecraft:crafting_special_banneraddpattern",
+    "12": "minecraft:crafting_special_shielddecoration",
+    "13": "minecraft:crafting_special_shulkerboxcoloring",
+    "14": "minecraft:crafting_special_suspiciousstew",
+    "15": "minecraft:crafting_special_repairitem",
+    "16": "minecraft:smelting",
+    "17": "minecraft:blasting",
+    "18": "minecraft:smoking",
+    "19": "minecraft:campfire_cooking",
+    "20": "minecraft:stonecutting",
+    "21": "minecraft:smithing_transform",
+    "22": "minecraft:smithing_trim",
+    "23": "minecraft:crafting_decorated_pot"
+   },
+   "value": {
+    "0": "minecraft:crafting_shaped",
+    "1": "minecraft:crafting_shapeless",
+    "2": "minecraft:crafting_special_armordye",
+    "3": "minecraft:crafting_special_bookcloning",
+    "4": "minecraft:crafting_special_mapcloning",
+    "5": "minecraft:crafting_special_mapextending",
+    "6": "minecraft:crafting_special_firework_rocket",
+    "7": "minecraft:crafting_special_firework_star",
+    "8": "minecraft:crafting_special_firework_star_fade",
+    "9": "minecraft:crafting_special_tippedarrow",
+    "10": "minecraft:crafting_special_bannerduplicate",
+    "11": "minecraft:crafting_special_shielddecoration",
+    "12": "minecraft:crafting_special_shulkerboxcoloring",
+    "13": "minecraft:crafting_special_suspiciousstew",
+    "14": "minecraft:crafting_special_repairitem",
+    "15": "minecraft:smelting",
+    "16": "minecraft:blasting",
+    "17": "minecraft:smoking",
+    "18": "minecraft:campfire_cooking",
+    "19": "minecraft:stonecutting",
+    "20": "minecraft:smithing_transform",
+    "21": "minecraft:smithing_trim",
+    "22": "minecraft:crafting_decorated_pot"
+   },
+   "why": "RecipeSerializer registers 23 serializers in 1.20.6 and 1.21.1, shield decoration as the twelfth (id 11): the registration order in both server jars, found by a live decode failure of declare_recipes on both"
+  },
+  {
+   "op": "remove",
+   "path": "/play/toClient/types/packet_declare_recipes/1/0/type/1/type/1/2/type/1/fields/minecraft:crafting_special_banneraddpattern",
+   "expect": "minecraft_simple_recipe_format",
+   "why": "no recipe serializer of that name is registered in 1.20.6 or 1.21.1, so no id selects the case"
+  }
+ ]
+}

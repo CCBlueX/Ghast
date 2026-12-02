@@ -5,11 +5,55 @@
 
 //! Definitions first used by protocol 775 (Minecraft 26.1 – 26.1.2).
 
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 pub mod configuration;
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 pub mod login;
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 pub mod play;
-#[cfg(any(feature = "v26_1", feature = "v26_2", feature = "v26_3"))]
+#[cfg(any(
+    feature = "v26_1",
+    feature = "v26_2",
+    feature = "v26_3",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8",
+    feature = "v1_21_10",
+    feature = "v1_21_11"
+))]
 pub mod types;

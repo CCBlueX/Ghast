@@ -71,6 +71,16 @@ with Grim 2.3.74 and Java 25, the same pad. The 26.x-only scripts (`elytra.sh`, 
 `LAB_VER=26.3` (`proxy-switch.sh`, `online-26.1.sh` too); the others take the version as
 their first argument.
 
+**Release labs**: `releases.txt` lists further Paper servers, one release a line: lab name (the
+game version), port, Java major, Paper build, its sha256, and for builds whose Paperclip needs it
+the sha1 of Mojang's server jar.
+`./start.sh 1.21.4` starts one like any other lab (offline mode, `-Xmx896M`, a directory and port of
+its own); these have default terrain, no Grim and no lab plugin. `./join.sh [name ...]` (default:
+all of them) starts each in turn, runs the `ghast-protocol` example `join` against it for
+`JOIN_SECONDS` (30), stops it and prints the example's verdict; the full output is kept in
+`results/join-<name>.txt`. Build the example with every version it should join:
+`cargo build --release -p ghast-protocol --all-features --example join`.
+
 Known Paper 26.3 log noise: a join more than 10 blocks from x/y/z 0 logs "moved too quickly!" with
 the absolute position (a few times, then normal). 26.3's `accept_teleportation` runs the movement
 check against the listener's first-tick reference, still (0, 0, 0) because Paper handles packets

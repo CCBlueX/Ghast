@@ -605,7 +605,7 @@ impl<'a> Resolver<'a> {
             "lpVec3" => Some(Prim::LpVec3),
             "entityMoveDelta" => Some(Prim::EntityMoveDelta),
             "position" => Some(Prim::Position),
-            "slot" => Some(Prim::Slot),
+            "slot" if !self.named.contains_key("slot") => Some(Prim::Slot),
             _ => None,
         };
         if let Some(p) = prim {

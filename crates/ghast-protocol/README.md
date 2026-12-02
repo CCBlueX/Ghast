@@ -9,6 +9,7 @@ types per protocol version, framing, compression, encryption, NBT. No game logic
 | `v1_12_1` (feature `v1_12_2`) | Protocol 338 (1.12.1): the 1.12.2 definitions except the keep-alive packets (VarInt ids, as in 1.8) |
 | `v1_12_2` (feature `v1_12_2`) | Protocol 340 (1.12.2) |
 | `v1_16_5` (feature `v1_16_5`) | Protocol 754 (1.16.4 – 1.16.5); also the layout of 751 (1.16.2) and 753 (1.16.3), which have table rows but no module of their own: write the handshake with their number |
+| `v1_21_1`, `v1_21_3`, `v1_21_4`, `v1_21_5`, `v1_21_8`, `v1_21_10`, `v1_21_11` (a feature of the same name each, none on by default) | Protocols 767 to 774 (1.21 – 1.21.11), the packet layer only: no data, world, entity or client support. 771 (1.21.6) has a table row and the `v1_21_8` module |
 | `v26_1` (feature `v26_1`) | Protocol 775 (26.1 – 26.1.2), with the configuration state |
 | `v26_2` (feature `v26_2`) | Protocol 776 (26.2) |
 | `v26_3` (feature `v26_3`) | Protocol 777 (26.3) |
@@ -159,6 +160,13 @@ changed upstream), so a stale one cannot survive:
   `cargo test -p ghast-codegen-protocol`): 26.1 `multi_block_change.records` are VarLongs
   (vanilla `ClientboundSectionBlocksUpdatePacket`; minecraft-data has had `varint` since
   1.20.2).
+- Corrections that add or remove something are deltas like the ones 26.2 and 26.3 are built
+  from (`codegen/protocol/delta/`, every op with the value it expects and its reason):
+  `recipe_serializers.json` (1.21.1: the recipe serializer ids as the server registers them,
+  without `crafting_special_banneraddpattern`), `serverbound_configuration.json` (1.21.1 to
+  1.21.5: no serverbound `custom_report_details` and `server_links`, as the server's
+  `packets.json` has it) and `global_pos.json` (1.21.1 to 1.21.8: the optional global position
+  of entity metadata is a dimension name and a block position, not the name alone).
 
 Packet ids of 26.1, 26.2 and 26.3 are cross-checked against the vanilla server's own report:
 `java -DbundlerMainClass=net.minecraft.data.Main -jar server.jar --reports` writes
@@ -194,7 +202,15 @@ cargo bench -p ghast-protocol
   byte-identically; the test also checks each item of the 776 → 777 delta
   (`codegen/protocol/delta/777.json`) against the real bytes.
 - `tests/packets_report.rs`: 26.1, 26.2 and 26.3 packet ids/names against the vanilla report
-  tables (`tests/data/packets_775.tsv`, `_776`, `_777`; 26.3: 0 mismatches).
+  tables (`tests/data/packets_775.tsv`, `_776`, `_777`; 26.3: 0 mismatches), and the same for
+  the 1.21 protocols (`packets_767.tsv` to `packets_774.tsv`).
+- `examples/join.rs`: an offline join with any compiled-in version, named by protocol number
+  or game version (`join 127.0.0.1:25565 1.21.4`): handshake, login, configuration where the
+  version has it, then play for 30 s. It answers keep-alives, sends one chat line and looks
+  for it in what comes back, decodes every received packet strictly and re-encodes it, and
+  lists each packet that fails either step (`JOIN_DUMP=<dir>` keeps their bodies). It exits
+  non-zero unless everything decoded, a keep-alive was answered and the chat line came back.
+  `lab/join.sh` runs it against the lab's release servers.
 - `examples/login_26_1.rs`: handshake → status → login → configuration → play against a
   live 26.1.x server, answering keep-alives, pings, teleports and chunk batches, using only
   this crate.

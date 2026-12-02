@@ -16,10 +16,26 @@ GRIM_JAR=grimac-bukkit-2.3.73.jar
 GRIM_URL=https://cdn.modrinth.com/data/LJNGWSvH/versions/1FIGlM6Q/grimac-bukkit-2.3.73.jar
 GRIM_SHA=a095331a8ba47286b27bdb9b51f0d35ae4a227632a2c50b25cedba85439f1810
 
+lab_release() {
+  local v port java build sha vanilla
+  while read -r v port java build sha vanilla; do
+    [ "$v" = "$1" ] || continue
+    VER=$v; PORT=$port; JAVA_MAJOR=$java; JAVA_FLAGS="-DPaper.IgnoreJavaVersion=true"; FAMILY=release
+    PAPER_JAR=paper-${v%.0}-$build.jar; PAPER_SHA=$sha; VANILLA_SERVER_SHA1=$vanilla
+    [ -z "$vanilla" ] || PATCHED_JAR=cache/patched_${v%.0}.jar
+    return 0
+  done < "$LAB_ROOT/releases.txt"
+  return 1
+}
+
+lab_releases() {
+  cut -d' ' -f1 "$LAB_ROOT/releases.txt"
+}
+
 # lab_select <1.8|1.12|1.16|26.1|26.2|26.3|1.12.1|1.16.2|1.16.3|1.16.4>: sets VER, GAME (the client's version
 # name), FAMILY, DIR, PORT, PAPER_JAR, PAPER_URL, PAPER_SHA, JAVA, GRIM_*
 lab_select() {
-  VANILLA_SERVER_SHA1=""; PATCHED_JAR=""
+  VANILLA_SERVER_SHA1=""; PATCHED_JAR=""; FAMILY=""
   case "${1:-}" in
     1.8|1.8.8|1.8.9|18)
       VER=1.8; PORT=25618; JAVA_MAJOR=21; JAVA_FLAGS="-DIReallyKnowWhatIAmDoingISwear=true"
@@ -84,13 +100,13 @@ lab_select() {
       GRIM_JAR=grimac-bukkit-2.3.74.jar
       GRIM_URL=https://cdn.modrinth.com/data/LJNGWSvH/versions/baDrVvfo/grimac-bukkit-2.3.74.jar
       GRIM_SHA=3ac71c0b6ef8ab586c1dd3ab4c0b3254394ef39d048e4985efb2898b9fef628c ;;
-    *) echo "usage: $(basename "$0") <1.8|1.12|1.16|26.1|26.2|26.3|1.12.1|1.16.2|1.16.3|1.16.4> ..." >&2; exit 2 ;;
+    *) lab_release "${1:-}" || { echo "usage: $(basename "$0") <1.8|1.12|1.16|26.1|26.2|26.3|1.12.1|1.16.2|1.16.3|1.16.4|$(lab_releases | tr '\n' '|' | sed 's/|$//')> ..." >&2; exit 2; } ;;
   esac
   PAPER_URL="https://fill-data.papermc.io/v1/objects/$PAPER_SHA/$PAPER_JAR"
   DIR="$SERVERS/$VER"
-  case "$VER" in 1.8) GAME=1.8.9 ;; 1.12) GAME=1.12.2 ;; 1.16) GAME=1.16.5 ;; *) GAME=$VER ;; esac
+  case "$VER" in 1.8) GAME=1.8.9 ;; 1.12) GAME=1.12.2 ;; 1.16) GAME=1.16.5 ;; *) GAME=${VER%.0} ;; esac
   # The lab family whose server template and field commands this server takes.
-  case "$VER" in 1.12.*) FAMILY=1.12 ;; 1.16.*) FAMILY=1.16 ;; *) FAMILY=$VER ;; esac
+  [ -n "$FAMILY" ] || case "$VER" in 1.12.*) FAMILY=1.12 ;; 1.16.*) FAMILY=1.16 ;; *) FAMILY=$VER ;; esac
 }
 
 is_modern() { # the selected lab runs a 26.x server

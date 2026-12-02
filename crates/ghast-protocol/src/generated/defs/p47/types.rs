@@ -85,7 +85,16 @@ pub struct EntityMetadataEntry {
     pub value: crate::defs::p47::types::EntityMetadataValue,
 }
 
-#[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_8",
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8"
+))]
 /// Named type `vec3i16`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vec3i16 {
@@ -96,7 +105,16 @@ pub struct Vec3i16 {
     /// `z`
     pub z: i16,
 }
-#[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_8",
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8"
+))]
 impl Decode for Vec3i16 {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -111,7 +129,16 @@ impl Decode for Vec3i16 {
         })
     }
 }
-#[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_8",
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8"
+))]
 impl Encode for Vec3i16 {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_i16((*self).x);
@@ -120,7 +147,16 @@ impl Encode for Vec3i16 {
         Ok(())
     }
 }
-#[cfg(any(feature = "v1_8", feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_8",
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_21_1",
+    feature = "v1_21_3",
+    feature = "v1_21_4",
+    feature = "v1_21_5",
+    feature = "v1_21_8"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3i16 {
     fn generate(g: &mut Gen) -> Self {

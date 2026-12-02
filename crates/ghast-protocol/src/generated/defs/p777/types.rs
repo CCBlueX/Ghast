@@ -551,7 +551,7 @@ impl Generate for DataComponentMatchers {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEventValueEntityPaths {
@@ -561,7 +561,7 @@ pub struct DebugSubscriptionEventValueEntityPaths {
     pub max_node_distance: f32,
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -606,7 +606,7 @@ pub enum DebugSubscriptionEventValue {
     Other,
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Named type `DebugSubscriptionEvent`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionEvent {
@@ -615,7 +615,7 @@ pub struct DebugSubscriptionEvent {
     /// `value`
     pub value: crate::defs::p777::types::DebugSubscriptionEventValue,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Decode for DebugSubscriptionEvent {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -892,7 +892,7 @@ impl Decode for DebugSubscriptionEvent {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Encode for DebugSubscriptionEvent {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).r#type.0);
@@ -1131,7 +1131,7 @@ impl Encode for DebugSubscriptionEvent {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl Generate for DebugSubscriptionEvent {
     fn generate(g: &mut Gen) -> Self {
@@ -1371,7 +1371,7 @@ impl Generate for DebugSubscriptionEvent {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefaultPayloadEntityPaths {
@@ -1381,7 +1381,7 @@ pub struct DebugSubscriptionUpdateBodyDefaultPayloadEntityPaths {
     pub max_node_distance: f32,
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -1430,7 +1430,7 @@ pub enum DebugSubscriptionUpdateBodyDefaultPayload {
     Other,
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdateBodyDefault {
@@ -1438,7 +1438,7 @@ pub struct DebugSubscriptionUpdateBodyDefault {
     pub payload: Option<crate::defs::p777::types::DebugSubscriptionUpdateBodyDefaultPayload>,
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Named type `DebugSubscriptionUpdate`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugSubscriptionUpdate {
@@ -1447,7 +1447,7 @@ pub struct DebugSubscriptionUpdate {
     /// Anonymous switch
     pub body: Option<crate::defs::p777::types::DebugSubscriptionUpdateBodyDefault>,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Decode for DebugSubscriptionUpdate {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1507,7 +1507,7 @@ impl Decode for DebugSubscriptionUpdate {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Encode for DebugSubscriptionUpdate {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).r#type.0);
@@ -1529,7 +1529,7 @@ impl Encode for DebugSubscriptionUpdate {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl Generate for DebugSubscriptionUpdate {
     fn generate(g: &mut Gen) -> Self {
@@ -3374,7 +3374,7 @@ impl Generate for Particle {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Named type `Path`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Path {
@@ -3389,7 +3389,7 @@ pub struct Path {
     /// `debugData`
     pub debug_data: crate::defs::p777::types::PathDebugData,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Decode for Path {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3418,7 +3418,7 @@ impl Decode for Path {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Encode for Path {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_bool((*self).reached);
@@ -3432,7 +3432,7 @@ impl Encode for Path {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl Generate for Path {
     fn generate(g: &mut Gen) -> Self {
@@ -3460,7 +3460,7 @@ impl Generate for Path {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// Named type `PathDebugData`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PathDebugData {
@@ -3471,7 +3471,7 @@ pub struct PathDebugData {
     /// `targetNodes`
     pub target_nodes: Vec<crate::defs::p775::types::Node>,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Decode for PathDebugData {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -3516,7 +3516,7 @@ impl Decode for PathDebugData {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl Encode for PathDebugData {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_len_varint((*self).open_set.len())?;
@@ -3534,7 +3534,7 @@ impl Encode for PathDebugData {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl Generate for PathDebugData {
     fn generate(g: &mut Gen) -> Self {

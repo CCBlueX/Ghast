@@ -1428,7 +1428,7 @@ impl<const V: i32> Generate for SetSlot<V> {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// `debug_block_value` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugBlockValue<const V: i32> {
@@ -1437,7 +1437,7 @@ pub struct DebugBlockValue<const V: i32> {
     /// `update`
     pub update: crate::defs::p777::types::DebugSubscriptionUpdate,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Decode for DebugBlockValue<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1450,7 +1450,7 @@ impl<const V: i32> Decode for DebugBlockValue<V> {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Encode for DebugBlockValue<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).block_pos.write(w, PositionLayout::Xzy)?;
@@ -1458,7 +1458,7 @@ impl<const V: i32> Encode for DebugBlockValue<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for DebugBlockValue<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -1473,7 +1473,7 @@ impl<const V: i32> Generate for DebugBlockValue<V> {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// `debug_chunk_value` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugChunkValue<const V: i32> {
@@ -1482,7 +1482,7 @@ pub struct DebugChunkValue<const V: i32> {
     /// `update`
     pub update: crate::defs::p777::types::DebugSubscriptionUpdate,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Decode for DebugChunkValue<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1495,7 +1495,7 @@ impl<const V: i32> Decode for DebugChunkValue<V> {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Encode for DebugChunkValue<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).chunk_pos.encode(w)?;
@@ -1503,7 +1503,7 @@ impl<const V: i32> Encode for DebugChunkValue<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for DebugChunkValue<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -1518,7 +1518,7 @@ impl<const V: i32> Generate for DebugChunkValue<V> {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// `debug_entity_value` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugEntityValue<const V: i32> {
@@ -1527,7 +1527,7 @@ pub struct DebugEntityValue<const V: i32> {
     /// `update`
     pub update: crate::defs::p777::types::DebugSubscriptionUpdate,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Decode for DebugEntityValue<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1540,7 +1540,7 @@ impl<const V: i32> Decode for DebugEntityValue<V> {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Encode for DebugEntityValue<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).entity_id);
@@ -1548,7 +1548,7 @@ impl<const V: i32> Encode for DebugEntityValue<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for DebugEntityValue<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -1563,14 +1563,14 @@ impl<const V: i32> Generate for DebugEntityValue<V> {
     }
 }
 
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 /// `debug_event` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DebugEvent<const V: i32> {
     /// `event`
     pub event: crate::defs::p777::types::DebugSubscriptionEvent,
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Decode for DebugEvent<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1579,14 +1579,14 @@ impl<const V: i32> Decode for DebugEvent<V> {
         })
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 impl<const V: i32> Encode for DebugEvent<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).event.encode(w)?;
         Ok(())
     }
 }
-#[cfg(feature = "v26_3")]
+#[cfg(any(feature = "v26_3", feature = "v1_21_10", feature = "v1_21_11"))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for DebugEvent<V> {
     fn generate(g: &mut Gen) -> Self {

@@ -208,3 +208,30 @@ sets!(v26_3:
     play::clientbound::ClientboundPlayPacket,
     play::serverbound::ServerboundPlayPacket,
 );
+
+macro_rules! sets_with_configuration {
+    ($($feature:literal $m:ident),* $(,)?) => {$(
+        #[cfg(feature = $feature)]
+        sets!($m:
+            handshaking::serverbound::ServerboundHandshakingPacket,
+            status::clientbound::ClientboundStatusPacket,
+            status::serverbound::ServerboundStatusPacket,
+            login::clientbound::ClientboundLoginPacket,
+            login::serverbound::ServerboundLoginPacket,
+            configuration::clientbound::ClientboundConfigurationPacket,
+            configuration::serverbound::ServerboundConfigurationPacket,
+            play::clientbound::ClientboundPlayPacket,
+            play::serverbound::ServerboundPlayPacket,
+        );
+    )*};
+}
+
+sets_with_configuration!(
+    "v1_21_1" v1_21_1,
+    "v1_21_3" v1_21_3,
+    "v1_21_4" v1_21_4,
+    "v1_21_5" v1_21_5,
+    "v1_21_8" v1_21_8,
+    "v1_21_10" v1_21_10,
+    "v1_21_11" v1_21_11,
+);

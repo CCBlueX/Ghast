@@ -56,23 +56,18 @@ pub struct VersionSpec {
     slot: Option<&'static str>,
     /// Has the configuration state (1.20.2+).
     configuration: bool,
-    variant_names: &'static [(&'static str, &'static str)],
+    variant_names: VariantNames,
     /// Reviewed deltas (`codegen/protocol/delta/<name>.json`) applied in order on top of
     /// the patched `data_key` protocol.json, for versions minecraft-data has no release
-    /// data for (see [`apply_delta`]).
+    /// data for and for corrections that add or remove something (see [`apply_delta`]).
     deltas: &'static [&'static str],
     /// `(switch path, condition with {d}, generator hints, doc)`: presence rules that
     /// replace minecraft-data's case keys where they disagree with vanilla.
-    presence: &'static [(
-        &'static str,
-        &'static str,
-        &'static [&'static str],
-        &'static str,
-    )],
+    presence: &'static [Presence],
 }
 
-/// Supported versions, ascending by protocol number (the first protocol that has a
-/// definition owns it, so the order matters).
+/// Supported versions. The first row that has a definition owns it, so the order matters:
+/// rows are appended, never inserted, and a `defs` path that exists does not move.
 const VERSIONS: &[VersionSpec] = &[
     VersionSpec {
         module: "v1_8",
@@ -118,22 +113,7 @@ const VERSIONS: &[VersionSpec] = &[
         layout: "Xyz",
         slot: Some("crate::types::slot::legacy::Slot"),
         configuration: false,
-        variant_names: &[
-            ("EntityMetadataValue.0", "Byte"),
-            ("EntityMetadataValue.1", "VarInt"),
-            ("EntityMetadataValue.2", "Float"),
-            ("EntityMetadataValue.3", "String"),
-            ("EntityMetadataValue.4", "Chat"),
-            ("EntityMetadataValue.5", "Slot"),
-            ("EntityMetadataValue.6", "Boolean"),
-            ("EntityMetadataValue.7", "Rotation"),
-            ("EntityMetadataValue.8", "Position"),
-            ("EntityMetadataValue.9", "OptPosition"),
-            ("EntityMetadataValue.10", "Direction"),
-            ("EntityMetadataValue.11", "OptUuid"),
-            ("EntityMetadataValue.12", "BlockState"),
-            ("EntityMetadataValue.13", "Nbt"),
-        ],
+        variant_names: METADATA_1_12,
         deltas: &[],
         presence: &[],
     },
@@ -148,27 +128,7 @@ const VERSIONS: &[VersionSpec] = &[
         layout: "Xzy",
         slot: Some("crate::types::slot::modern::Slot"),
         configuration: false,
-        variant_names: &[
-            ("EntityMetadataValue.0", "Byte"),
-            ("EntityMetadataValue.1", "VarInt"),
-            ("EntityMetadataValue.2", "Float"),
-            ("EntityMetadataValue.3", "String"),
-            ("EntityMetadataValue.4", "Chat"),
-            ("EntityMetadataValue.5", "OptChat"),
-            ("EntityMetadataValue.6", "Slot"),
-            ("EntityMetadataValue.7", "Boolean"),
-            ("EntityMetadataValue.8", "Rotation"),
-            ("EntityMetadataValue.9", "Position"),
-            ("EntityMetadataValue.10", "OptPosition"),
-            ("EntityMetadataValue.11", "Direction"),
-            ("EntityMetadataValue.12", "OptUuid"),
-            ("EntityMetadataValue.13", "BlockState"),
-            ("EntityMetadataValue.14", "Nbt"),
-            ("EntityMetadataValue.15", "Particle"),
-            ("EntityMetadataValue.16", "VillagerData"),
-            ("EntityMetadataValue.17", "OptVarInt"),
-            ("EntityMetadataValue.18", "Pose"),
-        ],
+        variant_names: METADATA_1_14,
         deltas: &[],
         presence: &[],
     },
@@ -188,20 +148,7 @@ const VERSIONS: &[VersionSpec] = &[
         deltas: &[],
         // Vanilla 26.1 (`ItemStack.createOptionalStreamCodec`) reads an item stack as
         // empty when the count is <= 0; minecraft-data 3.119.0 only treats 0 as empty.
-        presence: &[
-            (
-                "types.Slot.body",
-                "{d} > 0",
-                &["0", "1", "-1", "64"],
-                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
-            ),
-            (
-                "types.UntrustedSlot.body",
-                "{d} > 0",
-                &["0", "1", "-1", "64"],
-                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
-            ),
-        ],
+        presence: SLOT_PRESENCE,
     },
     VersionSpec {
         module: "v26_2",
@@ -219,20 +166,7 @@ const VERSIONS: &[VersionSpec] = &[
         variant_names: &[],
         deltas: &["776"],
         // Unchanged in 26.2 (`ItemStack.createOptionalStreamCodec`): empty iff count <= 0.
-        presence: &[
-            (
-                "types.Slot.body",
-                "{d} > 0",
-                &["0", "1", "-1", "64"],
-                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
-            ),
-            (
-                "types.UntrustedSlot.body",
-                "{d} > 0",
-                &["0", "1", "-1", "64"],
-                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
-            ),
-        ],
+        presence: SLOT_PRESENCE,
     },
     VersionSpec {
         module: "v26_3",
@@ -250,20 +184,7 @@ const VERSIONS: &[VersionSpec] = &[
         variant_names: &[],
         deltas: &["776", "777"],
         // Unchanged in 26.3 (`ItemStack.createOptionalStreamCodec`): empty iff count <= 0.
-        presence: &[
-            (
-                "types.Slot.body",
-                "{d} > 0",
-                &["0", "1", "-1", "64"],
-                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
-            ),
-            (
-                "types.UntrustedSlot.body",
-                "{d} > 0",
-                &["0", "1", "-1", "64"],
-                "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
-            ),
-        ],
+        presence: SLOT_PRESENCE,
     },
     // Sub-versions come after the rows they were split from: a shared definition lives in the
     // module of its first user in this list, so 1.12.1 reuses `defs::p340` and owns only what
@@ -281,25 +202,246 @@ const VERSIONS: &[VersionSpec] = &[
         layout: "Xyz",
         slot: Some("crate::types::slot::legacy::Slot"),
         configuration: false,
-        variant_names: &[
-            ("EntityMetadataValue.0", "Byte"),
-            ("EntityMetadataValue.1", "VarInt"),
-            ("EntityMetadataValue.2", "Float"),
-            ("EntityMetadataValue.3", "String"),
-            ("EntityMetadataValue.4", "Chat"),
-            ("EntityMetadataValue.5", "Slot"),
-            ("EntityMetadataValue.6", "Boolean"),
-            ("EntityMetadataValue.7", "Rotation"),
-            ("EntityMetadataValue.8", "Position"),
-            ("EntityMetadataValue.9", "OptPosition"),
-            ("EntityMetadataValue.10", "Direction"),
-            ("EntityMetadataValue.11", "OptUuid"),
-            ("EntityMetadataValue.12", "BlockState"),
-            ("EntityMetadataValue.13", "Nbt"),
-        ],
+        variant_names: METADATA_1_12,
         deltas: &[],
         presence: &[],
     },
+    generated(
+        "v1_21_1",
+        "V1_21_1",
+        "1.21.1",
+        "1.21 – 1.21.1",
+        "1.21.1",
+        767,
+    ),
+    generated(
+        "v1_21_3",
+        "V1_21_3",
+        "1.21.3",
+        "1.21.2 – 1.21.3",
+        "1.21.3",
+        768,
+    ),
+    generated("v1_21_4", "V1_21_4", "1.21.4", "1.21.4", "1.21.4", 769),
+    generated("v1_21_5", "V1_21_5", "1.21.5", "1.21.5", "1.21.5", 770),
+    generated(
+        "v1_21_8",
+        "V1_21_8",
+        "1.21.8",
+        "1.21.7 – 1.21.8",
+        "1.21.8",
+        772,
+    ),
+    generated(
+        "v1_21_10",
+        "V1_21_10",
+        "1.21.10",
+        "1.21.9 – 1.21.10",
+        "1.21.10",
+        773,
+    ),
+    generated("v1_21_11", "V1_21_11", "1.21.11", "1.21.11", "1.21.11", 774),
+];
+
+const fn generated(
+    module: &'static str,
+    marker: &'static str,
+    name: &'static str,
+    covers: &'static str,
+    data_key: &'static str,
+    protocol: i32,
+) -> VersionSpec {
+    VersionSpec {
+        module,
+        feature: module,
+        marker,
+        name,
+        covers,
+        data_key,
+        protocol,
+        layout: if protocol < 477 { "Xyz" } else { "Xzy" },
+        slot: match protocol {
+            ..393 => Some("crate::types::slot::legacy::Slot"),
+            404..764 => Some("crate::types::slot::modern::Slot"),
+            _ => None,
+        },
+        configuration: protocol >= 764,
+        variant_names: match protocol {
+            ..335 => METADATA_1_9,
+            335 => METADATA_1_12,
+            336..477 => METADATA_1_13,
+            477..759 => METADATA_1_14,
+            759..761 => METADATA_1_19,
+            761 => METADATA_1_19_3,
+            _ => &[],
+        },
+        deltas: match protocol {
+            767 => &[
+                "recipe_serializers",
+                "serverbound_configuration",
+                "global_pos",
+            ],
+            768..=770 => &["serverbound_configuration", "global_pos"],
+            772 => &["global_pos"],
+            _ => &[],
+        },
+        presence: match protocol {
+            ..766 => &[],
+            766..770 => SLOT_PRESENCE.split_at(1).0,
+            _ => SLOT_PRESENCE,
+        },
+    }
+}
+
+type VariantNames = &'static [(&'static str, &'static str)];
+
+const METADATA_1_9: VariantNames = &[
+    ("EntityMetadataValue.0", "Byte"),
+    ("EntityMetadataValue.1", "VarInt"),
+    ("EntityMetadataValue.2", "Float"),
+    ("EntityMetadataValue.3", "String"),
+    ("EntityMetadataValue.4", "Chat"),
+    ("EntityMetadataValue.5", "Slot"),
+    ("EntityMetadataValue.6", "Boolean"),
+    ("EntityMetadataValue.7", "Rotation"),
+    ("EntityMetadataValue.8", "Position"),
+    ("EntityMetadataValue.9", "OptPosition"),
+    ("EntityMetadataValue.10", "Direction"),
+    ("EntityMetadataValue.11", "OptUuid"),
+    ("EntityMetadataValue.12", "BlockState"),
+];
+
+const METADATA_1_12: VariantNames = &[
+    ("EntityMetadataValue.0", "Byte"),
+    ("EntityMetadataValue.1", "VarInt"),
+    ("EntityMetadataValue.2", "Float"),
+    ("EntityMetadataValue.3", "String"),
+    ("EntityMetadataValue.4", "Chat"),
+    ("EntityMetadataValue.5", "Slot"),
+    ("EntityMetadataValue.6", "Boolean"),
+    ("EntityMetadataValue.7", "Rotation"),
+    ("EntityMetadataValue.8", "Position"),
+    ("EntityMetadataValue.9", "OptPosition"),
+    ("EntityMetadataValue.10", "Direction"),
+    ("EntityMetadataValue.11", "OptUuid"),
+    ("EntityMetadataValue.12", "BlockState"),
+    ("EntityMetadataValue.13", "Nbt"),
+];
+
+const METADATA_1_13: VariantNames = &[
+    ("EntityMetadataValue.0", "Byte"),
+    ("EntityMetadataValue.1", "VarInt"),
+    ("EntityMetadataValue.2", "Float"),
+    ("EntityMetadataValue.3", "String"),
+    ("EntityMetadataValue.4", "Chat"),
+    ("EntityMetadataValue.5", "OptChat"),
+    ("EntityMetadataValue.6", "Slot"),
+    ("EntityMetadataValue.7", "Boolean"),
+    ("EntityMetadataValue.8", "Rotation"),
+    ("EntityMetadataValue.9", "Position"),
+    ("EntityMetadataValue.10", "OptPosition"),
+    ("EntityMetadataValue.11", "Direction"),
+    ("EntityMetadataValue.12", "OptUuid"),
+    ("EntityMetadataValue.13", "BlockState"),
+    ("EntityMetadataValue.14", "Nbt"),
+    ("EntityMetadataValue.15", "Particle"),
+];
+
+const METADATA_1_14: VariantNames = &[
+    ("EntityMetadataValue.0", "Byte"),
+    ("EntityMetadataValue.1", "VarInt"),
+    ("EntityMetadataValue.2", "Float"),
+    ("EntityMetadataValue.3", "String"),
+    ("EntityMetadataValue.4", "Chat"),
+    ("EntityMetadataValue.5", "OptChat"),
+    ("EntityMetadataValue.6", "Slot"),
+    ("EntityMetadataValue.7", "Boolean"),
+    ("EntityMetadataValue.8", "Rotation"),
+    ("EntityMetadataValue.9", "Position"),
+    ("EntityMetadataValue.10", "OptPosition"),
+    ("EntityMetadataValue.11", "Direction"),
+    ("EntityMetadataValue.12", "OptUuid"),
+    ("EntityMetadataValue.13", "BlockState"),
+    ("EntityMetadataValue.14", "Nbt"),
+    ("EntityMetadataValue.15", "Particle"),
+    ("EntityMetadataValue.16", "VillagerData"),
+    ("EntityMetadataValue.17", "OptVarInt"),
+    ("EntityMetadataValue.18", "Pose"),
+];
+
+const METADATA_1_19: VariantNames = &[
+    ("EntityMetadataValue.0", "Byte"),
+    ("EntityMetadataValue.1", "VarInt"),
+    ("EntityMetadataValue.2", "Float"),
+    ("EntityMetadataValue.3", "String"),
+    ("EntityMetadataValue.4", "Chat"),
+    ("EntityMetadataValue.5", "OptChat"),
+    ("EntityMetadataValue.6", "Slot"),
+    ("EntityMetadataValue.7", "Boolean"),
+    ("EntityMetadataValue.8", "Rotation"),
+    ("EntityMetadataValue.9", "Position"),
+    ("EntityMetadataValue.10", "OptPosition"),
+    ("EntityMetadataValue.11", "Direction"),
+    ("EntityMetadataValue.12", "OptUuid"),
+    ("EntityMetadataValue.13", "BlockState"),
+    ("EntityMetadataValue.14", "Nbt"),
+    ("EntityMetadataValue.15", "Particle"),
+    ("EntityMetadataValue.16", "VillagerData"),
+    ("EntityMetadataValue.17", "OptVarInt"),
+    ("EntityMetadataValue.18", "Pose"),
+    ("EntityMetadataValue.19", "CatVariant"),
+    ("EntityMetadataValue.20", "FrogVariant"),
+    ("EntityMetadataValue.21", "OptGlobalPos"),
+    ("EntityMetadataValue.22", "PaintingVariant"),
+];
+
+const METADATA_1_19_3: VariantNames = &[
+    ("EntityMetadataValue.0", "Byte"),
+    ("EntityMetadataValue.1", "VarInt"),
+    ("EntityMetadataValue.2", "VarLong"),
+    ("EntityMetadataValue.3", "Float"),
+    ("EntityMetadataValue.4", "String"),
+    ("EntityMetadataValue.5", "Chat"),
+    ("EntityMetadataValue.6", "OptChat"),
+    ("EntityMetadataValue.7", "Slot"),
+    ("EntityMetadataValue.8", "Boolean"),
+    ("EntityMetadataValue.9", "Rotation"),
+    ("EntityMetadataValue.10", "Position"),
+    ("EntityMetadataValue.11", "OptPosition"),
+    ("EntityMetadataValue.12", "Direction"),
+    ("EntityMetadataValue.13", "OptUuid"),
+    ("EntityMetadataValue.14", "BlockState"),
+    ("EntityMetadataValue.15", "Nbt"),
+    ("EntityMetadataValue.16", "Particle"),
+    ("EntityMetadataValue.17", "VillagerData"),
+    ("EntityMetadataValue.18", "OptVarInt"),
+    ("EntityMetadataValue.19", "Pose"),
+    ("EntityMetadataValue.20", "CatVariant"),
+    ("EntityMetadataValue.21", "FrogVariant"),
+    ("EntityMetadataValue.22", "OptGlobalPos"),
+    ("EntityMetadataValue.23", "PaintingVariant"),
+];
+
+type Presence = (
+    &'static str,
+    &'static str,
+    &'static [&'static str],
+    &'static str,
+);
+
+const SLOT_PRESENCE: &[Presence] = &[
+    (
+        "types.Slot.body",
+        "{d} > 0",
+        &["0", "1", "-1", "64"],
+        "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
+    ),
+    (
+        "types.UntrustedSlot.body",
+        "{d} > 0",
+        &["0", "1", "-1", "64"],
+        "present iff `itemCount > 0`, as vanilla reads it (minecraft-data says `!= 0`)",
+    ),
 ];
 
 /// A protocol number whose wire layout is identical to another row's in every packet, so it
@@ -326,6 +468,11 @@ pub const ALIAS_ROWS: &[AliasRow] = &[
         protocol: 753,
         name: "1.16.3",
         module: "v1_16_5",
+    },
+    AliasRow {
+        protocol: 771,
+        name: "1.21.6",
+        module: "v1_21_8",
     },
 ];
 
@@ -579,7 +726,33 @@ fn version_proto(data_dir: &Path, paths: &Value, spec: &VersionSpec) -> (Value, 
         apply_delta(d, &mut proto);
         rel.push_str(&format!(" + codegen/protocol/delta/{d}.json"));
     }
+    hoist_shadowing_types(&mut proto);
     (proto, rel)
+}
+
+fn hoist_shadowing_types(proto: &mut Value) {
+    for (state, _, _) in STATES {
+        for (dir, _, _) in DIRECTIONS {
+            let Some(local) = proto[*state][*dir]["types"].as_object() else {
+                continue;
+            };
+            let shadowing: Vec<String> = local
+                .keys()
+                .filter(|name| local.contains_key(&format!("packet_{name}")))
+                .cloned()
+                .collect();
+            for name in shadowing {
+                let def = proto[*state][*dir]["types"]
+                    .as_object_mut()
+                    .unwrap()
+                    .shift_remove(&name)
+                    .unwrap();
+                let global = proto["types"].as_object_mut().unwrap();
+                assert!(!global.contains_key(&name), "two types named {name}");
+                global.insert(name, def);
+            }
+        }
+    }
 }
 
 /// `(protocol.json key, Rust module, State variant)`.
@@ -811,6 +984,9 @@ fn emit_version(spec: &'static VersionSpec, proto: &Value, source: String) -> Ve
     resolver
         .renames
         .insert("entityMetadataItem".into(), "EntityMetadataValue".into());
+    if spec.slot.is_none() && types.contains_key("slot") {
+        resolver.named.insert("slot".into(), "Slot".into());
+    }
     let variant_names: BTreeMap<String, String> = spec
         .variant_names
         .iter()
