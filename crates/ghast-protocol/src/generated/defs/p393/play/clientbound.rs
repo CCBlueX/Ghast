@@ -1553,7 +1553,8 @@ impl<const V: i32> Generate for Map<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// `unlock_recipes` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1580,7 +1581,8 @@ pub struct UnlockRecipes<const V: i32> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for UnlockRecipes<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1635,7 +1637,8 @@ impl<const V: i32> Decode for UnlockRecipes<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for UnlockRecipes<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1672,7 +1675,8 @@ impl<const V: i32> Encode for UnlockRecipes<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for UnlockRecipes<V> {

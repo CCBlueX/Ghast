@@ -42,7 +42,8 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,7 +66,8 @@ pub struct ParticleDataCase3 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -85,7 +87,8 @@ pub struct ParticleDataCase14 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -94,7 +97,7 @@ pub struct ParticleDataCase23 {
     pub block_state: i32,
 }
 
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataCase34 {
@@ -102,7 +105,7 @@ pub struct ParticleDataCase34 {
     pub item: crate::types::slot::modern::Slot,
 }
 
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 /// Switch on `particleId`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ParticleData {
@@ -134,7 +137,8 @@ pub enum ParticleData {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -147,7 +151,7 @@ pub struct EntityMetadataValueVillagerData {
     pub level: i32,
 }
 
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EntityMetadataValue {
@@ -193,7 +197,7 @@ pub enum EntityMetadataValue {
     Other,
 }
 
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityMetadataEntry {
@@ -235,7 +239,8 @@ pub struct EntityMetadataEntry {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -270,7 +275,8 @@ pub struct Tags {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -317,7 +323,8 @@ pub struct CommandNodeFlags {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -356,7 +363,8 @@ pub struct CommandNodeExtraNodeDataCase1 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -399,7 +407,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierFloatFlags {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -442,7 +451,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierFloat {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -485,7 +495,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierDoubleFlags {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -529,7 +540,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierDouble {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -572,7 +584,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierIntegerFlags {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -616,7 +629,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierInteger {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -659,7 +673,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierLongFlags {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -702,7 +717,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierLong {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -737,7 +753,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesBrigadierString(pub i32);
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl CommandNodeExtraNodeDataCase2PropertiesBrigadierString {
     /// `SINGLE_WORD`
@@ -786,7 +803,8 @@ impl CommandNodeExtraNodeDataCase2PropertiesBrigadierString {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl std::fmt::Debug for CommandNodeExtraNodeDataCase2PropertiesBrigadierString {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -834,7 +852,8 @@ impl std::fmt::Debug for CommandNodeExtraNodeDataCase2PropertiesBrigadierString 
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -877,7 +896,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesEntity {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Packed bit field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -900,7 +920,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesScoreHolder {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -939,7 +960,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesRange {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -978,7 +1000,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesResourceOrTag {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -999,7 +1022,8 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesResource {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Switch on `parser`.
 #[derive(Debug, Clone, PartialEq)]
@@ -1120,7 +1144,8 @@ pub enum CommandNodeExtraNodeDataCase2Properties {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -1147,7 +1172,8 @@ pub struct CommandNodeExtraNodeDataCase2 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Switch on `flags/command_node_type`.
 #[derive(Debug, Clone, PartialEq)]
@@ -1174,7 +1200,8 @@ pub enum CommandNodeExtraNodeData {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Named type `command_node`.
 #[derive(Debug, Clone, PartialEq)]
@@ -1200,7 +1227,8 @@ pub struct CommandNode {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl Decode for CommandNode {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1388,7 +1416,8 @@ impl Decode for CommandNode {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl Encode for CommandNode {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1515,7 +1544,8 @@ impl Encode for CommandNode {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for CommandNode {
@@ -1747,7 +1777,8 @@ impl Generate for CommandNode {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Named type `minecraft_smelting_format`.
 #[derive(Debug, Clone, PartialEq)]
@@ -1774,7 +1805,8 @@ pub struct MinecraftSmeltingFormat {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl Decode for MinecraftSmeltingFormat {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1815,7 +1847,8 @@ impl Decode for MinecraftSmeltingFormat {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl Encode for MinecraftSmeltingFormat {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1841,7 +1874,8 @@ impl Encode for MinecraftSmeltingFormat {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for MinecraftSmeltingFormat {
@@ -1870,7 +1904,7 @@ impl Generate for MinecraftSmeltingFormat {
     }
 }
 
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 /// Named type `particle`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Particle {
@@ -1879,7 +1913,7 @@ pub struct Particle {
     /// `data`
     pub data: crate::defs::p754::types::ParticleData,
 }
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 impl Decode for Particle {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1922,7 +1956,7 @@ impl Decode for Particle {
         })
     }
 }
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 impl Encode for Particle {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).particle_id);
@@ -1967,7 +2001,7 @@ impl Encode for Particle {
         Ok(())
     }
 }
-#[cfg(feature = "v1_16_5")]
+#[cfg(any(feature = "v1_16_5", feature = "v1_16_1"))]
 #[cfg(feature = "testgen")]
 impl Generate for Particle {
     fn generate(g: &mut Gen) -> Self {

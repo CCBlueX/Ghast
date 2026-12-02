@@ -42,6 +42,8 @@
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 pub mod serverbound;

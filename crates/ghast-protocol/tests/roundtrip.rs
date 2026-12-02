@@ -242,6 +242,8 @@ macro_rules! sets_with_configuration {
 }
 
 sets_before_configuration!(
+    "v1_12" v1_12,
+    "v1_16_1" v1_16_1,
     "v1_9" v1_9,
     "v1_9_2" v1_9_2,
     "v1_9_4" v1_9_4,

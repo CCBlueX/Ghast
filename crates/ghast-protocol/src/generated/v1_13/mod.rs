@@ -26,7 +26,7 @@ impl crate::packet::Version for V1_13 {
     const PROTOCOL: i32 = 393;
     const NAME: &'static str = "1.13";
     const POSITION_LAYOUT: crate::types::PositionLayout = crate::types::PositionLayout::Xyz;
-    const INFO: &'static crate::versions::ProtocolVersion = &crate::versions::TABLE[10];
+    const INFO: &'static crate::versions::ProtocolVersion = &crate::versions::TABLE[11];
     type HandshakingServerbound = handshaking::serverbound::ServerboundHandshakingPacket;
     type StatusClientbound = status::clientbound::ClientboundStatusPacket;
     type StatusServerbound = status::serverbound::ServerboundStatusPacket;

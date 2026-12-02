@@ -3442,7 +3442,8 @@ impl<const V: i32> Generate for SystemChat<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 /// `declare_recipes` (clientbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -3456,7 +3457,8 @@ pub struct DeclareRecipes<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for DeclareRecipes<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -3482,7 +3484,8 @@ impl<const V: i32> Decode for DeclareRecipes<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for DeclareRecipes<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -3501,7 +3504,8 @@ impl<const V: i32> Encode for DeclareRecipes<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for DeclareRecipes<V> {

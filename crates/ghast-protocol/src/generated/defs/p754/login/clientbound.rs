@@ -30,7 +30,8 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 /// `success` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -45,7 +46,8 @@ pub struct Success<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Success<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -64,7 +66,8 @@ impl<const V: i32> Decode for Success<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Success<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -78,7 +81,8 @@ impl<const V: i32> Encode for Success<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Success<V> {
@@ -124,7 +128,8 @@ impl<const V: i32> Generate for Success<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// `login_plugin_request` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -166,7 +171,8 @@ pub struct LoginPluginRequest<const V: i32> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for LoginPluginRequest<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -212,7 +218,8 @@ impl<const V: i32> Decode for LoginPluginRequest<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for LoginPluginRequest<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -252,7 +259,8 @@ impl<const V: i32> Encode for LoginPluginRequest<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for LoginPluginRequest<V> {

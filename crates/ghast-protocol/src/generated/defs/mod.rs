@@ -31,6 +31,13 @@ pub mod p107;
 #[cfg(feature = "v1_11_2")]
 #[doc(hidden)]
 pub mod p316;
+/// Definitions first used by protocol 335 (Minecraft 1.12).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_12::…`) instead.
+#[cfg(feature = "v1_12")]
+#[doc(hidden)]
+pub mod p335;
 /// Definitions first used by protocol 340 (Minecraft 1.12.2).
 #[cfg(any(
     feature = "v1_12_2",
@@ -68,7 +75,9 @@ pub mod p316;
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 pub mod p340;
 /// Definitions first used by protocol 393 (Minecraft 1.13).
@@ -82,7 +91,8 @@ pub mod p340;
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[doc(hidden)]
 pub mod p393;
@@ -144,7 +154,9 @@ pub mod p404;
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 pub mod p47;
 /// Definitions first used by protocol 480 (Minecraft 1.14 – 1.14.1).
@@ -155,7 +167,8 @@ pub mod p47;
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[doc(hidden)]
 pub mod p480;
@@ -173,6 +186,13 @@ pub mod p490;
 #[cfg(feature = "v1_15_2")]
 #[doc(hidden)]
 pub mod p578;
+/// Definitions first used by protocol 736 (Minecraft 1.16 – 1.16.1).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_16_1::…`) instead.
+#[cfg(feature = "v1_16_1")]
+#[doc(hidden)]
+pub mod p736;
 /// Definitions first used by protocol 754 (Minecraft 1.16.4 – 1.16.5).
 #[cfg(any(
     feature = "v1_16_5",
@@ -204,7 +224,8 @@ pub mod p578;
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 pub mod p754;
 /// Definitions first used by protocol 755 (Minecraft 1.17).
@@ -245,7 +266,8 @@ pub mod p758;
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 #[doc(hidden)]
 pub mod p759;

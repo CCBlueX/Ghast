@@ -13,7 +13,8 @@
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_16_1"
 ))]
 pub mod clientbound;
 #[cfg(any(feature = "v1_19", feature = "v1_19_2"))]

@@ -25,7 +25,7 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(feature = "v1_12_2", feature = "v1_12"))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EntityMetadataValue {
@@ -61,7 +61,7 @@ pub enum EntityMetadataValue {
     Other,
 }
 
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(feature = "v1_12_2", feature = "v1_12"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityMetadataEntry {

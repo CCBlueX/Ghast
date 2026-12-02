@@ -72,7 +72,7 @@ with Grim 2.3.74 and Java 25, the same pad. The 26.x-only scripts (`elytra.sh`, 
 their first argument.
 
 **Release labs**: `releases.txt` lists further Paper servers, one release a line: lab name (the
-game version), port, Java major, Paper build, its sha256, and a sixth field for builds whose
+game version; `1.12.0` for 1.12, whose plain name is the Grim lab), port, Java major, Paper build, its sha256, and a sixth field for builds whose
 Paperclip cannot start the server on a current Java: `-` starts the patched server jar it writes
 instead, a sha1 also hands it Mojang's server jar with that hash first.
 `./start.sh 1.21.4` starts one like any other lab (offline mode, `-Xmx896M`, a directory and port of

@@ -29,7 +29,8 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,7 +57,8 @@ pub struct CraftingBookDataBodyCase1 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// Switch on `type`.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,7 +76,8 @@ pub enum CraftingBookDataBody {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 /// `crafting_book_data` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -88,7 +91,8 @@ pub struct CraftingBookData<const V: i32> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for CraftingBookData<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -136,7 +140,8 @@ impl<const V: i32> Decode for CraftingBookData<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for CraftingBookData<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -180,7 +185,8 @@ impl<const V: i32> Encode for CraftingBookData<V> {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for CraftingBookData<V> {

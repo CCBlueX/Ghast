@@ -621,6 +621,8 @@ macro_rules! before_configuration {
 }
 
 before_configuration!(
+    "v1_12" v1_12 "1.12",
+    "v1_16_1" v1_16_1 "1.16.1",
     "v1_9" v1_9 "1.9",
     "v1_9_2" v1_9_2 "1.9.2",
     "v1_9_4" v1_9_4 "1.9.4",

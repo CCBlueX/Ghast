@@ -32,7 +32,8 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 /// `keep_alive` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -47,7 +48,8 @@ pub struct KeepAlive<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Decode for KeepAlive<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -64,7 +66,8 @@ impl<const V: i32> Decode for KeepAlive<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Encode for KeepAlive<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -79,7 +82,8 @@ impl<const V: i32> Encode for KeepAlive<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for KeepAlive<V> {
@@ -110,7 +114,9 @@ impl<const V: i32> Generate for KeepAlive<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `chat` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -137,7 +143,9 @@ pub struct Chat<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Chat<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -166,7 +174,9 @@ impl<const V: i32> Decode for Chat<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Chat<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -193,7 +203,9 @@ impl<const V: i32> Encode for Chat<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Chat<V> {
@@ -317,7 +329,9 @@ impl<const V: i32> Generate for UseEntity<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `flying` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -353,7 +367,9 @@ pub struct Flying<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Flying<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -391,7 +407,9 @@ impl<const V: i32> Decode for Flying<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Flying<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -427,7 +445,9 @@ impl<const V: i32> Encode for Flying<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Flying<V> {
@@ -467,7 +487,9 @@ impl<const V: i32> Generate for Flying<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `position` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -509,7 +531,9 @@ pub struct Position<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Position<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -555,7 +579,9 @@ impl<const V: i32> Decode for Position<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Position<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -594,7 +620,9 @@ impl<const V: i32> Encode for Position<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Position<V> {
@@ -642,7 +670,9 @@ impl<const V: i32> Generate for Position<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `look` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -682,7 +712,9 @@ pub struct Look<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Look<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -726,7 +758,9 @@ impl<const V: i32> Decode for Look<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Look<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -764,7 +798,9 @@ impl<const V: i32> Encode for Look<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Look<V> {
@@ -810,7 +846,9 @@ impl<const V: i32> Generate for Look<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `position_look` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -856,7 +894,9 @@ pub struct PositionLook<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for PositionLook<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -906,7 +946,9 @@ impl<const V: i32> Decode for PositionLook<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for PositionLook<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -947,7 +989,9 @@ impl<const V: i32> Encode for PositionLook<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for PositionLook<V> {
@@ -981,7 +1025,8 @@ impl<const V: i32> Generate for PositionLook<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 /// `block_dig` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1003,7 +1048,8 @@ pub struct BlockDig<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Decode for BlockDig<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1029,7 +1075,8 @@ impl<const V: i32> Decode for BlockDig<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Encode for BlockDig<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1049,7 +1096,8 @@ impl<const V: i32> Encode for BlockDig<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for BlockDig<V> {
@@ -1177,7 +1225,9 @@ impl<const V: i32> Generate for BlockPlace<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `held_item_slot` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1222,7 +1272,9 @@ pub struct HeldItemSlot<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for HeldItemSlot<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1269,7 +1321,9 @@ impl<const V: i32> Decode for HeldItemSlot<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for HeldItemSlot<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1314,7 +1368,9 @@ impl<const V: i32> Encode for HeldItemSlot<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for HeldItemSlot<V> {
@@ -1479,7 +1535,9 @@ impl<const V: i32> Generate for EntityAction<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `steer_vehicle` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1519,7 +1577,9 @@ pub struct SteerVehicle<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for SteerVehicle<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1563,7 +1623,9 @@ impl<const V: i32> Decode for SteerVehicle<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for SteerVehicle<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1601,7 +1663,9 @@ impl<const V: i32> Encode for SteerVehicle<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for SteerVehicle<V> {
@@ -1647,7 +1711,9 @@ impl<const V: i32> Generate for SteerVehicle<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `close_window` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1683,7 +1749,9 @@ pub struct CloseWindow<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for CloseWindow<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1721,7 +1789,9 @@ impl<const V: i32> Decode for CloseWindow<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for CloseWindow<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1757,7 +1827,9 @@ impl<const V: i32> Encode for CloseWindow<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for CloseWindow<V> {
@@ -1776,7 +1848,8 @@ impl<const V: i32> Generate for CloseWindow<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 /// `window_click` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1801,7 +1874,8 @@ pub struct WindowClick<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Decode for WindowClick<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1830,7 +1904,8 @@ impl<const V: i32> Decode for WindowClick<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Encode for WindowClick<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1850,7 +1925,8 @@ impl<const V: i32> Encode for WindowClick<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for WindowClick<V> {
@@ -1889,7 +1965,9 @@ impl<const V: i32> Generate for WindowClick<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `transaction` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1916,7 +1994,9 @@ pub struct Transaction<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Transaction<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1947,7 +2027,9 @@ impl<const V: i32> Decode for Transaction<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Transaction<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1972,7 +2054,9 @@ impl<const V: i32> Encode for Transaction<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Transaction<V> {
@@ -1997,7 +2081,8 @@ impl<const V: i32> Generate for Transaction<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 /// `set_creative_slot` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2014,7 +2099,8 @@ pub struct SetCreativeSlot<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Decode for SetCreativeSlot<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2032,7 +2118,8 @@ impl<const V: i32> Decode for SetCreativeSlot<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Encode for SetCreativeSlot<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -2048,7 +2135,8 @@ impl<const V: i32> Encode for SetCreativeSlot<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for SetCreativeSlot<V> {
@@ -2088,7 +2176,9 @@ impl<const V: i32> Generate for SetCreativeSlot<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `enchant_item` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2125,7 +2215,9 @@ pub struct EnchantItem<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for EnchantItem<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2166,7 +2258,9 @@ impl<const V: i32> Decode for EnchantItem<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for EnchantItem<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -2202,7 +2296,9 @@ impl<const V: i32> Encode for EnchantItem<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for EnchantItem<V> {
@@ -2228,7 +2324,8 @@ impl<const V: i32> Generate for EnchantItem<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 /// `update_sign` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2254,7 +2351,8 @@ pub struct UpdateSign<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Decode for UpdateSign<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2284,7 +2382,8 @@ impl<const V: i32> Decode for UpdateSign<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Encode for UpdateSign<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -2306,7 +2405,8 @@ impl<const V: i32> Encode for UpdateSign<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for UpdateSign<V> {
@@ -2342,7 +2442,8 @@ impl<const V: i32> Generate for UpdateSign<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 /// `abilities` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2368,7 +2469,8 @@ pub struct Abilities<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Decode for Abilities<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2398,7 +2500,8 @@ impl<const V: i32> Decode for Abilities<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 impl<const V: i32> Encode for Abilities<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -2422,7 +2525,8 @@ impl<const V: i32> Encode for Abilities<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Abilities<V> {
@@ -2669,7 +2773,9 @@ impl<const V: i32> Generate for ClientCommand<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `custom_payload` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2716,7 +2822,9 @@ pub struct CustomPayload<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for CustomPayload<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2767,7 +2875,9 @@ impl<const V: i32> Decode for CustomPayload<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for CustomPayload<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -2813,7 +2923,9 @@ impl<const V: i32> Encode for CustomPayload<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for CustomPayload<V> {
@@ -2866,7 +2978,9 @@ impl<const V: i32> Generate for CustomPayload<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 /// `spectate` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -2911,7 +3025,9 @@ pub struct Spectate<const V: i32> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Decode for Spectate<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -2958,7 +3074,9 @@ impl<const V: i32> Decode for Spectate<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 impl<const V: i32> Encode for Spectate<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -3003,7 +3121,9 @@ impl<const V: i32> Encode for Spectate<V> {
     feature = "v1_9_2",
     feature = "v1_9_4",
     feature = "v1_10",
-    feature = "v1_11_2"
+    feature = "v1_11_2",
+    feature = "v1_12",
+    feature = "v1_16_1"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Spectate<V> {

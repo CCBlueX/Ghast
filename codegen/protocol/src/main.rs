@@ -321,6 +321,15 @@ const VERSIONS: &[VersionSpec] = &[
         "1.11.2",
         316,
     ),
+    generated("v1_12", "V1_12", "1.12", "1.12", "1.12", 335),
+    generated(
+        "v1_16_1",
+        "V1_16_1",
+        "1.16.1",
+        "1.16 – 1.16.1",
+        "1.16.1",
+        736,
+    ),
 ];
 
 const fn generated(
@@ -583,6 +592,11 @@ pub const ALIAS_ROWS: &[AliasRow] = &[
         protocol: 315,
         name: "1.11",
         module: "v1_11_2",
+    },
+    AliasRow {
+        protocol: 735,
+        name: "1.16",
+        module: "v1_16_1",
     },
 ];
 

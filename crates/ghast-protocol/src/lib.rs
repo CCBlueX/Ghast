@@ -91,6 +91,9 @@ pub mod v1_10;
 #[cfg(feature = "v1_11_2")]
 #[path = "generated/v1_11_2/mod.rs"]
 pub mod v1_11_2;
+#[cfg(feature = "v1_12")]
+#[path = "generated/v1_12/mod.rs"]
+pub mod v1_12;
 #[cfg(feature = "v1_13")]
 #[path = "generated/v1_13/mod.rs"]
 pub mod v1_13;
@@ -112,6 +115,9 @@ pub mod v1_14_4;
 #[cfg(feature = "v1_15_2")]
 #[path = "generated/v1_15_2/mod.rs"]
 pub mod v1_15_2;
+#[cfg(feature = "v1_16_1")]
+#[path = "generated/v1_16_1/mod.rs"]
+pub mod v1_16_1;
 #[cfg(feature = "v1_17")]
 #[path = "generated/v1_17/mod.rs"]
 pub mod v1_17;
