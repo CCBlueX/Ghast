@@ -11,6 +11,26 @@
 //! one definition serves versions with different packet ids. Use the version
 //! modules (`crate::v1_8`, …): they alias and re-export what they use from here.
 
+/// Definitions first used by protocol 107 (Minecraft 1.9).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_9::…`) instead.
+#[cfg(any(
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
+))]
+#[doc(hidden)]
+pub mod p107;
+/// Definitions first used by protocol 316 (Minecraft 1.11 – 1.11.2).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_11_2::…`) instead.
+#[cfg(feature = "v1_11_2")]
+#[doc(hidden)]
+pub mod p316;
 /// Definitions first used by protocol 340 (Minecraft 1.12.2).
 #[cfg(any(
     feature = "v1_12_2",
@@ -43,7 +63,12 @@
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 pub mod p340;
 /// Definitions first used by protocol 393 (Minecraft 1.13).
@@ -114,7 +139,12 @@ pub mod p404;
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 pub mod p47;
 /// Definitions first used by protocol 480 (Minecraft 1.14 – 1.14.1).

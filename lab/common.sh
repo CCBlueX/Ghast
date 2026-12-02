@@ -115,7 +115,7 @@ is_modern() { # the selected lab runs a 26.x server
 
 java_home() { # java_home <major>: prints a Temurin home for that major, downloading it on first use
   local m=$1 d
-  d=$(ls -d "$JDKS"/jdk-"$m".* "$JDKS"/jdk-"$m"+* "$HOME/.local/jdk$m" 2>/dev/null | sort -V | tail -1)
+  d=$(ls -d "$JDKS"/jdk-"$m".* "$JDKS"/jdk-"$m"+* "$JDKS"/jdk"$m"u* "$HOME/.local/jdk$m" 2>/dev/null | sort -V | tail -1)
   if [ -z "$d" ] || [ ! -x "$d/bin/java" ]; then
     mkdir -p "$JDKS/dl"; local t="$JDKS/dl/temurin-$m.tar.gz"
     curl -fsSL -o "$t" "https://api.adoptium.net/v3/binary/latest/$m/ga/linux/x64/jdk/hotspot/normal/eclipse" >&2

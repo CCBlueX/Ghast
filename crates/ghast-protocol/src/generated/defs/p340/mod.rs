@@ -36,7 +36,12 @@
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 pub mod play;
 #[cfg(feature = "v1_12_2")]

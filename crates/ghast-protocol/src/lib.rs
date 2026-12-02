@@ -85,6 +85,12 @@ pub mod v26_2;
 #[path = "generated/v26_3/mod.rs"]
 pub mod v26_3;
 
+#[cfg(feature = "v1_10")]
+#[path = "generated/v1_10/mod.rs"]
+pub mod v1_10;
+#[cfg(feature = "v1_11_2")]
+#[path = "generated/v1_11_2/mod.rs"]
+pub mod v1_11_2;
 #[cfg(feature = "v1_13")]
 #[path = "generated/v1_13/mod.rs"]
 pub mod v1_13;
@@ -163,6 +169,15 @@ pub mod v1_21_5;
 #[cfg(feature = "v1_21_8")]
 #[path = "generated/v1_21_8/mod.rs"]
 pub mod v1_21_8;
+#[cfg(feature = "v1_9")]
+#[path = "generated/v1_9/mod.rs"]
+pub mod v1_9;
+#[cfg(feature = "v1_9_2")]
+#[path = "generated/v1_9_2/mod.rs"]
+pub mod v1_9_2;
+#[cfg(feature = "v1_9_4")]
+#[path = "generated/v1_9_4/mod.rs"]
+pub mod v1_9_4;
 
 pub use codec::{Decode, Encode, McWrite, Reader};
 pub use error::{DecodeError, EncodeError, FrameError};

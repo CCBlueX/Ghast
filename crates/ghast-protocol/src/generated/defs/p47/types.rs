@@ -54,7 +54,12 @@ pub struct EntityMetadataValueBlockPos {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -130,7 +135,12 @@ pub struct EntityMetadataEntry {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 /// Named type `vec3i16`.
 #[derive(Debug, Clone, PartialEq)]
@@ -169,7 +179,12 @@ pub struct Vec3i16 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 impl Decode for Vec3i16 {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -212,7 +227,12 @@ impl Decode for Vec3i16 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 impl Encode for Vec3i16 {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -249,7 +269,12 @@ impl Encode for Vec3i16 {
     feature = "v1_14_1",
     feature = "v1_14_3",
     feature = "v1_14_4",
-    feature = "v1_15_2"
+    feature = "v1_15_2",
+    feature = "v1_9",
+    feature = "v1_9_2",
+    feature = "v1_9_4",
+    feature = "v1_10",
+    feature = "v1_11_2"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3i16 {

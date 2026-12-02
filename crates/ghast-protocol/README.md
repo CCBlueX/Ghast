@@ -6,6 +6,7 @@ types per protocol version, framing, compression, encryption, NBT. No game logic
 | Module / feature | What it is |
 |---|---|
 | `v1_8` (feature `v1_8`) | Protocol 47 (1.8 – 1.8.9) |
+| `v1_9`, `v1_9_2`, `v1_9_4`, `v1_10`, `v1_11_2` (a feature of the same name each, none on by default) | Protocols 107 to 316 (1.9 – 1.11.2), the packet layer only; 1.9.1 (108) shares `v1_9_2`, 1.11 (315) shares `v1_11_2` |
 | `v1_12_1` (feature `v1_12_2`) | Protocol 338 (1.12.1): the 1.12.2 definitions except the keep-alive packets (VarInt ids, as in 1.8) |
 | `v1_12_2` (feature `v1_12_2`) | Protocol 340 (1.12.2) |
 | `v1_13`, `v1_13_1`, `v1_13_2`, `v1_14_1`, `v1_14_3`, `v1_14_4`, `v1_15_2` (a feature of the same name each, none on by default) | Protocols 393 to 578 (1.13 – 1.15.2), the packet layer only; 1.14 (477) shares `v1_14_1`, 1.15 (573) and 1.15.1 (575) share `v1_15_2`. 1.14.2 (485) has no minecraft-data definition and no row |

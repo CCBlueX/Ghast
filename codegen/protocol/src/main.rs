@@ -309,6 +309,18 @@ const VERSIONS: &[VersionSpec] = &[
         "1.15.2",
         578,
     ),
+    generated("v1_9", "V1_9", "1.9", "1.9", "1.9", 107),
+    generated("v1_9_2", "V1_9_2", "1.9.2", "1.9.1 – 1.9.2", "1.9.2", 109),
+    generated("v1_9_4", "V1_9_4", "1.9.4", "1.9.3 – 1.9.4", "1.9.4", 110),
+    generated("v1_10", "V1_10", "1.10", "1.10 – 1.10.2", "1.10", 210),
+    generated(
+        "v1_11_2",
+        "V1_11_2",
+        "1.11.2",
+        "1.11 – 1.11.2",
+        "1.11.2",
+        316,
+    ),
 ];
 
 const fn generated(
@@ -561,6 +573,16 @@ pub const ALIAS_ROWS: &[AliasRow] = &[
         protocol: 575,
         name: "1.15.1",
         module: "v1_15_2",
+    },
+    AliasRow {
+        protocol: 108,
+        name: "1.9.1",
+        module: "v1_9_2",
+    },
+    AliasRow {
+        protocol: 315,
+        name: "1.11",
+        module: "v1_11_2",
     },
 ];
 
