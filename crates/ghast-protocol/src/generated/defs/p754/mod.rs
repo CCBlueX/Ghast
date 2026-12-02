@@ -16,7 +16,11 @@
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod login;
 #[cfg(any(
@@ -30,7 +34,11 @@ pub mod login;
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod play;
 #[cfg(any(
@@ -44,6 +52,10 @@ pub mod play;
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod types;

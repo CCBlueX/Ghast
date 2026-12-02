@@ -22,8 +22,9 @@ check() { # check <label> <cargo check args...>
 }
 
 # crate : version features : extra features for a single-version build : --all-targets for those
+protocol_versions=$(grep -oE '^v[0-9_]+' crates/ghast-protocol/Cargo.toml | tr '\n' ' ')
 crates=(
-  "ghast-protocol:v1_8 v1_12_2 v1_16_5 v1_21_1 v1_21_3 v1_21_4 v1_21_5 v1_21_8 v1_21_10 v1_21_11 v26_1 v26_2 v26_3::"
+  "ghast-protocol:${protocol_versions% }::"
   "ghast-data:v1_8 v1_12 v1_16_5 v26_1 v26_2 v26_3::"
   "ghast-physics:v1_8 v1_12 v1_16_5 v26_1 v26_2 v26_3::"
   "ghast-world:v1_8 v1_12 v1_16_5 v26_1 v26_2 v26_3::"

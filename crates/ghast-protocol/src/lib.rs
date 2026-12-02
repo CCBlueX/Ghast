@@ -85,6 +85,18 @@ pub mod v26_2;
 #[path = "generated/v26_3/mod.rs"]
 pub mod v26_3;
 
+#[cfg(feature = "v1_20_1")]
+#[path = "generated/v1_20_1/mod.rs"]
+pub mod v1_20_1;
+#[cfg(feature = "v1_20_2")]
+#[path = "generated/v1_20_2/mod.rs"]
+pub mod v1_20_2;
+#[cfg(feature = "v1_20_4")]
+#[path = "generated/v1_20_4/mod.rs"]
+pub mod v1_20_4;
+#[cfg(feature = "v1_20_6")]
+#[path = "generated/v1_20_6/mod.rs"]
+pub mod v1_20_6;
 #[cfg(feature = "v1_21_1")]
 #[path = "generated/v1_21_1/mod.rs"]
 pub mod v1_21_1;

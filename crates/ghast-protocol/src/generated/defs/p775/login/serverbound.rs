@@ -35,7 +35,10 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `login_start` (serverbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -55,7 +58,10 @@ pub struct LoginStart<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for LoginStart<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -79,7 +85,10 @@ impl<const V: i32> Decode for LoginStart<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for LoginStart<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -98,7 +107,10 @@ impl<const V: i32> Encode for LoginStart<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for LoginStart<V> {
@@ -124,7 +136,10 @@ impl<const V: i32> Generate for LoginStart<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `login_acknowledged` (serverbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -139,7 +154,10 @@ pub struct LoginAcknowledged<const V: i32> {}
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for LoginAcknowledged<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -156,7 +174,10 @@ impl<const V: i32> Decode for LoginAcknowledged<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for LoginAcknowledged<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -173,7 +194,10 @@ impl<const V: i32> Encode for LoginAcknowledged<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for LoginAcknowledged<V> {
@@ -192,7 +216,8 @@ impl<const V: i32> Generate for LoginAcknowledged<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `cookie_response` (serverbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -212,7 +237,8 @@ pub struct CookieResponse<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for CookieResponse<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -237,7 +263,8 @@ impl<const V: i32> Decode for CookieResponse<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for CookieResponse<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -262,7 +289,8 @@ impl<const V: i32> Encode for CookieResponse<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for CookieResponse<V> {

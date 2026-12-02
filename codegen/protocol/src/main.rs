@@ -241,6 +241,31 @@ const VERSIONS: &[VersionSpec] = &[
         773,
     ),
     generated("v1_21_11", "V1_21_11", "1.21.11", "1.21.11", "1.21.11", 774),
+    generated(
+        "v1_20_1",
+        "V1_20_1",
+        "1.20.1",
+        "1.20 – 1.20.1",
+        "1.20.1",
+        763,
+    ),
+    generated("v1_20_2", "V1_20_2", "1.20.2", "1.20.2", "1.20.2", 764),
+    generated(
+        "v1_20_4",
+        "V1_20_4",
+        "1.20.4",
+        "1.20.3 – 1.20.4",
+        "1.20.4",
+        765,
+    ),
+    generated(
+        "v1_20_6",
+        "V1_20_6",
+        "1.20.6",
+        "1.20.5 – 1.20.6",
+        "1.20.6",
+        766,
+    ),
 ];
 
 const fn generated(
@@ -276,6 +301,8 @@ const fn generated(
             _ => &[],
         },
         deltas: match protocol {
+            763..=765 => &["global_pos_before_1_20_5"],
+            766 => &["recipe_serializers", "global_pos"],
             767 => &[
                 "recipe_serializers",
                 "serverbound_configuration",
@@ -614,6 +641,15 @@ pub const PATCHES: &[Patch] = &[
         replace: r#"["container", [{"name": "targetNodes", "type": ["array", {"countType": "varint", "type": "Node"}]}, {"name": "openSet", "type": ["array", {"countType": "varint", "type": "Node"}]}, {"name": "closedSet", "type": ["array", {"countType": "varint", "type": "Node"}]}]]"#,
         why: "Path.DebugData.write writes the target collection first, then the open and closed \
           node arrays (26.1 and 26.2; 26.3 moved the targets last, delta 777)",
+    },
+    Patch {
+        data_key: "1.20.6",
+        pointer: "/types/Slot/1/0/type",
+        expect: r#""i8""#,
+        replace: r#""varint""#,
+        why: "ItemStack.OPTIONAL_STREAM_CODEC reads and writes the count with \
+          readVarInt/writeVarInt in 1.20.6 (checked in the server jar); minecraft-data has \
+          the i8 of the older slot format, the same bytes only for counts 0 to 127",
     },
 ];
 

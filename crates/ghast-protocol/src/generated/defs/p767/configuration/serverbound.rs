@@ -25,7 +25,12 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(
+    feature = "v1_21_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
+))]
 /// `settings` (serverbound configuration).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings<const V: i32> {
@@ -46,7 +51,12 @@ pub struct Settings<const V: i32> {
     /// `enableServerListing`
     pub enable_server_listing: bool,
 }
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(
+    feature = "v1_21_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
+))]
 impl<const V: i32> Decode for Settings<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -71,7 +81,12 @@ impl<const V: i32> Decode for Settings<V> {
         })
     }
 }
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(
+    feature = "v1_21_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
+))]
 impl<const V: i32> Encode for Settings<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).locale)?;
@@ -85,7 +100,12 @@ impl<const V: i32> Encode for Settings<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(
+    feature = "v1_21_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
+))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Settings<V> {
     fn generate(g: &mut Gen) -> Self {

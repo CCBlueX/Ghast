@@ -24,7 +24,11 @@
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod p340;
 /// Definitions first used by protocol 47 (Minecraft 1.8 – 1.8.9).
@@ -41,7 +45,11 @@ pub mod p340;
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod p47;
 /// Definitions first used by protocol 754 (Minecraft 1.16.4 – 1.16.5).
@@ -56,9 +64,46 @@ pub mod p47;
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod p754;
+/// Definitions first used by protocol 763 (Minecraft 1.20 – 1.20.1).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_20_1::…`) instead.
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
+))]
+#[doc(hidden)]
+pub mod p763;
+/// Definitions first used by protocol 764 (Minecraft 1.20.2).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_20_2::…`) instead.
+#[cfg(any(feature = "v1_20_2", feature = "v1_20_4"))]
+#[doc(hidden)]
+pub mod p764;
+/// Definitions first used by protocol 765 (Minecraft 1.20.3 – 1.20.4).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_20_4::…`) instead.
+#[cfg(any(feature = "v1_20_4", feature = "v1_20_6"))]
+#[doc(hidden)]
+pub mod p765;
+/// Definitions first used by protocol 766 (Minecraft 1.20.5 – 1.20.6).
+///
+/// Not a stability promise: these paths may change in a minor release; name the types through
+/// the version module (`crate::v1_20_6::…`) instead.
+#[cfg(feature = "v1_20_6")]
+#[doc(hidden)]
+pub mod p766;
 /// Definitions first used by protocol 767 (Minecraft 1.21 – 1.21.1).
 ///
 /// Not a stability promise: these paths may change in a minor release; name the types through
@@ -70,7 +115,11 @@ pub mod p754;
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[doc(hidden)]
 pub mod p767;
@@ -145,7 +194,11 @@ pub mod p774;
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 pub mod p775;
 /// Definitions first used by protocol 776 (Minecraft 26.2).

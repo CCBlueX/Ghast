@@ -25,7 +25,7 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(feature = "v1_21_1", feature = "v1_20_6"))]
 /// `success` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Success<const V: i32> {
@@ -38,7 +38,7 @@ pub struct Success<const V: i32> {
     /// `strictErrorHandling`
     pub strict_error_handling: bool,
 }
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(feature = "v1_21_1", feature = "v1_20_6"))]
 impl<const V: i32> Decode for Success<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -78,7 +78,7 @@ impl<const V: i32> Decode for Success<V> {
         })
     }
 }
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(feature = "v1_21_1", feature = "v1_20_6"))]
 impl<const V: i32> Encode for Success<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_uuid(&(*self).uuid);
@@ -99,7 +99,7 @@ impl<const V: i32> Encode for Success<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(feature = "v1_21_1", feature = "v1_20_6"))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Success<V> {
     fn generate(g: &mut Gen) -> Self {

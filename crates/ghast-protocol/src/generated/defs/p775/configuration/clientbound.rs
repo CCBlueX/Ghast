@@ -35,7 +35,8 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `cookie_request` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -53,7 +54,8 @@ pub struct CookieRequest<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for CookieRequest<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -73,7 +75,8 @@ impl<const V: i32> Decode for CookieRequest<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for CookieRequest<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -91,7 +94,8 @@ impl<const V: i32> Encode for CookieRequest<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for CookieRequest<V> {
@@ -113,7 +117,10 @@ impl<const V: i32> Generate for CookieRequest<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `custom_payload` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -133,7 +140,10 @@ pub struct CustomPayload<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for CustomPayload<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -157,7 +167,10 @@ impl<const V: i32> Decode for CustomPayload<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for CustomPayload<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -176,7 +189,10 @@ impl<const V: i32> Encode for CustomPayload<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for CustomPayload<V> {
@@ -202,7 +218,9 @@ impl<const V: i32> Generate for CustomPayload<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `disconnect` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -220,7 +238,9 @@ pub struct Disconnect<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for Disconnect<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -240,7 +260,9 @@ impl<const V: i32> Decode for Disconnect<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for Disconnect<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -258,7 +280,9 @@ impl<const V: i32> Encode for Disconnect<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Disconnect<V> {
@@ -280,7 +304,10 @@ impl<const V: i32> Generate for Disconnect<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `finish_configuration` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -295,7 +322,10 @@ pub struct FinishConfiguration<const V: i32> {}
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for FinishConfiguration<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -312,7 +342,10 @@ impl<const V: i32> Decode for FinishConfiguration<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for FinishConfiguration<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -329,7 +362,10 @@ impl<const V: i32> Encode for FinishConfiguration<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for FinishConfiguration<V> {
@@ -348,7 +384,10 @@ impl<const V: i32> Generate for FinishConfiguration<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `keep_alive` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -366,7 +405,10 @@ pub struct KeepAlive<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for KeepAlive<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -386,7 +428,10 @@ impl<const V: i32> Decode for KeepAlive<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for KeepAlive<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -404,7 +449,10 @@ impl<const V: i32> Encode for KeepAlive<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for KeepAlive<V> {
@@ -426,7 +474,10 @@ impl<const V: i32> Generate for KeepAlive<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `ping` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -444,7 +495,10 @@ pub struct Ping<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for Ping<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -464,7 +518,10 @@ impl<const V: i32> Decode for Ping<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for Ping<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -482,7 +539,10 @@ impl<const V: i32> Encode for Ping<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Ping<V> {
@@ -504,7 +564,8 @@ impl<const V: i32> Generate for Ping<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `reset_chat` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -519,7 +580,8 @@ pub struct ResetChat<const V: i32> {}
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for ResetChat<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -536,7 +598,8 @@ impl<const V: i32> Decode for ResetChat<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for ResetChat<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -553,7 +616,8 @@ impl<const V: i32> Encode for ResetChat<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for ResetChat<V> {
@@ -572,7 +636,8 @@ impl<const V: i32> Generate for ResetChat<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -593,7 +658,8 @@ pub struct RegistryDataEntries {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `registry_data` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -613,7 +679,8 @@ pub struct RegistryData<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for RegistryData<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -658,7 +725,8 @@ impl<const V: i32> Decode for RegistryData<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for RegistryData<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -687,7 +755,8 @@ impl<const V: i32> Encode for RegistryData<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for RegistryData<V> {
@@ -727,7 +796,9 @@ impl<const V: i32> Generate for RegistryData<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `remove_resource_pack` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -745,7 +816,9 @@ pub struct RemoveResourcePack<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for RemoveResourcePack<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -769,7 +842,9 @@ impl<const V: i32> Decode for RemoveResourcePack<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for RemoveResourcePack<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -793,7 +868,9 @@ impl<const V: i32> Encode for RemoveResourcePack<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for RemoveResourcePack<V> {
@@ -815,7 +892,9 @@ impl<const V: i32> Generate for RemoveResourcePack<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `add_resource_pack` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -841,7 +920,9 @@ pub struct AddResourcePack<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for AddResourcePack<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -875,7 +956,9 @@ impl<const V: i32> Decode for AddResourcePack<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for AddResourcePack<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -903,7 +986,9 @@ impl<const V: i32> Encode for AddResourcePack<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for AddResourcePack<V> {
@@ -935,7 +1020,8 @@ impl<const V: i32> Generate for AddResourcePack<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `store_cookie` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -955,7 +1041,8 @@ pub struct StoreCookie<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for StoreCookie<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -976,7 +1063,8 @@ impl<const V: i32> Decode for StoreCookie<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for StoreCookie<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -995,7 +1083,8 @@ impl<const V: i32> Encode for StoreCookie<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for StoreCookie<V> {
@@ -1018,7 +1107,8 @@ impl<const V: i32> Generate for StoreCookie<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `transfer` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -1038,7 +1128,8 @@ pub struct Transfer<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for Transfer<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1059,7 +1150,8 @@ impl<const V: i32> Decode for Transfer<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for Transfer<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1078,7 +1170,8 @@ impl<const V: i32> Encode for Transfer<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Transfer<V> {
@@ -1101,7 +1194,10 @@ impl<const V: i32> Generate for Transfer<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `feature_flags` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -1119,7 +1215,10 @@ pub struct FeatureFlags<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for FeatureFlags<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1149,7 +1248,10 @@ impl<const V: i32> Decode for FeatureFlags<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for FeatureFlags<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1170,7 +1272,10 @@ impl<const V: i32> Encode for FeatureFlags<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for FeatureFlags<V> {
@@ -1199,7 +1304,10 @@ impl<const V: i32> Generate for FeatureFlags<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -1220,7 +1328,10 @@ pub struct TagsTags {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// `tags` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -1238,7 +1349,10 @@ pub struct Tags<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for Tags<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1304,7 +1418,10 @@ impl<const V: i32> Decode for Tags<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for Tags<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1333,7 +1450,10 @@ impl<const V: i32> Encode for Tags<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Tags<V> {
@@ -1394,7 +1514,8 @@ impl<const V: i32> Generate for Tags<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -1417,7 +1538,8 @@ pub struct SelectKnownPacksPacks {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// `select_known_packs` (clientbound configuration).
 #[derive(Debug, Clone, PartialEq)]
@@ -1435,7 +1557,8 @@ pub struct SelectKnownPacks<const V: i32> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Decode for SelectKnownPacks<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1474,7 +1597,8 @@ impl<const V: i32> Decode for SelectKnownPacks<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl<const V: i32> Encode for SelectKnownPacks<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1497,7 +1621,8 @@ impl<const V: i32> Encode for SelectKnownPacks<V> {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for SelectKnownPacks<V> {

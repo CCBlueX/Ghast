@@ -5,5 +5,10 @@
 
 //! Definitions of the configuration state.
 
-#[cfg(feature = "v1_21_1")]
+#[cfg(any(
+    feature = "v1_21_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
+))]
 pub mod serverbound;

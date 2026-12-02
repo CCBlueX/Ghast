@@ -474,7 +474,11 @@ impl std::fmt::Debug for SlotComponentType {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -495,7 +499,11 @@ pub struct PreviousMessages {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -518,7 +526,11 @@ pub struct ChatSessionPublicKey {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -704,7 +716,8 @@ impl std::fmt::Debug for DebugSubscriptionDataType {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -924,7 +937,8 @@ impl Generate for ArmorTrimPattern {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `BannerPattern`.
 #[derive(Debug, Clone, PartialEq)]
@@ -944,7 +958,8 @@ pub struct BannerPattern {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for BannerPattern {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -968,7 +983,8 @@ impl Decode for BannerPattern {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for BannerPattern {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -987,7 +1003,8 @@ impl Encode for BannerPattern {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for BannerPattern {
@@ -1012,7 +1029,8 @@ impl Generate for BannerPattern {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `BannerPatternLayer`.
 #[derive(Debug, Clone, PartialEq)]
@@ -1031,7 +1049,8 @@ pub struct BannerPatternLayer {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for BannerPatternLayer {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1063,7 +1082,8 @@ impl Decode for BannerPatternLayer {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for BannerPatternLayer {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1092,7 +1112,8 @@ impl Encode for BannerPatternLayer {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for BannerPatternLayer {
@@ -3050,7 +3071,8 @@ impl Generate for DebugSubscriptionUpdate {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `EntityMetadataPaintingVariant`.
 #[derive(Debug, Clone, PartialEq)]
@@ -3076,7 +3098,8 @@ pub struct EntityMetadataPaintingVariant {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for EntityMetadataPaintingVariant {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -3114,7 +3137,8 @@ impl Decode for EntityMetadataPaintingVariant {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for EntityMetadataPaintingVariant {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -3148,7 +3172,8 @@ impl Encode for EntityMetadataPaintingVariant {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for EntityMetadataPaintingVariant {
@@ -3409,7 +3434,11 @@ impl Generate for GameRule {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `GlobalPos`.
 #[derive(Debug, Clone, PartialEq)]
@@ -3429,7 +3458,11 @@ pub struct GlobalPos {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for GlobalPos {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -3453,7 +3486,11 @@ impl Decode for GlobalPos {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for GlobalPos {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -3472,7 +3509,11 @@ impl Encode for GlobalPos {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for GlobalPos {
@@ -3661,7 +3702,8 @@ impl Generate for HashedSlot {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `InstrumentData`.
 #[derive(Debug, Clone, PartialEq)]
@@ -3684,7 +3726,8 @@ pub struct InstrumentData {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for InstrumentData {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -3718,7 +3761,8 @@ impl Decode for InstrumentData {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for InstrumentData {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -3749,7 +3793,8 @@ impl Encode for InstrumentData {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for InstrumentData {
@@ -3897,7 +3942,8 @@ impl Generate for ItemBlockPredicate {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -3916,7 +3962,8 @@ pub struct ItemBlockPropertyValueTrue {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -3937,7 +3984,8 @@ pub struct ItemBlockPropertyValueFalse {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Switch on `isExactMatch`.
 #[derive(Debug, Clone, PartialEq)]
@@ -3960,7 +4008,8 @@ pub enum ItemBlockPropertyValue {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemBlockProperty`.
 #[derive(Debug, Clone, PartialEq)]
@@ -3982,7 +4031,8 @@ pub struct ItemBlockProperty {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemBlockProperty {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -4024,7 +4074,8 @@ impl Decode for ItemBlockProperty {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemBlockProperty {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -4063,7 +4114,8 @@ impl Encode for ItemBlockProperty {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemBlockProperty {
@@ -4107,7 +4159,8 @@ impl Generate for ItemBlockProperty {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemBookPage`.
 #[derive(Debug, Clone, PartialEq)]
@@ -4127,7 +4180,8 @@ pub struct ItemBookPage {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemBookPage {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -4155,7 +4209,8 @@ impl Decode for ItemBookPage {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemBookPage {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -4180,7 +4235,8 @@ impl Encode for ItemBookPage {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemBookPage {
@@ -4611,7 +4667,8 @@ impl Generate for ItemConsumeEffect {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemEffectDetail`.
 #[derive(Debug, Clone, PartialEq)]
@@ -4639,7 +4696,8 @@ pub struct ItemEffectDetail {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemEffectDetail {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -4677,7 +4735,8 @@ impl Decode for ItemEffectDetail {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemEffectDetail {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -4706,7 +4765,8 @@ impl Encode for ItemEffectDetail {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemEffectDetail {
@@ -4746,7 +4806,8 @@ impl Generate for ItemEffectDetail {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -4761,7 +4822,8 @@ pub struct ItemFireworkExplosionShape(pub i32);
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl ItemFireworkExplosionShape {
     /// `small_ball`
@@ -4796,7 +4858,8 @@ impl ItemFireworkExplosionShape {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl std::fmt::Debug for ItemFireworkExplosionShape {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -4817,7 +4880,8 @@ impl std::fmt::Debug for ItemFireworkExplosionShape {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemFireworkExplosion`.
 #[derive(Debug, Clone, PartialEq)]
@@ -4843,7 +4907,8 @@ pub struct ItemFireworkExplosion {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemFireworkExplosion {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -4893,7 +4958,8 @@ impl Decode for ItemFireworkExplosion {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemFireworkExplosion {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -4921,7 +4987,8 @@ impl Encode for ItemFireworkExplosion {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemFireworkExplosion {
@@ -4971,7 +5038,8 @@ impl Generate for ItemFireworkExplosion {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemPotionEffect`.
 #[derive(Debug, Clone, PartialEq)]
@@ -4991,7 +5059,8 @@ pub struct ItemPotionEffect {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemPotionEffect {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -5015,7 +5084,8 @@ impl Decode for ItemPotionEffect {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemPotionEffect {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -5034,7 +5104,8 @@ impl Encode for ItemPotionEffect {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemPotionEffect {
@@ -5060,7 +5131,11 @@ impl Generate for ItemPotionEffect {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemSoundEvent`.
 #[derive(Debug, Clone, PartialEq)]
@@ -5080,7 +5155,11 @@ pub struct ItemSoundEvent {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemSoundEvent {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -5108,7 +5187,11 @@ impl Decode for ItemSoundEvent {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemSoundEvent {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -5133,7 +5216,11 @@ impl Encode for ItemSoundEvent {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemSoundEvent {
@@ -5309,7 +5396,8 @@ impl Generate for ItemStackTemplate {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Named type `ItemWrittenBookPage`.
 #[derive(Debug, Clone, PartialEq)]
@@ -5329,7 +5417,8 @@ pub struct ItemWrittenBookPage {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Decode for ItemWrittenBookPage {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -5353,7 +5442,8 @@ impl Decode for ItemWrittenBookPage {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl Encode for ItemWrittenBookPage {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -5372,7 +5462,8 @@ impl Encode for ItemWrittenBookPage {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ItemWrittenBookPage {
@@ -6355,7 +6446,8 @@ pub struct ParticleDataDustColorTransition {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -6370,7 +6462,8 @@ pub struct ParticleDataVibrationPositionType(pub i32);
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl ParticleDataVibrationPositionType {
     /// `block`
@@ -6396,7 +6489,8 @@ impl ParticleDataVibrationPositionType {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl std::fmt::Debug for ParticleDataVibrationPositionType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -6417,7 +6511,8 @@ impl std::fmt::Debug for ParticleDataVibrationPositionType {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -6438,7 +6533,8 @@ pub struct ParticleDataVibrationPositionEntity {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Switch on `positionType`.
 #[derive(Debug, Clone, PartialEq)]
@@ -6461,7 +6557,8 @@ pub enum ParticleDataVibrationPosition {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -7947,7 +8044,8 @@ pub struct SlotComponentDataUseEffects {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -7962,7 +8060,8 @@ pub struct SlotComponentDataRarity(pub i32);
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl SlotComponentDataRarity {
     /// `common`
@@ -7994,7 +8093,8 @@ impl SlotComponentDataRarity {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 impl std::fmt::Debug for SlotComponentDataRarity {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -8015,7 +8115,8 @@ impl std::fmt::Debug for SlotComponentDataRarity {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -8052,7 +8153,8 @@ pub struct SlotComponentDataEnchantments {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -8603,7 +8705,8 @@ pub struct SlotComponentDataDamageResistant {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9007,7 +9110,8 @@ pub struct SlotComponentDataBundleContents {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9032,7 +9136,8 @@ pub struct SlotComponentDataPotionContents {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9053,7 +9158,8 @@ pub struct SlotComponentDataSuspiciousStewEffectsEffects {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9072,7 +9178,8 @@ pub struct SlotComponentDataSuspiciousStewEffects {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9091,7 +9198,8 @@ pub struct SlotComponentDataWritableBookContent {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9185,7 +9293,8 @@ pub struct SlotComponentDataLodestoneTracker {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9205,7 +9314,8 @@ pub struct SlotComponentDataFireworks {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9223,7 +9333,8 @@ pub struct SlotComponentDataBannerPatterns {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9249,7 +9360,8 @@ pub struct SlotComponentDataContainer {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -9269,7 +9381,8 @@ pub struct SlotComponentDataBlockStateProperties {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -14813,7 +14926,10 @@ impl Generate for UntrustedSlotComponent {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `chunkBlockEntity`.
 #[derive(Debug, Clone, PartialEq)]
@@ -14839,7 +14955,10 @@ pub struct ChunkBlockEntity {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for ChunkBlockEntity {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -14870,7 +14989,10 @@ impl Decode for ChunkBlockEntity {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for ChunkBlockEntity {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -14908,7 +15030,10 @@ impl Encode for ChunkBlockEntity {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for ChunkBlockEntity {
@@ -15174,7 +15299,11 @@ impl std::fmt::Debug for CommandNodeExtraNodeDataCase2Parser {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -15193,7 +15322,11 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesTime {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -15212,7 +15345,11 @@ pub struct CommandNodeExtraNodeDataCase2PropertiesResourceOrTagKey {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -16096,7 +16233,8 @@ impl std::fmt::Debug for EntityMetadataEntryType {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -16119,7 +16257,8 @@ pub struct EntityMetadataEntryValueRotations {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_6"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -17253,7 +17392,11 @@ impl Generate for GameProfileNameProp {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `packedChunkPos`.
 #[derive(Debug, Clone, PartialEq)]
@@ -17273,7 +17416,11 @@ pub struct PackedChunkPos {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for PackedChunkPos {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -17294,7 +17441,11 @@ impl Decode for PackedChunkPos {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for PackedChunkPos {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -17313,7 +17464,11 @@ impl Encode for PackedChunkPos {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for PackedChunkPos {
@@ -17419,7 +17574,11 @@ impl Generate for Vec2f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `vec3f`.
 #[derive(Debug, Clone, PartialEq)]
@@ -17441,7 +17600,11 @@ pub struct Vec3f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for Vec3f {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -17467,7 +17630,11 @@ impl Decode for Vec3f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for Vec3f {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -17487,7 +17654,11 @@ impl Encode for Vec3f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3f {
@@ -17515,7 +17686,11 @@ impl Generate for Vec3f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `vec3f64`.
 #[derive(Debug, Clone, PartialEq)]
@@ -17537,7 +17712,11 @@ pub struct Vec3f64 {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for Vec3f64 {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -17563,7 +17742,11 @@ impl Decode for Vec3f64 {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for Vec3f64 {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -17583,7 +17766,11 @@ impl Encode for Vec3f64 {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec3f64 {
@@ -17771,7 +17958,11 @@ impl Generate for Vec3i32 {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 /// Named type `vec4f`.
 #[derive(Debug, Clone, PartialEq)]
@@ -17795,7 +17986,11 @@ pub struct Vec4f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Decode for Vec4f {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -17823,7 +18018,11 @@ impl Decode for Vec4f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 impl Encode for Vec4f {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -17844,7 +18043,11 @@ impl Encode for Vec4f {
     feature = "v1_21_5",
     feature = "v1_21_8",
     feature = "v1_21_10",
-    feature = "v1_21_11"
+    feature = "v1_21_11",
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_20_6"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for Vec4f {
