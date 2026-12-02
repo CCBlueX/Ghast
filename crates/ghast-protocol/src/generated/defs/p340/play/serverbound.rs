@@ -48,7 +48,14 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `teleport_confirm` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -79,7 +86,14 @@ pub struct TeleportConfirm<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for TeleportConfirm<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -112,7 +126,14 @@ impl<const V: i32> Decode for TeleportConfirm<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for TeleportConfirm<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -143,7 +164,14 @@ impl<const V: i32> Encode for TeleportConfirm<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for TeleportConfirm<V> {
@@ -238,7 +266,14 @@ impl<const V: i32> Generate for TabComplete<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -264,7 +299,14 @@ pub struct ClientCommandActionId(pub i32);
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl ClientCommandActionId {
     /// `perform_respawn`
@@ -301,7 +343,14 @@ impl ClientCommandActionId {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl std::fmt::Debug for ClientCommandActionId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -333,7 +382,14 @@ impl std::fmt::Debug for ClientCommandActionId {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `client_command` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -362,7 +418,14 @@ pub struct ClientCommand<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for ClientCommand<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -393,7 +456,14 @@ impl<const V: i32> Decode for ClientCommand<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for ClientCommand<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -422,7 +492,14 @@ impl<const V: i32> Encode for ClientCommand<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for ClientCommand<V> {
@@ -439,7 +516,17 @@ impl<const V: i32> Generate for ClientCommand<V> {
     }
 }
 
-#[cfg(any(feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 /// `settings` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings<const V: i32> {
@@ -456,7 +543,17 @@ pub struct Settings<const V: i32> {
     /// `mainHand`
     pub main_hand: i32,
 }
-#[cfg(any(feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 impl<const V: i32> Decode for Settings<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -477,7 +574,17 @@ impl<const V: i32> Decode for Settings<V> {
         })
     }
 }
-#[cfg(any(feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 impl<const V: i32> Encode for Settings<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).locale)?;
@@ -489,7 +596,17 @@ impl<const V: i32> Encode for Settings<V> {
         Ok(())
     }
 }
-#[cfg(any(feature = "v1_12_2", feature = "v1_16_5"))]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_16_5",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Settings<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -512,7 +629,16 @@ impl<const V: i32> Generate for Settings<V> {
     }
 }
 
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 /// `use_entity` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct UseEntity<const V: i32> {
@@ -529,7 +655,16 @@ pub struct UseEntity<const V: i32> {
     /// `hand`
     pub hand: Option<i32>,
 }
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 impl<const V: i32> Decode for UseEntity<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -554,7 +689,16 @@ impl<const V: i32> Decode for UseEntity<V> {
         })
     }
 }
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 impl<const V: i32> Encode for UseEntity<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_varint((*self).target);
@@ -594,7 +738,16 @@ impl<const V: i32> Encode for UseEntity<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
+))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for UseEntity<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -645,7 +798,14 @@ impl<const V: i32> Generate for UseEntity<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `keep_alive` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -677,7 +837,14 @@ pub struct KeepAlive<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for KeepAlive<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -711,7 +878,14 @@ impl<const V: i32> Decode for KeepAlive<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for KeepAlive<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -743,7 +917,14 @@ impl<const V: i32> Encode for KeepAlive<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for KeepAlive<V> {
@@ -771,7 +952,14 @@ impl<const V: i32> Generate for KeepAlive<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `vehicle_move` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -803,7 +991,14 @@ pub struct VehicleMove<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for VehicleMove<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -839,7 +1034,14 @@ impl<const V: i32> Decode for VehicleMove<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for VehicleMove<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -867,7 +1069,14 @@ impl<const V: i32> Encode for VehicleMove<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for VehicleMove<V> {
@@ -913,7 +1122,14 @@ impl<const V: i32> Generate for VehicleMove<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `steer_boat` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -947,7 +1163,14 @@ pub struct SteerBoat<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for SteerBoat<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -985,7 +1208,14 @@ impl<const V: i32> Decode for SteerBoat<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for SteerBoat<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1018,7 +1248,14 @@ impl<const V: i32> Encode for SteerBoat<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for SteerBoat<V> {
@@ -1104,7 +1341,14 @@ impl<const V: i32> Generate for CraftRecipeRequest<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -1127,7 +1371,14 @@ pub struct EntityActionActionId(pub i32);
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl EntityActionActionId {
     /// `start_sneaking`
@@ -1182,7 +1433,14 @@ impl EntityActionActionId {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl std::fmt::Debug for EntityActionActionId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1211,7 +1469,14 @@ impl std::fmt::Debug for EntityActionActionId {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `entity_action` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1241,7 +1506,14 @@ pub struct EntityAction<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for EntityAction<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1275,7 +1547,14 @@ impl<const V: i32> Decode for EntityAction<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for EntityAction<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1303,7 +1582,14 @@ impl<const V: i32> Encode for EntityAction<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for EntityAction<V> {
@@ -1474,7 +1760,14 @@ impl<const V: i32> Generate for CraftingBookData<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `resource_pack_receive` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1494,7 +1787,14 @@ pub struct ResourcePackReceive<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for ResourcePackReceive<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1516,7 +1816,14 @@ impl<const V: i32> Decode for ResourcePackReceive<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for ResourcePackReceive<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1536,7 +1843,14 @@ impl<const V: i32> Encode for ResourcePackReceive<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for ResourcePackReceive<V> {
@@ -1572,7 +1886,14 @@ impl<const V: i32> Generate for ResourcePackReceive<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `advancement_tab` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1606,7 +1927,14 @@ pub struct AdvancementTab<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for AdvancementTab<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1648,7 +1976,14 @@ impl<const V: i32> Decode for AdvancementTab<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for AdvancementTab<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1691,7 +2026,14 @@ impl<const V: i32> Encode for AdvancementTab<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for AdvancementTab<V> {
@@ -1728,7 +2070,14 @@ impl<const V: i32> Generate for AdvancementTab<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `arm_animation` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1757,7 +2106,14 @@ pub struct ArmAnimation<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for ArmAnimation<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1788,7 +2144,14 @@ impl<const V: i32> Decode for ArmAnimation<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for ArmAnimation<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1817,7 +2180,14 @@ impl<const V: i32> Encode for ArmAnimation<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for ArmAnimation<V> {
@@ -1829,7 +2199,12 @@ impl<const V: i32> Generate for ArmAnimation<V> {
     }
 }
 
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2"
+))]
 /// `block_place` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
 pub struct BlockPlace<const V: i32> {
@@ -1846,7 +2221,12 @@ pub struct BlockPlace<const V: i32> {
     /// `cursorZ`
     pub cursor_z: f32,
 }
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2"
+))]
 impl<const V: i32> Decode for BlockPlace<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1867,7 +2247,12 @@ impl<const V: i32> Decode for BlockPlace<V> {
         })
     }
 }
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2"
+))]
 impl<const V: i32> Encode for BlockPlace<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         (*self).location.write(w, PositionLayout::Xyz)?;
@@ -1879,7 +2264,12 @@ impl<const V: i32> Encode for BlockPlace<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v1_12_2")]
+#[cfg(any(
+    feature = "v1_12_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2"
+))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for BlockPlace<V> {
     fn generate(g: &mut Gen) -> Self {
@@ -1908,7 +2298,14 @@ impl<const V: i32> Generate for BlockPlace<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 /// `use_item` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -1922,7 +2319,14 @@ pub struct UseItem<const V: i32> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Decode for UseItem<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -1938,7 +2342,14 @@ impl<const V: i32> Decode for UseItem<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 impl<const V: i32> Encode for UseItem<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -1952,7 +2363,14 @@ impl<const V: i32> Encode for UseItem<V> {
     feature = "v1_17",
     feature = "v1_17_1",
     feature = "v1_18_1",
-    feature = "v1_18_2"
+    feature = "v1_18_2",
+    feature = "v1_13",
+    feature = "v1_13_1",
+    feature = "v1_13_2",
+    feature = "v1_14_1",
+    feature = "v1_14_3",
+    feature = "v1_14_4",
+    feature = "v1_15_2"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for UseItem<V> {
