@@ -165,7 +165,11 @@ fn chunk_key(x: i32, z: i32) -> u64 {
 #[inline]
 fn mth_floor(v: f64) -> i32 {
     let i = v as i32;
-    if v < f64::from(i) { i - 1 } else { i }
+    if v < f64::from(i) {
+        i.saturating_sub(1)
+    } else {
+        i
+    }
 }
 
 /// `Mth.floor` of a coordinate, then the chunk.
@@ -2644,6 +2648,17 @@ fn compute_dims(e: &Entity) -> Option<ghast_data::EntityDimensions> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunk_of_out_of_range_positions_does_not_overflow() {
+        assert_eq!(mth_floor(f64::NEG_INFINITY), i32::MIN);
+        assert_eq!(mth_floor(-1e300), i32::MIN);
+        assert_eq!(mth_floor(-0.5), -1);
+        assert_eq!(
+            chunk_of([-1e300, 0.0, -1e300]),
+            chunk_key(i32::MIN >> 4, i32::MIN >> 4)
+        );
+    }
 
     #[test]
     fn java_round_and_delta_codec() {
