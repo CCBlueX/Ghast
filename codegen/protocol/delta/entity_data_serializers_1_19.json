@@ -1,0 +1,52 @@
+{
+ "protocols": [759],
+ "base": "1.19",
+ "doc": "The four entity data serializers 1.19 added. minecraft-data pc/1.19 ends at the pose (18); pc/1.19.2 lists these four for the same 23 serializers.",
+ "ops": [
+  {
+   "op": "add",
+   "path": "/types/GlobalPos",
+   "value": [
+    "container",
+    [
+     {
+      "name": "dimensionName",
+      "type": "string"
+     },
+     {
+      "name": "location",
+      "type": "position"
+     }
+    ]
+   ],
+   "why": "FriendlyByteBuf.writeGlobalPos writes the dimension key, then the block position: the definition minecraft-data has from pc/1.21.9 on"
+  },
+  {
+   "op": "add",
+   "path": "/types/entityMetadataItem/1/fields/19",
+   "value": "varint",
+   "why": "EntityDataSerializers registers 23 serializers in the 1.19 server jar, as in 1.19.2; the twentieth is the cat variant, a registry id"
+  },
+  {
+   "op": "add",
+   "path": "/types/entityMetadataItem/1/fields/20",
+   "value": "varint",
+   "why": "the frog variant, a registry id"
+  },
+  {
+   "op": "add",
+   "path": "/types/entityMetadataItem/1/fields/21",
+   "value": [
+    "option",
+    "GlobalPos"
+   ],
+   "why": "the optional global position: FriendlyByteBuf.writeGlobalPos behind a bool (checked in the 1.19 server jar)"
+  },
+  {
+   "op": "add",
+   "path": "/types/entityMetadataItem/1/fields/22",
+   "value": "varint",
+   "why": "the painting variant, a registry id"
+  }
+ ]
+}

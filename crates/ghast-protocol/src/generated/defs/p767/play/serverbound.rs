@@ -175,7 +175,9 @@ impl<const V: i32> Generate for ChatCommandSigned<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// `chat_message` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -200,7 +202,9 @@ pub struct ChatMessage<const V: i32> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Decode for ChatMessage<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -233,7 +237,9 @@ impl<const V: i32> Decode for ChatMessage<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Encode for ChatMessage<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -273,7 +279,9 @@ impl<const V: i32> Encode for ChatMessage<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for ChatMessage<V> {
@@ -306,7 +314,11 @@ impl<const V: i32> Generate for ChatMessage<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// `settings` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -333,7 +345,11 @@ pub struct Settings<const V: i32> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Decode for Settings<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -364,7 +380,11 @@ impl<const V: i32> Decode for Settings<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Encode for Settings<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -384,7 +404,11 @@ impl<const V: i32> Encode for Settings<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Settings<V> {
@@ -742,7 +766,11 @@ impl<const V: i32> Generate for SetCreativeSlot<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// `update_structure_block` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -787,7 +815,11 @@ pub struct UpdateStructureBlock<const V: i32> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Decode for UpdateStructureBlock<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -836,7 +868,11 @@ impl<const V: i32> Decode for UpdateStructureBlock<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Encode for UpdateStructureBlock<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -866,7 +902,11 @@ impl<const V: i32> Encode for UpdateStructureBlock<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for UpdateStructureBlock<V> {
@@ -915,7 +955,11 @@ impl<const V: i32> Generate for UpdateStructureBlock<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// `block_place` (serverbound play).
 #[derive(Debug, Clone, PartialEq)]
@@ -942,7 +986,11 @@ pub struct BlockPlace<const V: i32> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Decode for BlockPlace<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -973,7 +1021,11 @@ impl<const V: i32> Decode for BlockPlace<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Encode for BlockPlace<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -993,7 +1045,11 @@ impl<const V: i32> Encode for BlockPlace<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for BlockPlace<V> {

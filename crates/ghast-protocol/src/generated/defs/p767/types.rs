@@ -33,7 +33,9 @@ use bytes::{BufMut, Bytes, BytesMut};
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
@@ -47,7 +49,9 @@ pub struct SoundSource(pub i32);
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl SoundSource {
     /// The value with wire number `v`.
@@ -99,7 +103,9 @@ impl SoundSource {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl std::fmt::Debug for SoundSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -5116,7 +5122,8 @@ impl std::fmt::Debug for CommandNodeExtraNodeDataCase2Parser {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_4"
 ))]
 /// Switch on `parser`.
 #[derive(Debug, Clone, PartialEq)]
@@ -6697,7 +6704,9 @@ impl Generate for EntityMetadataEntry {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -6719,7 +6728,9 @@ pub struct GameProfileProperties {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// Named type `game_profile`.
 #[derive(Debug, Clone, PartialEq)]
@@ -6738,7 +6749,9 @@ pub struct GameProfile {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl Decode for GameProfile {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -6784,7 +6797,9 @@ impl Decode for GameProfile {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl Encode for GameProfile {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -6813,7 +6828,9 @@ impl Encode for GameProfile {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for GameProfile {
@@ -6850,7 +6867,9 @@ impl Generate for GameProfile {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// Named type `minecraft_simple_recipe_format`.
 #[derive(Debug, Clone, PartialEq)]
@@ -6863,7 +6882,9 @@ pub struct MinecraftSimpleRecipeFormat {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl Decode for MinecraftSimpleRecipeFormat {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -6878,7 +6899,9 @@ impl Decode for MinecraftSimpleRecipeFormat {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl Encode for MinecraftSimpleRecipeFormat {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -6891,7 +6914,9 @@ impl Encode for MinecraftSimpleRecipeFormat {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl Generate for MinecraftSimpleRecipeFormat {

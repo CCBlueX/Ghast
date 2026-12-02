@@ -25,7 +25,15 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_20_4"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataCase2 {
@@ -33,7 +41,15 @@ pub struct ParticleDataCase2 {
     pub block_state: i32,
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_20_4"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataCase15 {
@@ -53,7 +69,14 @@ pub struct ParticleDataCase15 {
     pub to_blue: f32,
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataCase25 {
@@ -141,12 +164,22 @@ pub enum ParticleData {
     Other,
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_20_4"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_19_4"
+))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[non_exhaustive]
 pub struct EntityMetadataEntryType(pub i32);
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_20_4"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_19_4"
+))]
 impl EntityMetadataEntryType {
     /// The value with wire number `v`.
     pub const fn new(v: i32) -> Self {
@@ -243,7 +276,12 @@ impl EntityMetadataEntryType {
         }
     }
 }
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_20_4"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_19_4"
+))]
 impl std::fmt::Debug for EntityMetadataEntryType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -253,7 +291,12 @@ impl std::fmt::Debug for EntityMetadataEntryType {
     }
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_20_4"))]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_20_2",
+    feature = "v1_20_4",
+    feature = "v1_19_4"
+))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntityMetadataValueRotations {
@@ -342,7 +385,13 @@ pub struct EntityMetadataEntry {
     pub value: crate::defs::p763::types::EntityMetadataValue,
 }
 
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 /// Named type `chunkBlockEntity`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChunkBlockEntity {
@@ -357,7 +406,13 @@ pub struct ChunkBlockEntity {
     /// `nbtData`
     pub nbt_data: Option<RawNbt>,
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 impl Decode for ChunkBlockEntity {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -377,7 +432,13 @@ impl Decode for ChunkBlockEntity {
         })
     }
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 impl Encode for ChunkBlockEntity {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         {
@@ -404,7 +465,13 @@ impl Encode for ChunkBlockEntity {
         Ok(())
     }
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(
+    feature = "v1_20_1",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
+))]
 #[cfg(feature = "testgen")]
 impl Generate for ChunkBlockEntity {
     fn generate(g: &mut Gen) -> Self {
@@ -425,12 +492,12 @@ impl Generate for ChunkBlockEntity {
     }
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 /// Mapped `i32` value; unknown values are kept as-is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[non_exhaustive]
 pub struct CommandNodeExtraNodeDataCase2Parser(pub i32);
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 impl CommandNodeExtraNodeDataCase2Parser {
     /// The value with wire number `v`.
     pub const fn new(v: i32) -> Self {
@@ -590,7 +657,7 @@ impl CommandNodeExtraNodeDataCase2Parser {
         }
     }
 }
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 impl std::fmt::Debug for CommandNodeExtraNodeDataCase2Parser {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.name() {
@@ -600,7 +667,7 @@ impl std::fmt::Debug for CommandNodeExtraNodeDataCase2Parser {
     }
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNodeExtraNodeDataCase2 {
@@ -614,7 +681,7 @@ pub struct CommandNodeExtraNodeDataCase2 {
     pub suggestion_type: Option<ByteString>,
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 /// Switch on `flags/command_node_type`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -629,7 +696,7 @@ pub enum CommandNodeExtraNodeData {
     Other,
 }
 
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 /// Named type `command_node`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommandNode {
@@ -642,7 +709,7 @@ pub struct CommandNode {
     /// `extraNodeData`
     pub extra_node_data: crate::defs::p763::types::CommandNodeExtraNodeData,
 }
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 impl Decode for CommandNode {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -821,7 +888,7 @@ impl Decode for CommandNode {
         })
     }
 }
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 impl Encode for CommandNode {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         {
@@ -935,7 +1002,7 @@ impl Encode for CommandNode {
         Ok(())
     }
 }
-#[cfg(any(feature = "v1_20_1", feature = "v1_20_2"))]
+#[cfg(any(feature = "v1_20_1", feature = "v1_20_2", feature = "v1_19_4"))]
 #[cfg(feature = "testgen")]
 impl Generate for CommandNode {
     fn generate(g: &mut Gen) -> Self {
@@ -1119,7 +1186,7 @@ impl Generate for CommandNode {
     }
 }
 
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 /// Named type `minecraft_smelting_format`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MinecraftSmeltingFormat {
@@ -1136,7 +1203,7 @@ pub struct MinecraftSmeltingFormat {
     /// `cookTime`
     pub cook_time: i32,
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 impl Decode for MinecraftSmeltingFormat {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -1167,7 +1234,7 @@ impl Decode for MinecraftSmeltingFormat {
         })
     }
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 impl Encode for MinecraftSmeltingFormat {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).group)?;
@@ -1182,7 +1249,7 @@ impl Encode for MinecraftSmeltingFormat {
         Ok(())
     }
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 #[cfg(feature = "testgen")]
 impl Generate for MinecraftSmeltingFormat {
     fn generate(g: &mut Gen) -> Self {

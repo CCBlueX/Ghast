@@ -33,7 +33,7 @@ pub struct ParticleDataCase27 {
     pub block_state: i32,
 }
 
-#[cfg(feature = "v1_20_4")]
+#[cfg(any(feature = "v1_20_4", feature = "v1_19_4"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataCase33 {
@@ -49,7 +49,7 @@ pub struct ParticleDataCase42 {
     pub item: crate::defs::p764::types::Slot,
 }
 
-#[cfg(feature = "v1_20_4")]
+#[cfg(any(feature = "v1_20_4", feature = "v1_19_4"))]
 /// Switch on `positionType`.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
@@ -62,7 +62,7 @@ pub enum ParticleDataCase43Destination {
     Other,
 }
 
-#[cfg(feature = "v1_20_4")]
+#[cfg(any(feature = "v1_20_4", feature = "v1_19_4"))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleDataCase43 {

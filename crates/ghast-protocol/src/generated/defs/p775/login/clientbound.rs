@@ -146,7 +146,11 @@ impl<const V: i32> Generate for EncryptionBegin<V> {
     feature = "v1_20_1",
     feature = "v1_20_2",
     feature = "v1_20_4",
-    feature = "v1_20_6"
+    feature = "v1_20_6",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// Nested container.
 #[derive(Debug, Clone, PartialEq)]
@@ -169,7 +173,11 @@ pub struct SuccessProperties {
     feature = "v1_21_11",
     feature = "v1_20_1",
     feature = "v1_20_2",
-    feature = "v1_20_4"
+    feature = "v1_20_4",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 /// `success` (clientbound login).
 #[derive(Debug, Clone, PartialEq)]
@@ -191,7 +199,11 @@ pub struct Success<const V: i32> {
     feature = "v1_21_11",
     feature = "v1_20_1",
     feature = "v1_20_2",
-    feature = "v1_20_4"
+    feature = "v1_20_4",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Decode for Success<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -240,7 +252,11 @@ impl<const V: i32> Decode for Success<V> {
     feature = "v1_21_11",
     feature = "v1_20_1",
     feature = "v1_20_2",
-    feature = "v1_20_4"
+    feature = "v1_20_4",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 impl<const V: i32> Encode for Success<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
@@ -271,7 +287,11 @@ impl<const V: i32> Encode for Success<V> {
     feature = "v1_21_11",
     feature = "v1_20_1",
     feature = "v1_20_2",
-    feature = "v1_20_4"
+    feature = "v1_20_4",
+    feature = "v1_19",
+    feature = "v1_19_2",
+    feature = "v1_19_3",
+    feature = "v1_19_4"
 ))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for Success<V> {

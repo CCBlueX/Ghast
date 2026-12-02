@@ -266,6 +266,17 @@ const VERSIONS: &[VersionSpec] = &[
         "1.20.6",
         766,
     ),
+    generated("v1_19", "V1_19", "1.19", "1.19", "1.19", 759),
+    generated(
+        "v1_19_2",
+        "V1_19_2",
+        "1.19.2",
+        "1.19.1 – 1.19.2",
+        "1.19.2",
+        760,
+    ),
+    generated("v1_19_3", "V1_19_3", "1.19.3", "1.19.3", "1.19.3", 761),
+    generated("v1_19_4", "V1_19_4", "1.19.4", "1.19.4", "1.19.4", 762),
 ];
 
 const fn generated(
@@ -301,7 +312,10 @@ const fn generated(
             _ => &[],
         },
         deltas: match protocol {
-            763..=765 => &["global_pos_before_1_20_5"],
+            759 => &["entity_data_serializers_1_19"],
+            760 => &["global_pos_1_19_2"],
+            761 => &["global_pos_1_19_3"],
+            762..=765 => &["global_pos_before_1_20_5"],
             766 => &["recipe_serializers", "global_pos"],
             767 => &[
                 "recipe_serializers",

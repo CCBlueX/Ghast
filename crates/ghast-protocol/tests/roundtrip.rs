@@ -242,6 +242,10 @@ macro_rules! sets_with_configuration {
 }
 
 sets_before_configuration!(
+    "v1_19" v1_19,
+    "v1_19_2" v1_19_2,
+    "v1_19_3" v1_19_3,
+    "v1_19_4" v1_19_4,
     "v1_20_1" v1_20_1,
 );
 

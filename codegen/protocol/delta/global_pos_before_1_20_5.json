@@ -1,6 +1,6 @@
 {
- "protocols": [763, 764, 765],
- "base": "1.20.1, 1.20.2, 1.20.4",
+ "protocols": [762, 763, 764, 765],
+ "base": "1.19.4, 1.20.1, 1.20.2, 1.20.4",
  "doc": "The optional global position of entity metadata as the server writes it, for the versions whose metadata values are the entityMetadataItem switch: a dimension name and a block position. minecraft-data has only the name.",
  "ops": [
   {
@@ -32,7 +32,7 @@
     "option",
     "GlobalPos"
    ],
-   "why": "the optional global position serializer wraps FriendlyByteBuf.writeGlobalPos / readGlobalPos, so a block position follows the dimension name (checked in the 1.20.1, 1.20.2 and 1.20.4 server jars)"
+   "why": "the optional global position serializer wraps FriendlyByteBuf.writeGlobalPos / readGlobalPos, so a block position follows the dimension name (checked in the 1.19.4, 1.20.1, 1.20.2 and 1.20.4 server jars)"
   }
  ]
 }

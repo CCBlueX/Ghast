@@ -10,5 +10,5 @@
 
 #[cfg(any(feature = "v1_20_4", feature = "v1_20_6"))]
 pub mod play;
-#[cfg(feature = "v1_20_4")]
+#[cfg(any(feature = "v1_20_4", feature = "v1_19_4"))]
 pub mod types;

@@ -25,7 +25,7 @@ use crate::testgen::{Gen, Generate};
 use crate::types::{BlockPos, ByteString, Holder, HolderSet, LpVec3, PositionLayout, Uuid};
 use bytes::{BufMut, Bytes, BytesMut};
 
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 /// `login_start` (serverbound login).
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoginStart<const V: i32> {
@@ -34,7 +34,7 @@ pub struct LoginStart<const V: i32> {
     /// `playerUUID`
     pub player_uuid: Option<Uuid>,
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 impl<const V: i32> Decode for LoginStart<V> {
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         Ok({
@@ -51,7 +51,7 @@ impl<const V: i32> Decode for LoginStart<V> {
         })
     }
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 impl<const V: i32> Encode for LoginStart<V> {
     fn encode(&self, w: &mut BytesMut) -> EncodeResult {
         w.put_string(&(*self).username)?;
@@ -65,7 +65,7 @@ impl<const V: i32> Encode for LoginStart<V> {
         Ok(())
     }
 }
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 #[cfg(feature = "testgen")]
 impl<const V: i32> Generate for LoginStart<V> {
     fn generate(g: &mut Gen) -> Self {

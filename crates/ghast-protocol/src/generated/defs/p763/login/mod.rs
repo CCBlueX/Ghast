@@ -5,5 +5,5 @@
 
 //! Definitions of the login state.
 
-#[cfg(feature = "v1_20_1")]
+#[cfg(any(feature = "v1_20_1", feature = "v1_19_3", feature = "v1_19_4"))]
 pub mod serverbound;
